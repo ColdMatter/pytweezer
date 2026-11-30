@@ -22,6 +22,19 @@ _SEPARATOR = " · "
 _DEVICE_TIMEOUT_S = 10
 
 
+def search_completer(field: QLineEdit) -> QCompleter:
+    """A completer on ``field`` popping up every option containing what is typed, any case."""
+    completer = QCompleter([], field)
+    completer.setFilterMode(QtCore.Qt.MatchFlag.MatchContains)
+    completer.setCaseSensitivity(QtCore.Qt.CaseSensitivity.CaseInsensitive)
+    field.setCompleter(completer)
+    return completer
+
+
+def set_completions(completer: QCompleter, options: list[str]) -> None:
+    completer.setModel(QtCore.QStringListModel(options, completer))
+
+
 def is_number(value: Any) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
@@ -134,11 +147,8 @@ class MotMasterBox(QGroupBox):
         self.retry = QPushButton("Retry")
         self.retry.setToolTip("Ask the MOTMaster for the script's parameters again")
         self.retry.setVisible(False)
-        self.completer = QCompleter([], self.search)
-        self.completer.setFilterMode(QtCore.Qt.MatchFlag.MatchContains)
-        self.completer.setCaseSensitivity(QtCore.Qt.CaseSensitivity.CaseInsensitive)
+        self.completer = search_completer(self.search)
         self.completer.activated.connect(self.choose)
-        self.search.setCompleter(self.completer)
         self.grid = QGridLayout()
         self.grid.setHorizontalSpacing(10)
         self.grid.setColumnStretch(4, 1)
@@ -184,7 +194,7 @@ class MotMasterBox(QGroupBox):
             for name, v in self.defaults.items()
             if name not in self.declared
         ]
-        self.completer.setModel(QtCore.QStringListModel(labels, self.completer))
+        set_completions(self.completer, labels)
         self.search.setVisible(True)
         self.retry.setVisible(False)
         self._show_status(
