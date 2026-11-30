@@ -36,7 +36,7 @@ add-optimiser.
    `record_slm_arrays()` (in `finish`) the constant `slm_arrays`: per array
    written, trap positions, weights, blaze and the simulated trap plane
    (`array_summary`).
-   MergeCaFTweezer also records `hamcam_roi_origin` and has saved-backed
+   MergeCaFTweezer also records `hamcam_roi_origin` and `hamcam_binning` and has saved-backed
    `site_*` arguments (`caf_hamcam_centre_x/_y`, `caf_hamcam_px_per_m`,
    `caf_hamcam_angle`): the CaF imaging's own map from focal-plane µm to HamCam
    sensor pixels (the `geometry_to_pixels` model), separate from Rb's `trap_*`.

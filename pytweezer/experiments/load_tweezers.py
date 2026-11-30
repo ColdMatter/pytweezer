@@ -67,15 +67,18 @@ def hamcam_roi_argument(default: int, *, size: bool) -> Integer:
 
 
 def set_up_hamcam(
-    hamcam: ImagEMX2Camera, gain: float, roi: tuple[int, int, int, int]
+    hamcam: ImagEMX2Camera,
+    gain: float,
+    roi: tuple[int, int, int, int],
+    binning: int = 1,
 ) -> tuple[int, int]:
-    """Put the HamCam in external exposure with EM gain, binning 1 and ``roi`` (x0, width, y0, height), live.
+    """Put the HamCam in external exposure with EM gain, ``binning`` and ``roi`` (x0, width, y0, height), live.
 
     Returns:
         The ROI's origin ``(x0, y0)`` as the camera set it, which may be rounded.
     """
     hamcam.stop_live()
-    hamcam.set_binning(1)
+    hamcam.set_binning(binning)
     origin = tuple(hamcam.set_roi(*roi))
     hamcam.set_trigger_source("ext")
     hamcam.set_external_exposure_mode()
