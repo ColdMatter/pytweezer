@@ -506,11 +506,14 @@ def _reach(result: subprocess.CompletedProcess[str]) -> str:
     return "unreachable"
 
 
-def _failure(machine: Machine, result: subprocess.CompletedProcess[str]) -> Result:
+def failure_reason(result: subprocess.CompletedProcess[str]) -> str:
+    """Why a command from :func:`run` failed: SSH's reach problem, else the command's own words."""
     reach = _reach(result)
-    return Result(
-        machine.name, False, _failure_line(result) if reach == "ok" else reach
-    )
+    return _failure_line(result) if reach == "ok" else reach
+
+
+def _failure(machine: Machine, result: subprocess.CompletedProcess[str]) -> Result:
+    return Result(machine.name, False, failure_reason(result))
 
 
 def _failure_line(result: subprocess.CompletedProcess[str]) -> str:
