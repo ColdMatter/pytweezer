@@ -20,13 +20,6 @@ MACHINES = {
         "os": "windows",
         "launcher": "client",
     },
-    "IC-CZC4287H3W": {
-        "address": "10.59.3.3",
-        "user": "cafmot",
-        "repo": None,
-        "os": "windows",
-        "launcher": "client",
-    },
     "ph-bonesaw": {
         "address": "10.59.3.5",
         "user": "cafmot",
