@@ -42,6 +42,11 @@ from pytweezer.experiment.client import (
     ManagerUnavailable,
     submitter_name,
 )
+from pytweezer.experiment.optimiser_curves import (
+    PLOTTED,
+    live_results,
+    plotted_names,
+)
 from pytweezer.experiment.optimisers import (
     SEARCH,
     accept_proposals,
@@ -58,12 +63,7 @@ from pytweezer.GUI.experiments.arg_editor import ValueField
 from pytweezer.GUI.experiments.catalogue_view import doc_summary
 from pytweezer.GUI.experiments.feed import ExperimentFeed
 from pytweezer.GUI.saved_parameters import display_value, when_text
-from pytweezer.GUI.views.optimiser_plots import (
-    PLOTTED,
-    OptimiserPlots,
-    live_results,
-    plotted_names,
-)
+from pytweezer.GUI.views.optimiser_plots import OptimiserPlots
 from pytweezer.logging_utils import get_logger
 
 logger = get_logger("pytweezer.GUI.optimisers")

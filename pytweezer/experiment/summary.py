@@ -1,6 +1,10 @@
 """Summaries of a :class:`~pytweezer.experiment.storage.Measurement` shared by the GUI and notebooks."""
 
+import json
+
 import numpy as np
+
+from pytweezer.experiment.task import TaskRequest
 
 
 def aggregate(x, y, series=None):
@@ -83,8 +87,33 @@ def describe(measurement):
 
 def display_value(measurement, name, value):
     """``value`` of argument ``name`` in its display unit."""
-    schema = measurement.argument_schema.get(name, {})
+    return display_argument(measurement.argument_schema.get(name, {}), value)
+
+
+def display_argument(schema, value):
+    """``value`` of an argument with this schema, in its display unit."""
     if schema.get("kind") != "number":
         return str(value)
     unit = schema.get("unit", "")
     return f"{value / (schema.get('scale') or 1.0):g} {unit}".strip()
+
+
+def resubmission(measurement):
+    """A :class:`TaskRequest` that repeats ``measurement``.
+
+    Arguments the run took from saved parameters are left unset, so they take
+    the saved values current when it runs again.
+    """
+    scanned = {axis.argument for axis in measurement.scan.axes}
+    from_saved = json.loads(measurement.attrs.get("saved_arguments", "{}"))
+    return TaskRequest(
+        experiment=measurement.attrs["experiment"],
+        class_name=measurement.attrs["class_name"],
+        args={
+            k: None if k in from_saved else v
+            for k, v in measurement.arguments.items()
+            if k not in scanned
+        },
+        scan=measurement.scan,
+        label=str(measurement.attrs.get("label", "")),
+    )

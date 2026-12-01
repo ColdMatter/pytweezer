@@ -7,8 +7,9 @@ import pytest
 
 from pytweezer.experiment import Choice, Experiment, ListAxis, Number, Scan, run_local
 from pytweezer.experiment.archive import ResultsArchive
+from pytweezer.experiment.summary import resubmission
 from pytweezer.GUI.experiments.analyses import AnalysisView
-from pytweezer.GUI.experiments.results import ResultsPanel, aggregate, resubmission
+from pytweezer.GUI.experiments.results import ResultsPanel, aggregate
 from tests.helpers import FakeFeed, until
 from tests.helpers import settle as settle_threads
 

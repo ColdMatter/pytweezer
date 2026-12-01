@@ -257,6 +257,7 @@ Load a skill when you need more than that:
 | Saving a camera's frames with pycaf MOTMaster runs from a lab-book notebook (`PycafCamera`), MOTMaster zips | `notebook-rig` |
 | Reading data from, or working on, another lab PC (PH-BEAST, clients) over SSH | `lab-pcs` |
 | Running or screenshotting the GUI | `run-pytweezer` |
+| The phone web app (`pytweezer/web/`): pages, endpoints, its login check, trying it, putting it on the server PC | `pytweezer-web` |
 | Writing, reviewing or deleting tests | `write-tests` |
 | MOTMaster channels (which board/port/line a signal is on), scripts, the C# side | Read `../EDMSuite/.claude/skills/motmaster-controller/SKILL.md` — EDMSuite skills don't load from here. Channel maps: `../EDMSuite/DAQ/MoleculeMOTHardware.cs` (CaF), `../EDMSuite/DAQ/RbTweezerHardware.cs` (Rb) |
 

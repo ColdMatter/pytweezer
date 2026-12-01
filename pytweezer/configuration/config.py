@@ -44,6 +44,8 @@ SERVER_PC = "PH-BEAST"
 
 #: Just below the range ``get_next_port()`` hands out, so no CONFIG port takes it.
 GUI_LOCK_PORT = 7277
+#: The web app's port: fixed, since a get_next_port() server would renumber every device port.
+WEB_PORT = 7276
 
 port_iterator = iter(range(7278, 99999))
 get_next_port = lambda: int(next(port_iterator))
@@ -159,6 +161,15 @@ CONFIG = {
             "copy_root": r"\\10.59.0.1\g\pytweezer-data",
             # Seconds a worker keeps running without reaching the manager.
             "orphan_timeout": 30.0,
+        },
+        # The phone web app. It listens on this PC's loopback only and is reached
+        # through `tailscale serve`; its key is "http_port", not "port", so GUIs
+        # on other PCs don't probe a port they can never reach.
+        "Web": {
+            "run_at_startup": True,
+            "script": "../pytweezer/web/server.py",
+            "host": SERVER_HOST,
+            "http_port": WEB_PORT,
         },
     },
     # Each entry names

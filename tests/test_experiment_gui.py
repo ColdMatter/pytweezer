@@ -1806,7 +1806,8 @@ def test_a_staged_plot_shows_its_setting_from_the_reference_in_the_stages_unit(q
 
 
 def test_a_live_fit_run_plots_nothing_until_its_file_is_read(qapp):
-    from pytweezer.GUI.views.optimiser_plots import _FitPlots, live_results
+    from pytweezer.experiment.optimiser_curves import live_results
+    from pytweezer.GUI.views.optimiser_plots import _FitPlots
 
     plots = _FitPlots((42, "fit"), FIT)
     live = live_results(

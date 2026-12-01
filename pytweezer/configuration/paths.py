@@ -28,6 +28,11 @@ viewers_path = tweezerpath + "/pytweezer/GUI/viewers/"
 propertyfilename = configpath + "/properties/properties.json"
 #: The committed tree a PC starts from until it has saved its own.
 propertydefaultsfilename = configpath + "/properties/properties.default.json"
+#: Tailscale logins the web app lets in, one per line; per-PC and not tracked by
+#: git, because the repository is public.
+web_logins_filename = configpath + "/web_allowed_logins.txt"
+#: The web app's Live Plot settings; per-PC and not tracked by git.
+web_live_plot_filename = configpath + "/web_live_plot.json"
 
 #: Device and logger config entries omit ``"script"``: every device runs
 #: device_server.py and every logger logger_server.py, differentiated by their

@@ -784,6 +784,7 @@ def accept_proposals(
     *,
     objective: float | None = None,
     client: ExperimentManagerClient,
+    submitter: str | None = None,
 ) -> list[SavedParameterChange]:
     """Save ``values``, proposed by run ``rid``, for the whole lab as accepted.
 
@@ -800,6 +801,7 @@ def accept_proposals(
         objective: The run's ``proposed_objective``, if it recorded one; the
             manager stores it in the database under the optimiser's objective.
         client: The Experiment Manager to save them through.
+        submitter: Who accepted them; this process's user and PC by default.
 
     Returns:
         The change logged for each key.
@@ -811,7 +813,7 @@ def accept_proposals(
     return client.set_saved_parameters(
         values,
         f"accepted from run {rid}",
-        submitter_name(),
+        submitter or submitter_name(),
         create=optimiser["kind"] == "fit",
         group=optimiser.get("group", ""),
         units=optimiser.get("units", {}),
