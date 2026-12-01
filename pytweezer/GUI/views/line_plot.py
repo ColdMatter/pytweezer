@@ -3,6 +3,8 @@
 import pyqtgraph as pg
 from PyQt6.QtGui import QAction
 
+from pytweezer.GUI.views.context_menu import trim_context_menu
+
 
 class LinePlot(pg.PlotWidget):
     """A plot of curves, each drawn as a line or as markers and found by its key.
@@ -25,6 +27,7 @@ class LinePlot(pg.PlotWidget):
         title: str | None = None,
     ):
         super().__init__(parent)
+        trim_context_menu(self.getPlotItem())
         self._curves: dict[str, pg.PlotDataItem] = {}
         self.showGrid(x=True, y=True, alpha=0.15)
         if legend:
