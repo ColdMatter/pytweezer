@@ -38,6 +38,7 @@ from pytweezer.GUI.theme import (
 from pytweezer.GUI.views.context_menu import trim_context_menu
 
 POINT_INDEX = "index"
+MIN_PLOT_HEIGHT = 280
 OUTLINE_PEN = pg.mkPen("w", width=1)
 SIZE_LABELS = {"sigma_x": "σx", "sigma_y": "σy"}
 CENTRE_LABELS = {"x0": "x0", "y0": "y0"}
@@ -47,9 +48,14 @@ TIME_UNITS = ("s", "ms", "us", "µs", "ns")
 
 
 def themed_plot() -> pg.PlotWidget:
+    """A plot for an analysis view, never squeezed below ``MIN_PLOT_HEIGHT``.
+
+    The Results tab scrolls a view that needs more room than it has.
+    """
     plot = pg.PlotWidget(background=PLOT_BACKGROUND)
     style_plot(plot)
     trim_context_menu(plot.getPlotItem())
+    plot.setMinimumHeight(MIN_PLOT_HEIGHT)
     return plot
 
 

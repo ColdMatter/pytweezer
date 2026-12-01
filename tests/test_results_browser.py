@@ -380,7 +380,7 @@ def test_choosing_an_analysis_shows_its_view(qapp, tmp_path):
 
     panel.analysis_choice.setCurrentIndex(1)
 
-    assert isinstance(panel.analysis_stack.currentWidget(), AnalysisView)
+    assert isinstance(panel.analysis_stack.currentWidget().widget(), AnalysisView)
     panel.analysis_choice.setCurrentIndex(0)
     assert panel.analysis_stack.currentIndex() == 0
 

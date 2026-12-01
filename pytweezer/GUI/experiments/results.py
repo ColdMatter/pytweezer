@@ -37,11 +37,13 @@ from PyQt6 import QtCore, QtGui
 from PyQt6.QtWidgets import (
     QCheckBox,
     QComboBox,
+    QFrame,
     QHBoxLayout,
     QHeaderView,
     QLabel,
     QPlainTextEdit,
     QPushButton,
+    QScrollArea,
     QSplitter,
     QStackedWidget,
     QTreeWidget,
@@ -257,7 +259,7 @@ class ResultsPanel(QWidget):
         self.analysis_stack.addWidget(plot_page)
         self.optimiser_plots = OptimiserPlots()
         self.analysis_stack.addWidget(self.optimiser_plots)
-        #: Each analysis's view, built the first time it is chosen.
+        #: Each analysis's (view, scroll area holding it), built the first time it is chosen.
         self._views = {}
         #: The analysis last chosen for each experiment class, this session.
         self._chosen = {}
@@ -637,9 +639,16 @@ class ResultsPanel(QWidget):
             return
         view = self._views.get(name)
         if view is None:
-            view = self._views[name] = ANALYSES[name].view()
-            self.analysis_stack.addWidget(view)
-        self.analysis_stack.setCurrentWidget(view)
+            view = ANALYSES[name].view()
+            scroll = QScrollArea()
+            scroll.setObjectName("AnalysisScroll")
+            scroll.setWidgetResizable(True)
+            scroll.setFrameShape(QFrame.Shape.NoFrame)
+            scroll.setWidget(view)
+            self.analysis_stack.addWidget(scroll)
+            view = self._views[name] = (view, scroll)
+        view, scroll = view
+        self.analysis_stack.setCurrentWidget(scroll)
         self.plot_region.set_hint("")
         if self.measurement is not None:
             view.set_measurement(self.archive, self.path, self.measurement)
