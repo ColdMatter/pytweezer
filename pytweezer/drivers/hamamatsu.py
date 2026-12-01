@@ -41,14 +41,18 @@ EXPOSURE_MODE = Control(
 
 #: DCAM ``trigger_active`` for each external exposure mode.
 _TRIGGER_ACTIVE = {"edge": 1, "level": 2}
+#: pylablib's ``setup_ext_trigger(invert=...)`` for each trigger polarity. It
+#: counts DCAM's default, NEGATIVE (falling edge, active low), as uninverted,
+#: so ``invert=True`` is POSITIVE (rising edge, active high).
+_PYLABLIB_INVERT = {"fall": False, "rise": True}
 
 
 def set_dcam_exposure_mode(camera: DCAMCamera, mode: str) -> None:
     """Put ``camera`` in exposure mode ``"internal"``, ``"edge"`` or ``"level"``.
 
     In ``"edge"`` each trigger starts an exposure of the set time; in
-    ``"level"`` the trigger pulse's width sets it. Both take the trigger
-    inverted (active low). A running acquisition is paused while the mode
+    ``"level"`` the trigger pulse's width sets it. Both take the rising edge
+    (active high). A running acquisition is paused while the mode
     changes, since DCAM refuses trigger properties while capturing.
 
     Raises:
@@ -64,7 +68,7 @@ def set_dcam_exposure_mode(camera: DCAMCamera, mode: str) -> None:
             return
         camera.set_trigger_mode("ext")
         camera.set_attribute_value("trigger_active", _TRIGGER_ACTIVE[mode])
-        camera.setup_ext_trigger(invert=True)
+        camera.setup_ext_trigger(invert=_PYLABLIB_INVERT["rise"])
 
 
 def get_dcam_exposure_mode(camera: DCAMCamera) -> str:
@@ -88,7 +92,7 @@ def set_dcam_trigger_polarity(camera: DCAMCamera, polarity: str) -> None:
     if polarity not in ("rise", "fall"):
         raise ValueError(f"trigger polarity is 'rise' or 'fall', not {polarity!r}")
     with camera.pausing_acquisition():
-        camera.setup_ext_trigger(invert=polarity == "fall")
+        camera.setup_ext_trigger(invert=_PYLABLIB_INVERT[polarity])
 
 
 def dcam_trigger_controls(camera: DCAMCamera) -> dict:
@@ -98,7 +102,7 @@ def dcam_trigger_controls(camera: DCAMCamera) -> dict:
     return {
         "exposure_mode": get_dcam_exposure_mode(camera),
         "trigger_source": camera.get_trigger_mode(),
-        "trigger_polarity": "fall" if inverted else "rise",
+        "trigger_polarity": "rise" if inverted == _PYLABLIB_INVERT["rise"] else "fall",
     }
 
 
