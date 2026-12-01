@@ -197,6 +197,12 @@ description, a Grafana link), a "Defaults" submission for every experiment
 class, full-resolution stats and x/y projections on the Image page, Resubmit
 on a run, and the Live Plot.
 
+Since then: an Optimisers page (as the desktop tab: plots, proposals,
+Accept with apply, run again), a Submit page with the full argument form
+(arguments in display units, saved-backed blanks, scans, queue options;
+the MOTMaster script-parameter box is not on the phone yet), and a sidebar
+(drawer on a phone) in place of the bottom tabs.
+
 The phone's applets are fixed and independent of the desktop ones: one Image
 Monitor (settings kept on each phone) and one Live Plot (settings kept on the
 server PC in the untracked `configuration/web_live_plot.json`, shared by

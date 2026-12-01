@@ -25,6 +25,7 @@ from pytweezer.configuration import config
 from pytweezer.configuration.config import LOCALHOST, get_config, machine_name
 from pytweezer.configuration.paths import web_logins_filename
 from pytweezer.experiment.archive import ArchiveUnavailable
+from pytweezer.experiment.task import TaskRequest
 from pytweezer.GUI.theme import state_style
 from pytweezer.logging_utils import get_logger
 from pytweezer.servers.device_status import SERVER_NAME as DEVICE_STATUS
@@ -33,6 +34,7 @@ from pytweezer.web.commands import (
     ManagerCommands,
     ManagerError,
     ManagerUnavailable,
+    form_request,
     request_summary,
 )
 from pytweezer.web.feeds import (
@@ -288,6 +290,45 @@ def create_app(allowed_logins: list[str]) -> FastAPI:
         async with _manager_errors():
             rid = await manager.submit_defaults(
                 choice.experiment, choice.class_name, _submitter(request)
+            )
+        return {"rid": rid}
+
+    @app.get("/api/experiments/form")
+    async def experiment_form(experiment: str, class_name: str):
+        """What the submit form needs for one class: its schema, saved values, pipelines, last request."""
+        async with _manager_errors():
+            schema = await manager.class_schema(experiment, class_name)
+            saved = await manager.saved_values()
+            last = await manager.last_request(experiment, class_name)
+        snapshot = queue_feed.latest()
+        pipelines = {
+            task.get("pipeline") or "main"
+            for part in ("running", "queue", "history")
+            for task in snapshot.get(part, [])
+        } | {"main"}
+        wanted = {a.get("saved") for a in schema["arguments"].values()} - {None}
+        return {
+            "schema": schema,
+            "saved": {key: saved[key] for key in wanted if key in saved},
+            "pipelines": sorted(pipelines),
+            "last": form_request(last) if last else None,
+        }
+
+    @app.post("/api/request/summary")
+    async def summarise_request(task_request: TaskRequest):
+        """What the review sheet shows for a request from the form."""
+        async with _manager_errors():
+            schemas = await manager.argument_schemas()
+        return request_summary(
+            task_request,
+            schemas.get((task_request.experiment, task_request.class_name)),
+        )
+
+    @app.post("/api/submit")
+    async def submit_request(task_request: TaskRequest, request: Request):
+        async with _manager_errors():
+            rid = await manager.submit(
+                task_request.model_copy(update={"submitter": _submitter(request)})
             )
         return {"rid": rid}
 

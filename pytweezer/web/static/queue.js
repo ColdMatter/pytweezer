@@ -1,15 +1,12 @@
 // The Experiment Manager's queue: running tasks with their controls, waiting
-// tasks, recently finished ones, and submitting a saved recipe.
+// tasks and recently finished ones.
 import { command, liveSocket, toast } from "./net.js";
-import { reviewSubmission } from "./review.js";
 
 const banner = document.getElementById("queue-banner");
 const summary = document.getElementById("queue-summary");
 const running = document.getElementById("queue-running");
 const waiting = document.getElementById("queue-waiting");
 const finished = document.getElementById("queue-finished");
-const recipeDialog = document.getElementById("recipe-dialog");
-const recipeList = document.getElementById("recipe-list");
 let socket = null;
 
 // Same traffic lights as the Experiments tab (queue_view._STATUS_STATE).
@@ -166,80 +163,6 @@ function render(state) {
   section(finished, "Recently finished", state.history, finishedRow, "Nothing yet.");
 }
 
-async function getJson(path) {
-  const response = await fetch(path);
-  const reply = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(reply.detail ?? response.statusText);
-  return reply;
-}
-
-function choiceButton(title, subtitle, onClick) {
-  const button = el("button", "recipe");
-  button.append(el("span", null, title));
-  if (subtitle) button.append(el("span", "muted small", subtitle));
-  button.addEventListener("click", onClick);
-  return button;
-}
-
-// Every experiment class, each with "Defaults" first and then its saved recipes.
-async function openRecipes() {
-  recipeList.replaceChildren(el("p", "muted", "Loading…"));
-  recipeDialog.showModal();
-  let recipes, experiments;
-  try {
-    [recipes, experiments] = await Promise.all([getJson("api/recipes"), getJson("api/experiments")]);
-  } catch (error) {
-    recipeList.replaceChildren(el("p", "error-text", error.message));
-    return;
-  }
-  const groups = experiments.map((experiment) => {
-    const group = el("div", "recipe-group");
-    const heading = el("div", "recipe-heading");
-    const defaults = el("button", "action small", "Defaults");
-    defaults.title = "Run with every argument at its default";
-    defaults.addEventListener("click", () => submitDefaults(experiment));
-    heading.append(el("h3", null, experiment.class_name), defaults);
-    group.append(heading);
-    for (const recipe of recipes.filter((r) => r.experiment === experiment.experiment && r.class_name === experiment.class_name)) {
-      group.append(choiceButton(recipe.name, recipe.label, () => submit(recipe)));
-    }
-    return group;
-  });
-  recipeList.replaceChildren(...(groups.length ? groups : [el("p", "muted", "The Experiment Manager lists no experiments.")]));
-}
-
-async function submitDefaults(experiment) {
-  const summary = { class_name: experiment.class_name, points: 1, repetitions: 1, defaults: true };
-  if (!(await reviewSubmission("defaults", summary))) return;
-  try {
-    const { rid } = await command("api/experiments/submit", {
-      experiment: experiment.experiment,
-      class_name: experiment.class_name,
-    });
-    recipeDialog.close();
-    toast(`Queued as RID ${rid}`);
-  } catch (error) {
-    toast(error.message, { error: true });
-  }
-}
-
-async function submit(recipe) {
-  if (!(await reviewSubmission(`recipe "${recipe.name}"`, recipe))) return;
-  try {
-    const { rid } = await command("api/recipes/submit", {
-      experiment: recipe.experiment,
-      class_name: recipe.class_name,
-      name: recipe.name,
-    });
-    recipeDialog.close();
-    toast(`Queued as RID ${rid}`);
-  } catch (error) {
-    toast(error.message, { error: true });
-  }
-}
-
-document.getElementById("queue-submit").addEventListener("click", openRecipes);
-document.getElementById("recipe-close").addEventListener("click", () => recipeDialog.close());
 
 export const queuePage = {
   start() {

@@ -17,7 +17,9 @@
 </head>
 <body>
   <header>
+    <button id="menu-button" aria-label="Menu" aria-controls="sidebar" aria-expanded="false">☰</button>
     <h1>pytweezer</h1>
+    <span id="page-title"></span>
     <span id="simulating" class="badge" hidden>SIMULATION</span>
     <span id="who"></span>
   </header>
@@ -27,11 +29,50 @@
       <div id="queue-banner" class="banner" hidden></div>
       <div class="page-head">
         <p id="queue-summary" class="summary"></p>
-        <button id="queue-submit" class="primary">Submit</button>
+        <button id="queue-submit" class="primary" data-goto="submit">Submit…</button>
       </div>
       <div id="queue-running"></div>
       <div id="queue-waiting"></div>
       <div id="queue-finished"></div>
+    </section>
+
+    <section id="submit" class="page" hidden>
+      <select id="submit-class" aria-label="Experiment"></select>
+      <p id="submit-doc" class="muted small"></p>
+      <div class="start-from">
+        <button id="submit-defaults" class="action" type="button">Defaults</button>
+        <button id="submit-last" class="action" type="button">Last submitted</button>
+        <select id="submit-recipe" aria-label="Recipe"></select>
+      </div>
+      <div id="submit-args"></div>
+      <div class="task">
+        <h3 class="section-title">Scan</h3>
+        <div class="form-grid">
+          <label for="submit-repetitions">Repetitions</label>
+          <input id="submit-repetitions" type="number" min="1" step="1" inputmode="numeric" value="1">
+          <label for="submit-order">Order</label>
+          <select id="submit-order"><option>nested</option><option>snake</option><option>shuffle</option></select>
+          <label for="submit-repeat">Repeat by</label>
+          <select id="submit-repeat"><option>point</option><option>scan</option></select>
+        </div>
+        <p id="submit-points" class="muted small"></p>
+      </div>
+      <div class="task">
+        <h3 class="section-title">Queue</h3>
+        <div class="form-grid">
+          <label for="submit-priority">Priority</label>
+          <input id="submit-priority" type="number" step="1" inputmode="numeric" value="0">
+          <label for="submit-pipeline">Pipeline</label>
+          <input id="submit-pipeline" type="text" list="submit-pipelines" value="main">
+          <label for="submit-label">Label</label>
+          <input id="submit-label" type="text" placeholder="note saved with the measurement">
+          <label for="submit-start-at">Start no earlier than</label>
+          <input id="submit-start-at" type="datetime-local">
+        </div>
+        <datalist id="submit-pipelines"></datalist>
+      </div>
+      <p id="submit-error" class="error-text"></p>
+      <button id="submit-go" class="primary wide">Review and queue…</button>
     </section>
 
     <section id="results" class="page" hidden>
@@ -117,13 +158,6 @@
     </section>
   </main>
 
-  <dialog id="recipe-dialog">
-    <div class="dialog-head">
-      <h2>Submit an experiment</h2>
-      <button id="recipe-close" aria-label="Close">✕</button>
-    </div>
-    <div id="recipe-list"></div>
-  </dialog>
 
   <dialog id="plot-settings">
     <div class="dialog-head">
@@ -149,14 +183,17 @@
 
   <div id="toast" role="status" hidden></div>
 
-  <nav>
+  <nav id="sidebar" aria-label="Pages">
+    <p class="sidebar-title">pytweezer</p>
     <button data-page="queue" aria-current="page">Queue</button>
+    <button data-page="submit">Submit</button>
     <button data-page="results">Results</button>
-    <button data-page="optimisers">Optimise</button>
+    <button data-page="optimisers">Optimisers</button>
     <button data-page="devices">Status</button>
-    <button data-page="image">Image</button>
-    <button data-page="liveplot">Plot</button>
+    <button data-page="image">Image Monitor</button>
+    <button data-page="liveplot">Live Plot</button>
     <button data-page="streams">Streams</button>
   </nav>
+  <div id="sidebar-backdrop" hidden></div>
 </body>
 </html>

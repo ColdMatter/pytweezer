@@ -41,6 +41,7 @@ Node, no frontend framework. Design and history:
 | `results.py` | Reading measurement files for the Results page |
 | `images.py` | Frame → binned, colour-mapped JPEG; full-resolution stats and projections |
 | `liveplot.py` | The one web Live Plot: settings, the histories it keeps, curves |
+| `optimisers.py` | The Optimisers page: each optimiser's state, a run's plots (from `experiment/optimiser_curves.py`) and proposals, accepting and applying |
 
 Patterns to follow:
 
@@ -67,15 +68,24 @@ Patterns to follow:
 
 ## How the page is built
 
-- `index.html` holds one `<section id="…" class="page">` per tab and the
-  bottom `<nav>`. A tab is a module exporting `{ start(), stop() }`,
-  registered in `app.js`'s `pages`; `start` opens its websocket and `stop`
-  closes it (also when the phone hides the page).
+- `index.html` holds one `<section id="…" class="page">` per page and the
+  `<nav id="sidebar">` that picks them (a drawer opened by ☰ on a phone,
+  always open from 900 px wide). A page is a module exporting
+  `{ start(), stop() }`, registered in `app.js`'s `pages` and given a sidebar
+  button; `start` opens its websocket and `stop` closes it (also when the
+  phone hides the page). A button with `data-goto="<page>"` opens a page.
 - `net.js`: `liveSocket(path, {onOpen, onMessage, onClose})` reconnects with
   backoff after the phone sleeps; `command(path, body)` POSTs with the
   header; `toast(message, {error})`.
-- `plot.js`: `plot({curves, xLabel, yLabel})` and `scatterPlot(...)`, small
-  SVG plots; colours from `PALETTE` (the GUI theme's stream colours).
+- `plot.js`: `plot({curves, xLabel, yLabel, vline})` and `scatterPlot(...)`,
+  small SVG plots; colours from `PALETTE` (the GUI theme's stream colours).
+- `review.js`: `reviewSubmission(what, summary)`, the sheet every submission
+  goes through (the server's `request_summary()`); resolves true only on
+  "Queue it", which stays inactive for 0.7 s so a double tap can't queue.
+- `submit.js`: the Submit page, built from the catalogue's argument schemas
+  (`/api/experiments/form`): values in display units, converted to SI (and
+  rounded to 12 significant figures) before sending; saved-backed arguments
+  left blank use the saved value; any scannable argument as a range or list.
 - **Every URL is relative** (`fetch("api/…")`, `liveSocket("ws/…")`), and new
   absolute ones are built from `document.baseURI`: the app is served under
   `/pytweezer`, and `index.html` sets `<base>` so a missing trailing slash
@@ -83,9 +93,6 @@ Patterns to follow:
 - Styling: `style.css` tokens follow `pytweezer/GUI/theme.py`'s dark theme;
   state colours come from `theme.state_style()` server-side. Lay out for a
   ~400 px wide phone first.
-- The nav holds six tabs and is full at phone width: a new view goes inside
-  an existing tab (a segment, as Streams/Logs do) unless the user wants a tab
-  and agrees to fold another away.
 
 ## Trying it on a laptop
 
@@ -124,7 +131,8 @@ Patterns to follow:
            page.on("pageerror", lambda e: errors.append(str(e)))
            page.on("dialog", lambda d: asyncio.ensure_future(d.accept()))  # confirm() prompts
            await page.goto("https://<laptop>.<tailnet>.ts.net/pytweezer/")
-           await page.click("nav button[data-page=queue]")
+           await page.click("#menu-button")
+           await page.click("#sidebar button[data-page=queue]")
            await page.wait_for_selector("#queue-running h2")
            await page.screenshot(path="queue.png", full_page=True)
            print("errors:", errors)

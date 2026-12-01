@@ -19,8 +19,17 @@ __all__ = [
     "ManagerCommands",
     "ManagerError",
     "ManagerUnavailable",
+    "form_request",
     "request_summary",
 ]
+
+
+def form_request(request: TaskRequest) -> dict:
+    """The parts of a request the web form edits, as JSON."""
+    return request.model_dump(
+        mode="json",
+        include={"args", "scan", "priority", "pipeline", "label", "due_time"},
+    )
 
 
 def request_summary(request: TaskRequest, arguments: dict | None = None) -> dict:
@@ -110,6 +119,7 @@ class ManagerCommands:
                 ),
                 "name": recipe.name,
                 "saved_at": recipe.saved_at.isoformat(),
+                "request": form_request(recipe),
             }
             for recipe in sorted(recipes, key=lambda r: (r.class_name, r.name))
         ]
@@ -131,6 +141,21 @@ class ManagerCommands:
             for cls in module["classes"]
         ]
         return sorted(classes, key=lambda c: c["class_name"])
+
+    async def class_schema(self, experiment: str, class_name: str) -> dict:
+        """The catalogue's schema of an experiment class (arguments, doc, ...)."""
+        for module in await self._call("experiments"):
+            for cls in module.get("classes") or []:
+                if (cls["module"], cls["class_name"]) == (experiment, class_name):
+                    return cls
+        raise ValueError(f"{experiment}.{class_name} is not in the catalogue")
+
+    async def saved_values(self) -> dict[str, dict]:
+        """Every saved parameter's ``{"value", "unit"}``, by key."""
+        return {
+            p.key: {"value": p.value, "unit": p.unit}
+            for p in await self._call("saved_parameters")
+        }
 
     async def submit(self, request: TaskRequest) -> int:
         return await self._call("submit", request)
