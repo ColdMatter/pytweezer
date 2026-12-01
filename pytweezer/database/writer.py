@@ -243,6 +243,23 @@ class DBWriter:
         )
         self._enqueue([("measurements", row)])
 
+    def reading_times(self, measurement):
+        """The ``(field, time)`` of every reading already stored for ``measurement``.
+
+        Unlike writes this waits for the database and raises if it is
+        unreachable. Queued rows are not included, so :meth:`flush` first.
+        """
+        conn = self._connect(self.dsn)
+        try:
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    "SELECT field, time FROM readings WHERE measurement = %s",
+                    (measurement,),
+                )
+                return set(cursor.fetchall())
+        finally:
+            conn.close()
+
     def flush(self, timeout=5.0):
         """Wait until every queued row is written; returns False on timeout."""
         with self._cond:

@@ -72,6 +72,14 @@ class RecordingDB:
     def write(self, measurement, fields, tags=None, time=None):
         self.writes.append((measurement, fields, tags, time))
 
+    def reading_times(self, measurement):
+        return {
+            (field, time)
+            for name, fields, _tags, time in self.writes
+            if name == measurement
+            for field in fields
+        }
+
     def record_measurement(self, measurement, logger, interval_s, limits, active):
         self.measurements.append((measurement, logger, interval_s, limits, active))
 

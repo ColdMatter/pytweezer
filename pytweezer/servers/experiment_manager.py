@@ -59,6 +59,8 @@ from pytweezer.experiment.recipes import (
     unknown_arguments,
 )
 from pytweezer.experiment.saved_parameters import (
+    LOG_FILENAME,
+    OBJECTIVE_MEASUREMENT,
     SavedParameterBook,
     SavedParameterChange,
     SavedParameterLog,
@@ -123,9 +125,7 @@ class ExperimentManager:
             self.root / "saved_parameters.json"
         )
         self.saved_parameters = SavedParameterBook(self.saved_parameter_store.load())
-        self.saved_parameter_log = SavedParameterLog(
-            self.root / "saved_parameters_log.jsonl"
-        )
+        self.saved_parameter_log = SavedParameterLog(self.root / LOG_FILENAME)
         state = self.queue.state
         state.next_rid = max(state.next_rid, highest_rid(self.root) + 1)
         self.catalogues = {
@@ -369,6 +369,7 @@ class ExperimentManager:
             except Exception:
                 logger.exception("Could not restore saved_parameters.json")
             raise
+        self._record_objective(request, changes)
         for change in changes:
             logger.info(
                 "Saved parameter %r: %r -> %r (%s, %s)",
@@ -379,6 +380,27 @@ class ExperimentManager:
                 change.reason,
             )
         return {"changes": [change.model_dump(mode="json") for change in changes]}
+
+    def _record_objective(
+        self, request: dict[str, Any], changes: list[SavedParameterChange]
+    ) -> None:
+        """Write the objective an accepted optimiser run reached, for Grafana."""
+        objective = request.get("objective")
+        if not objective or not changes or request.get("rid") is None:
+            return
+        tags = {"rid": request["rid"], "who": request["who"]}
+        try:
+            tags["optimiser"] = self.queue.get(request["rid"]).class_name
+        except QueueError:
+            pass
+        if self.simulate:
+            tags["simulated"] = True
+        self.db.write(
+            OBJECTIVE_MEASUREMENT,
+            {objective["name"]: objective["value"]},
+            tags,
+            changes[0].time,
+        )
 
     def _cmd_saved_parameter_history(self, request):
         entries = self.saved_parameter_log.read(
@@ -784,6 +806,14 @@ class ExperimentManager:
         self.saved_parameter_log.append(changes)
         self._saved_parameters_version += 1
         self._dirty = True
+        self._record_saved_parameter_readings(changes)
+
+    def _record_saved_parameter_readings(
+        self, changes: list[SavedParameterChange]
+    ) -> None:
+        """Write each change to ``readings`` so Grafana can plot it over time."""
+        for change in changes:
+            self.db.write(*change.reading(simulated=self.simulate))
 
     def _save(self) -> None:
         self.store.save(self.queue.state)

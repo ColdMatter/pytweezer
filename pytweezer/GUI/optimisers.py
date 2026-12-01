@@ -264,6 +264,7 @@ class OptimisersPanel(QWidget):
         self._sheet_rid = None
         self._sheet_shown = None
         self._proposed = {}
+        self._proposed_objective = None
         self._run_status_rid = None
         self._settings = QtCore.QSettings("pytweezer", "Optimisers")
 
@@ -748,6 +749,9 @@ class OptimisersPanel(QWidget):
             if not proposed:
                 self._show_proposals(None, f"Run {run.rid} proposed no values")
             else:
+                self._proposed_objective = measurement.constants.get(
+                    "proposed_objective"
+                )
                 self._show_proposals(run.rid, "", proposed)
                 accepted = self._acceptance(run.rid)
                 if accepted and not self.status.text():
@@ -1126,7 +1130,13 @@ class OptimisersPanel(QWidget):
             return
         optimiser = row.schema["optimiser"]
         try:
-            changes = accept_proposals(values, rid, optimiser, client=self.client)
+            changes = accept_proposals(
+                values,
+                rid,
+                optimiser,
+                objective=self._proposed_objective,
+                client=self.client,
+            )
         except ManagerUnavailable:
             self._show_status(f"Accepting: {NOT_RESPONDING}", "error")
             return
