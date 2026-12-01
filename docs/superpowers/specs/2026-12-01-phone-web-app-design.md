@@ -61,6 +61,10 @@ tier.
 - No development bypass: on a laptop the app is reached through
   `tailscale serve` too (`--set-path /pytweezer`), so the page uses relative
   URLs only.
+- Short address: `tailscale serve` also proxies plain HTTP on port 80, so
+  typing `bay3/` (the server PC's Tailscale machine name, renamed from
+  `ph-beast`) works; the page then moves itself to the full HTTPS name, read
+  from `tailscale status --json`, since only that has a certificate.
 - Because only `serve` can reach the port, the header can be trusted; `serve`
   strips any client-supplied copy.
 

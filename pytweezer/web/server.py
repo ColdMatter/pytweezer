@@ -8,6 +8,10 @@ under ``static/``; live data reaches it over websockets.
 
 import argparse
 import asyncio
+import functools
+import json
+import shutil
+import subprocess
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -47,6 +51,27 @@ def read_allowed_logins(path: str = web_logins_filename) -> list[str]:
     return [line for line in lines if line]
 
 
+@functools.cache
+def tailnet_host() -> str | None:
+    """This PC's full Tailscale name (``beast.tailxxxx.ts.net``), or None if unknown.
+
+    A page opened by its short name (``http://beast/``) moves itself here, since
+    the HTTPS certificate covers only the full name.
+    """
+    tailscale = shutil.which("tailscale") or r"C:\Program Files\Tailscale\tailscale.exe"
+    try:
+        status = subprocess.run(
+            [tailscale, "status", "--json"],
+            capture_output=True,
+            check=True,
+            timeout=5,
+        )
+        return json.loads(status.stdout)["Self"]["DNSName"].rstrip(".") or None
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError):
+        logger.warning("Could not read this PC's Tailscale name", exc_info=True)
+        return None
+
+
 def create_app(allowed_logins: list[str]) -> FastAPI:
     device_feed = DeviceStatusFeed()
     image_feed = ImageFeed()
@@ -69,6 +94,7 @@ def create_app(allowed_logins: list[str]) -> FastAPI:
             "name": request.headers.get("tailscale-user-name"),
             "simulating": config.SIMULATING,
             "colour_maps": COLOUR_MAPS,
+            "https_host": tailnet_host(),
         }
 
     @app.get("/api/image-streams")

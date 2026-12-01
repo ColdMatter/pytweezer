@@ -28,6 +28,10 @@ for (const button of document.querySelectorAll("nav button")) {
 }
 
 const session = await (await fetch("api/session")).json();
+if (location.protocol === "http:" && session.https_host) {
+  // Opened by the short name (http://beast/): only the full name has a certificate.
+  location.replace(`https://${session.https_host}${location.pathname}${location.search}`);
+}
 document.getElementById("who").textContent = session.name || session.login || "";
 document.getElementById("simulating").hidden = !session.simulating;
 imagePage.init(session);
