@@ -48,7 +48,9 @@ host to do it (see the `pytweezer-gui-internals` skill).
 - `CONFIG["Servers"]` — hubs (`Imagehub`/`Commandhub`/`Datahub`/`Messagehub`),
   the `Properties` server, the stream loggers, `Analysis Manager`,
   `Device Status`, `Experiment Manager` (queue + h5 measurement storage; see
-  `add-experiment`). The manager's entry carries three ports: `port` (ZMQ
+  `add-experiment`), and `Web`, the phone web app (`pytweezer/web/`), which
+  listens on loopback only at the fixed `WEB_PORT` and is reached through
+  `tailscale serve`. The manager's entry carries three ports: `port` (ZMQ
   REQ/REP commands from GUIs, notebooks and workers), `sync_port` (its
   `sync_struct` state) and `results_port` (the measurement files, served over
   sipyco RPC so no PC needs a share of its disk); plus `simulate`, `data_root`
