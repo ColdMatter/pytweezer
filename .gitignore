@@ -69,3 +69,6 @@ pytweezer.egg-info/
 # per-PC Properties tree saved by the Properties server; seeded from properties.default.json
 configuration/properties/properties.json
 configuration/properties/properties.json.tmp
+
+# per-PC Tailscale logins the web app lets in (the repository is public)
+configuration/web_allowed_logins.txt

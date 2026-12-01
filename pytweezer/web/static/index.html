@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1b1c22">
+  <title>pytweezer</title>
+  <script>
+    // Relative URLs need a trailing slash when served under a path (tailscale serve /pytweezer).
+    if (!location.pathname.endsWith("/")) location.replace(location.pathname + "/" + location.search);
+  </script>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header>
+    <h1>pytweezer</h1>
+    <span id="simulating" class="badge" hidden>SIMULATION</span>
+    <span id="who"></span>
+  </header>
+
+  <main>
+    <section id="devices" class="page">
+      <div id="devices-banner" class="banner" hidden></div>
+      <p id="devices-summary" class="summary"></p>
+      <div id="devices-list"></div>
+    </section>
+
+    <section id="image" class="page" hidden>
+      <div class="controls">
+        <select id="image-stream" aria-label="Image stream"></select>
+        <select id="image-colour-map" aria-label="Colour map"></select>
+      </div>
+      <div class="controls levels">
+        <label><input type="checkbox" id="image-auto" checked> Auto levels</label>
+        <input type="number" id="image-low" aria-label="Low level" step="any" disabled>
+        <input type="number" id="image-high" aria-label="High level" step="any" disabled>
+      </div>
+      <div id="image-frame">
+        <img id="image-picture" alt="">
+        <p id="image-empty" class="empty">Pick a stream.</p>
+      </div>
+      <p id="image-info" class="summary"></p>
+      <details>
+        <summary>Header</summary>
+        <dl id="image-header"></dl>
+      </details>
+    </section>
+  </main>
+
+  <nav>
+    <button data-page="devices" aria-current="page">Devices</button>
+    <button data-page="image">Image</button>
+  </nav>
+</body>
+</html>
