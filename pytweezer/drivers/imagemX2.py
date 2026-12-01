@@ -60,9 +60,17 @@ class ImagEMX2Camera(HamamatsuCamera):
     # ImagEM X2-specific controls (beyond the generic Camera interface)
     # ------------------------------------------------------------------ #
 
+    def _apply_readout_speed(self) -> None:
+        """:attr:`readout_speed` applies in EM mode only; normal-CCD mode reads out at
+        its own speed."""
+        if int(self._read_attribute("ccd_mode")) == 2:
+            super()._apply_readout_speed()
+
     def set_ccd_mode(self, mode: int):
         with self._lock, self._backend.pausing_acquisition(clear=True):
             self._backend.set_attribute_value("ccd_mode", int(mode))
+            # The camera resets its readout speed whenever the CCD mode changes.
+            self._apply_readout_speed()
             self._keep(em_gain=int(self._read_attribute("ccd_mode")) == 2)
 
     def enable_em_gain(self, enable: bool = True):

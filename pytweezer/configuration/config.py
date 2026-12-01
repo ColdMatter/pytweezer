@@ -266,6 +266,11 @@ CONFIG = {
                     "stream_name": "rb_hamcam",
                     "object_pixel_m": None,
                     "external_exposure": True,
+                    # FIXME: remove once the HamCam has a 1394b card and 9-pin cable.
+                    # Its cable is 6-pin (1394a) at the PC end, and at the fastest
+                    # readout (3) a full frame is more than that link carries: DCAM
+                    # loses frames (DCAMERR_LOSTFRAME). Speed 2 does not.
+                    "readout_speed": 2,
                     "timeout": 20.0,
                     "temperature_measurement": "rb_hamcam_temperature",
                     "temperature_interval_s": 30.0,
