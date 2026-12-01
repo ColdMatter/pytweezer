@@ -4,6 +4,7 @@ import numpy as np
 import pyqtgraph as pg
 
 from pytweezer.GUI.theme import plot_title_style, style_plot
+from pytweezer.GUI.views.context_menu import trim_context_menu
 
 
 class HistogramPlot(pg.PlotItem):
@@ -17,6 +18,7 @@ class HistogramPlot(pg.PlotItem):
 
     def __init__(self, title: str, x_label: str = "", parent=None):
         super().__init__(parent)
+        trim_context_menu(self)
         self._histograms: list[pg.PlotDataItem] = []
         self.setTitle(title, **plot_title_style())
         style_plot(self)
