@@ -9,6 +9,7 @@ from pytweezer.experiment.client import (
     ManagerError,
     ManagerUnavailable,
 )
+from pytweezer.experiment.summary import display_argument
 from pytweezer.experiment.task import TaskRequest
 
 TASK_ACTIONS = ("pause", "resume", "terminate", "abort", "hold", "release", "delete")
@@ -22,14 +23,25 @@ __all__ = [
 ]
 
 
-def request_summary(request: TaskRequest) -> dict:
-    """What a submission will run, for the page to show before it is queued."""
+def request_summary(request: TaskRequest, arguments: dict | None = None) -> dict:
+    """What a submission will run, for the page to show before it is queued.
+
+    ``arguments`` is the class's argument schemas from the catalogue; with it,
+    values and scan ranges are shown in the GUI's units.
+    """
+    arguments = arguments or {}
+
+    def shown(name, value):
+        return display_argument(arguments.get(name, {}), value)
+
     scan = request.scan
     lengths = [len(axis.raw_values()) for axis in scan.axes]
     axes = [
-        f"{axis.argument}: {axis.start:g} to {axis.stop:g} in {axis.n} steps"
+        f"{axis.argument}: {shown(axis.argument, axis.start)} to "
+        f"{shown(axis.argument, axis.stop)} in {axis.n} steps"
         if axis.kind == "linear"
-        else f"{axis.argument}: {', '.join(map(str, axis.values))}"
+        else f"{axis.argument}: "
+        + ", ".join(shown(axis.argument, value) for value in axis.values)
         for axis in scan.axes
     ]
     return {
@@ -41,7 +53,7 @@ def request_summary(request: TaskRequest) -> dict:
         "points": math.prod(lengths) * scan.repetitions,
         "repetitions": scan.repetitions,
         "axes": axes,
-        "args": {k: v for k, v in request.args.items() if v is not None},
+        "args": {k: shown(k, v) for k, v in request.args.items() if v is not None},
         "from_saved": sorted(k for k, v in request.args.items() if v is None),
     }
 
@@ -69,11 +81,24 @@ class ManagerCommands:
             raise ValueError(f"unknown action {action!r}")
         await self._call(action, rid)
 
+    async def argument_schemas(self) -> dict[tuple[str, str], dict]:
+        """Each experiment class's argument schemas, by ``(module, class_name)``."""
+        modules = await self._call("experiments")
+        return {
+            (cls["module"], cls["class_name"]): cls.get("arguments") or {}
+            for module in modules
+            if not module.get("error")
+            for cls in module["classes"]
+        }
+
     async def recipes(self) -> list[dict]:
         recipes = await self._call("recipes")
+        schemas = await self.argument_schemas()
         return [
             {
-                **request_summary(recipe),
+                **request_summary(
+                    recipe, schemas.get((recipe.experiment, recipe.class_name))
+                ),
                 "name": recipe.name,
                 "saved_at": recipe.saved_at.isoformat(),
             }

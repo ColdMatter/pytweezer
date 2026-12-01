@@ -87,7 +87,11 @@ def describe(measurement):
 
 def display_value(measurement, name, value):
     """``value`` of argument ``name`` in its display unit."""
-    schema = measurement.argument_schema.get(name, {})
+    return display_argument(measurement.argument_schema.get(name, {}), value)
+
+
+def display_argument(schema, value):
+    """``value`` of an argument with this schema, in its display unit."""
     if schema.get("kind") != "number":
         return str(value)
     unit = schema.get("unit", "")

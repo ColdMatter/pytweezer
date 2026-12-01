@@ -247,7 +247,9 @@ def create_app(allowed_logins: list[str]) -> FastAPI:
             again = await asyncio.to_thread(
                 results.resubmission, rid, _submitter(request)
             )
-        return request_summary(again)
+        async with _manager_errors():
+            schemas = await manager.argument_schemas()
+        return request_summary(again, schemas.get((again.experiment, again.class_name)))
 
     @app.post("/api/runs/{rid}/resubmit")
     async def resubmit(rid: int, request: Request):
