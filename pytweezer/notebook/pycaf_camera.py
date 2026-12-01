@@ -11,16 +11,19 @@
 ``expt`` is a connected :class:`pycaf.Experiment`. The camera is put in external
 exposure and live mode, and every MOTMaster ``Go`` that ``expt`` makes from then on
 (any scan method, or ``motmaster_single_run``) is watched: the frames that arrive
-during the run are read and paired with the zip MOTMaster saved for it.
+during the run are read and paired with the zip MOTMaster saved for it. On the
+camera's live stream, each run's frames carry ``pycaf_run`` (the time of its
+``Go``) and ``index``, their place in the run (0, 1, ...).
 :meth:`PycafCamera.store_images` writes each run's frames to a zip beside
-MOTMaster's (``Rb{ddMMMyy}{batch}_{nnn}.zip`` for the default ``key``) and
-returns them, one stack per run, then starts afresh for the next scan. Their run
+MOTMaster's (``Rb{ddMMMyy}{batch}_{nnn}.zip`` for the default ``key``; with
+``key="CaF"``, MOTMaster's element, into MOTMaster's own zip) and returns them, one stack per run, then starts afresh for the next scan. Their run
 numbers are then in ``hamcam.last_zips`` and their paths in ``hamcam.last_zip_paths``.
 """
 
 import json
 import re
 import threading
+import time
 import warnings
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -113,6 +116,8 @@ class PycafCamera:
         camera: Device name, or an object with the camera driver's methods.
         key: Prefix of the zips the frames are saved in, in place of MOTMaster's
             element (``"Rb"`` makes ``Rb.readFromZip(n)`` find run ``n``'s frames).
+            MOTMaster's own element (``"CaF"``) adds the frames to MOTMaster's
+            zip itself, unless that zip already holds ``.tif`` frames.
         external_exposure: Put the camera in external exposure (the trigger
             pulse is the exposure) before going live.
         motmaster: pytweezer device name of the MOTMaster ``expt`` drives, for
@@ -145,11 +150,6 @@ class PycafCamera:
             file_config = _motmaster_file_config(motmaster)
             element = element or file_config["data_prefix"]
             data_root = data_root or file_config["data_root_path"]
-        if key == element:
-            raise ValueError(
-                f"key {key!r} is MOTMaster's own prefix; its zips already hold "
-                "another camera's frames, so pick another key"
-            )
         self.expt = expt
         self.key = key
         self.element = element
@@ -216,7 +216,7 @@ class PycafCamera:
         try:
             # Another user of a shared camera may have taken it out of live mode.
             self.camera.start_live(self.buffer_frames)
-            mark = self.camera.frames_acquired()
+            mark = self.camera.start_shot({"pycaf_run": time.time()})
             folders = self._day_folders()
             before = zips.snapshot(folders, self.element)
         except BaseException as error:
@@ -241,6 +241,7 @@ class PycafCamera:
                     "its frames are lost"
                 )
             frames = np.asarray(self.camera.read_frames_from(mark), dtype=float)
+            self.camera.end_shots()
             # Once the count has settled, live mode has checked the last shot too.
             saturated = (
                 self.camera.saturated_frames_since(mark)
@@ -317,20 +318,32 @@ class PycafCamera:
             if not save or run.zip is None:
                 saved.append(None)
                 continue
-            saved.append(
-                zips.write_sibling(
-                    run.zip, self.element, self.key, run.frames, settings
-                )
-            )
+            saved.append(self._save_run(run, settings))
         self.last_zip_paths = saved
         self.last_zips = [None if path is None else _run_number(path) for path in saved]
         if save:
-            self._report(saved, counts)
+            no_zip = sum(run.zip is None for run in runs)
+            self._report(saved, counts, no_zip)
         return [run.frames for run in runs]
 
-    def _report(self, saved: list[Path | None], counts: list[int]) -> None:
+    def _save_run(self, run: _Run, settings: dict) -> Path | None:
+        if self.key != self.element:
+            return zips.write_sibling(
+                run.zip, self.element, self.key, run.frames, settings
+            )
+        # readFromZip loads every .tif in a zip, so never add to one that has some.
+        if zips.has_frames(run.zip):
+            warnings.warn(
+                f"{run.zip.name} already holds .tif frames (another camera's?); "
+                f"{self.key} frames not added to it",
+                stacklevel=3,
+            )
+            return None
+        zips.inject_frames(run.zip, self.key, run.frames, settings)
+        return run.zip
+
+    def _report(self, saved: list[Path | None], counts: list[int], no_zip: int) -> None:
         written = [path for path in saved if path is not None]
-        unsaved = len(saved) - len(written)
         frames = "/".join(str(count) for count in counts)
         if written:
             span = (
@@ -341,9 +354,9 @@ class PycafCamera:
             print(
                 f"{self.key}: saved {len(written)} runs ({frames} frames each) to {span}"
             )
-        if unsaved:
+        if no_zip:
             warnings.warn(
-                f"{self.key}: {unsaved} of {len(saved)} runs had no new MOTMaster zip "
+                f"{self.key}: {no_zip} of {len(saved)} runs had no new MOTMaster zip "
                 "to save beside (is saving on in MOTMaster?); their frames are only "
                 "returned",
                 stacklevel=3,

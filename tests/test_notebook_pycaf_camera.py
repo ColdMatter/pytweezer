@@ -41,10 +41,19 @@ class FakeCamera:
         self.live_buffer = None
         self.live_starts = 0
         self.value = lambda index: index
+        self.shot_tags = []
 
     def start_live(self, buffer_frames=1000):
         self.live_buffer = buffer_frames
         self.live_starts += 1
+
+    def start_shot(self, header):
+        mark = self.frames_acquired()
+        self.shot_tags.append((mark, dict(header)))
+        return mark
+
+    def end_shots(self):
+        self.shot_tags.append((self.frames_acquired(), None))
 
     def close_rpc(self):
         self.closed = True
@@ -216,6 +225,16 @@ def test_scan_frames_are_split_per_run_and_saved_beside_each_zip(parts):
     ]
 
 
+def test_each_runs_live_frames_are_tagged_as_that_run_from_its_first_frame(parts):
+    _, expt, camera = parts(frames=3)
+    expt.scan_motmaster_parameter("s", "p", [1, 2])
+
+    (first, run_1), (end_1, none_1), (second, run_2), (end_2, none_2) = camera.shot_tags
+    assert (first, end_1, second, end_2) == (0, 3, 3, 6)
+    assert none_1 is none_2 is None
+    assert run_1["pycaf_run"] != run_2["pycaf_run"]
+
+
 def test_store_takes_only_runs_since_the_last_store(parts):
     hamcam, expt, camera = parts(frames=2)
     expt.scan_motmaster_parameter("s", "p", [1, 2])
@@ -367,10 +386,50 @@ def test_camera_server_without_saturation_watch_warns_and_still_collects(tmp_pat
     assert [len(stack) for stack in hamcam.store_images()] == [1]
 
 
-def test_key_equal_to_motmaster_element_is_refused(tmp_path):
-    expt = FakeExperiment(tmp_path, [])
-    with pytest.raises(ValueError, match="MOTMaster's own prefix"):
-        PycafCamera(expt, FakeHamCam(1), key="CaF", element="CaF", data_root=tmp_path)
+def _caf_keyed(tmp_path, frames=2):
+    camera = FakeHamCam(frames)
+    expt = FakeExperiment(tmp_path, [camera])
+    cam = PycafCamera(
+        expt,
+        camera,
+        key="CaF",
+        element="CaF",
+        data_root=tmp_path,
+        frame_settle_s=0.03,
+        frame_poll_s=0.005,
+    )
+    return cam, expt
+
+
+def test_key_equal_to_motmaster_element_adds_frames_to_motmasters_zip(tmp_path):
+    cam, expt = _caf_keyed(tmp_path)
+    expt.scan_motmaster_parameter("s", "p", [1, 2])
+
+    images = cam.store_images()
+
+    assert cam.last_zips == [0, 1]
+    assert [path.name[:3] for path in cam.last_zip_paths] == ["CaF"] * 2
+    folder = cam.last_zip_paths[0].parent
+    assert sorted(p.name[:3] for p in folder.iterdir()) == ["CaF", "CaF"]
+    for stack, path in zip(images, cam.last_zip_paths):
+        from_zip, params = read_zip_like_analysis3(path)
+        assert np.array_equal(from_zip, stack)
+        assert params == {"dummy": 0.0}
+
+
+def test_motmaster_zip_already_holding_frames_is_left_alone(tmp_path):
+    cam, expt = _caf_keyed(tmp_path)
+    expt.motmaster_single_run("s")
+    run_zip = cam._runs[0].zip
+    zips.inject_frames(run_zip, "CImage", np.zeros((1, 4, 5)), {})
+    before = run_zip.read_bytes()
+
+    with pytest.warns(UserWarning, match="already holds"):
+        images = cam.store_images()
+
+    assert len(images) == 1
+    assert cam.last_zips == [None]
+    assert run_zip.read_bytes() == before
 
 
 def test_run_started_outside_pycaf_between_scans_is_ignored(parts, tmp_path):
