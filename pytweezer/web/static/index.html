@@ -123,6 +123,20 @@
     <div id="plot-settings-body"></div>
   </dialog>
 
+  <dialog id="review-dialog">
+    <div class="dialog-head">
+      <h2>Queue this?</h2>
+      <button data-review-cancel aria-label="Cancel">✕</button>
+    </div>
+    <div class="dialog-scroll">
+      <div id="review-body"></div>
+    </div>
+    <div class="dialog-foot">
+      <button data-review-cancel class="action">Cancel</button>
+      <button id="review-queue" class="primary">Queue it</button>
+    </div>
+  </dialog>
+
   <div id="toast" role="status" hidden></div>
 
   <nav>

@@ -1,6 +1,7 @@
 // The Experiment Manager's queue: running tasks with their controls, waiting
 // tasks, recently finished ones, and submitting a saved recipe.
 import { command, liveSocket, toast } from "./net.js";
+import { reviewSubmission } from "./review.js";
 
 const banner = document.getElementById("queue-banner");
 const summary = document.getElementById("queue-summary");
@@ -208,7 +209,8 @@ async function openRecipes() {
 }
 
 async function submitDefaults(experiment) {
-  if (!confirm(`Queue ${experiment.class_name} with its default arguments?`)) return;
+  const summary = { class_name: experiment.class_name, points: 1, repetitions: 1, defaults: true };
+  if (!(await reviewSubmission("defaults", summary))) return;
   try {
     const { rid } = await command("api/experiments/submit", {
       experiment: experiment.experiment,
@@ -222,7 +224,7 @@ async function submitDefaults(experiment) {
 }
 
 async function submit(recipe) {
-  if (!confirm(`Queue "${recipe.name}" (${recipe.class_name})?`)) return;
+  if (!(await reviewSubmission(`recipe "${recipe.name}"`, recipe))) return;
   try {
     const { rid } = await command("api/recipes/submit", {
       experiment: recipe.experiment,

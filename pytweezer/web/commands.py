@@ -1,6 +1,7 @@
 """What the web app asks of the Experiment Manager: queue controls, submission, history."""
 
 import asyncio
+import math
 import threading
 
 from pytweezer.experiment.client import (
@@ -12,7 +13,37 @@ from pytweezer.experiment.task import TaskRequest
 
 TASK_ACTIONS = ("pause", "resume", "terminate", "abort", "hold", "release", "delete")
 
-__all__ = ["TASK_ACTIONS", "ManagerCommands", "ManagerError", "ManagerUnavailable"]
+__all__ = [
+    "TASK_ACTIONS",
+    "ManagerCommands",
+    "ManagerError",
+    "ManagerUnavailable",
+    "request_summary",
+]
+
+
+def request_summary(request: TaskRequest) -> dict:
+    """What a submission will run, for the page to show before it is queued."""
+    scan = request.scan
+    lengths = [len(axis.raw_values()) for axis in scan.axes]
+    axes = [
+        f"{axis.argument}: {axis.start:g} to {axis.stop:g} in {axis.n} steps"
+        if axis.kind == "linear"
+        else f"{axis.argument}: {', '.join(map(str, axis.values))}"
+        for axis in scan.axes
+    ]
+    return {
+        "experiment": request.experiment,
+        "class_name": request.class_name,
+        "label": request.label,
+        "pipeline": request.pipeline,
+        "priority": request.priority,
+        "points": math.prod(lengths) * scan.repetitions,
+        "repetitions": scan.repetitions,
+        "axes": axes,
+        "args": {k: v for k, v in request.args.items() if v is not None},
+        "from_saved": sorted(k for k, v in request.args.items() if v is None),
+    }
 
 
 class ManagerCommands:
@@ -42,11 +73,8 @@ class ManagerCommands:
         recipes = await self._call("recipes")
         return [
             {
-                "experiment": recipe.experiment,
-                "class_name": recipe.class_name,
+                **request_summary(recipe),
                 "name": recipe.name,
-                "label": recipe.label,
-                "pipeline": recipe.pipeline,
                 "saved_at": recipe.saved_at.isoformat(),
             }
             for recipe in sorted(recipes, key=lambda r: (r.class_name, r.name))

@@ -29,7 +29,12 @@ from pytweezer.GUI.theme import state_style
 from pytweezer.logging_utils import get_logger
 from pytweezer.servers.device_status import SERVER_NAME as DEVICE_STATUS
 from pytweezer.web.auth import TailscaleLoginGate
-from pytweezer.web.commands import ManagerCommands, ManagerError, ManagerUnavailable
+from pytweezer.web.commands import (
+    ManagerCommands,
+    ManagerError,
+    ManagerUnavailable,
+    request_summary,
+)
 from pytweezer.web.feeds import (
     DeviceSnapshot,
     DeviceStatusFeed,
@@ -235,6 +240,14 @@ def create_app(allowed_logins: list[str]) -> FastAPI:
     async def run(rid: int):
         async with _archive_errors():
             return await asyncio.to_thread(results.overview, rid)
+
+    @app.get("/api/runs/{rid}/resubmission")
+    async def resubmission_preview(rid: int, request: Request):
+        async with _archive_errors():
+            again = await asyncio.to_thread(
+                results.resubmission, rid, _submitter(request)
+            )
+        return request_summary(again)
 
     @app.post("/api/runs/{rid}/resubmit")
     async def resubmit(rid: int, request: Request):
