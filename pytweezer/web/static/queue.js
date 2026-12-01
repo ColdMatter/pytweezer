@@ -165,39 +165,60 @@ function render(state) {
   section(finished, "Recently finished", state.history, finishedRow, "Nothing yet.");
 }
 
+async function getJson(path) {
+  const response = await fetch(path);
+  const reply = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(reply.detail ?? response.statusText);
+  return reply;
+}
+
+function choiceButton(title, subtitle, onClick) {
+  const button = el("button", "recipe");
+  button.append(el("span", null, title));
+  if (subtitle) button.append(el("span", "muted small", subtitle));
+  button.addEventListener("click", onClick);
+  return button;
+}
+
+// Every experiment class, each with "Defaults" first and then its saved recipes.
 async function openRecipes() {
   recipeList.replaceChildren(el("p", "muted", "Loading…"));
   recipeDialog.showModal();
-  let recipes;
+  let recipes, experiments;
   try {
-    recipes = await (await fetch("api/recipes")).json();
-    if (!Array.isArray(recipes)) throw new Error(recipes.detail ?? "Couldn't load recipes");
+    [recipes, experiments] = await Promise.all([getJson("api/recipes"), getJson("api/experiments")]);
   } catch (error) {
     recipeList.replaceChildren(el("p", "error-text", error.message));
     return;
   }
-  if (!recipes.length) {
-    recipeList.replaceChildren(el("p", "muted", "No saved recipes. Save one from the Experiments tab."));
-    return;
-  }
-  const byClass = new Map();
-  for (const recipe of recipes) {
-    if (!byClass.has(recipe.class_name)) byClass.set(recipe.class_name, []);
-    byClass.get(recipe.class_name).push(recipe);
-  }
-  const groups = [...byClass].map(([className, items]) => {
+  const groups = experiments.map((experiment) => {
     const group = el("div", "recipe-group");
-    group.append(el("h3", null, className));
-    for (const recipe of items) {
-      const button = el("button", "recipe");
-      button.append(el("span", null, recipe.name));
-      if (recipe.label) button.append(el("span", "muted small", recipe.label));
-      button.addEventListener("click", () => submit(recipe));
-      group.append(button);
+    const heading = el("div", "recipe-heading");
+    const defaults = el("button", "action small", "Defaults");
+    defaults.title = "Run with every argument at its default";
+    defaults.addEventListener("click", () => submitDefaults(experiment));
+    heading.append(el("h3", null, experiment.class_name), defaults);
+    group.append(heading);
+    for (const recipe of recipes.filter((r) => r.experiment === experiment.experiment && r.class_name === experiment.class_name)) {
+      group.append(choiceButton(recipe.name, recipe.label, () => submit(recipe)));
     }
     return group;
   });
-  recipeList.replaceChildren(...groups);
+  recipeList.replaceChildren(...(groups.length ? groups : [el("p", "muted", "The Experiment Manager lists no experiments.")]));
+}
+
+async function submitDefaults(experiment) {
+  if (!confirm(`Queue ${experiment.class_name} with its default arguments?`)) return;
+  try {
+    const { rid } = await command("api/experiments/submit", {
+      experiment: experiment.experiment,
+      class_name: experiment.class_name,
+    });
+    recipeDialog.close();
+    toast(`Queued as RID ${rid}`);
+  } catch (error) {
+    toast(error.message, { error: true });
+  }
 }
 
 async function submit(recipe) {

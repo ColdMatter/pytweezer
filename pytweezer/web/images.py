@@ -14,6 +14,7 @@ COLOUR_MAPS = ("viridis", "inferno", "magma", "cividis", "gray")
 MAX_SIDE_PX = 1024
 AUTO_LEVEL_PERCENTILES = (0.5, 99.5)
 JPEG_QUALITY = 85
+MAX_PROJECTION_POINTS = 400
 
 
 def render_jpeg(
@@ -39,6 +40,41 @@ def render_jpeg(
     buffer = io.BytesIO()
     Image.fromarray(lut[indices]).save(buffer, format="JPEG", quality=JPEG_QUALITY)
     return buffer.getvalue(), (low, high)
+
+
+def frame_summary(image: np.ndarray) -> dict:
+    """Full-resolution statistics and the projections along x and y.
+
+    The x projection sums each column (one value per x), the y projection each
+    row; both are binned to at most MAX_PROJECTION_POINTS for a phone.
+    """
+    frame = _plane(image).astype(np.float64)
+    finite = np.isfinite(frame)
+    values = frame[finite]
+    stats = (
+        {
+            "min": float(values.min()),
+            "max": float(values.max()),
+            "mean": float(values.mean()),
+            "std": float(values.std()),
+        }
+        if values.size
+        else {}
+    )
+    filled = np.where(finite, frame, 0.0)
+    return {
+        "stats": stats,
+        "x_projection": _binned_profile(filled.sum(axis=0)),
+        "y_projection": _binned_profile(filled.sum(axis=1)),
+    }
+
+
+def _binned_profile(profile: np.ndarray) -> list[float]:
+    factor = math.ceil(len(profile) / MAX_PROJECTION_POINTS)
+    if factor > 1:
+        usable = len(profile) // factor * factor
+        profile = profile[:usable].reshape(-1, factor).mean(axis=1)
+    return [float(v) for v in profile]
 
 
 def _plane(image: np.ndarray) -> np.ndarray:

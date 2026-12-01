@@ -1,4 +1,4 @@
-"""What the web app asks of the Experiment Manager: queue controls and recipe submission."""
+"""What the web app asks of the Experiment Manager: queue controls, submission, history."""
 
 import asyncio
 import threading
@@ -8,6 +8,7 @@ from pytweezer.experiment.client import (
     ManagerError,
     ManagerUnavailable,
 )
+from pytweezer.experiment.task import TaskRequest
 
 TASK_ACTIONS = ("pause", "resume", "terminate", "abort", "hold", "release", "delete")
 
@@ -57,6 +58,29 @@ class ManagerCommands:
         return await self._call(
             "submit_recipe", experiment, class_name, name, submitter=submitter
         )
+
+    async def experiments(self) -> list[dict]:
+        """Every experiment class the manager can run, by class name."""
+        modules = await self._call("experiments")
+        classes = [
+            {"experiment": cls["module"], "class_name": cls["class_name"]}
+            for module in modules
+            if not module.get("error")
+            for cls in module["classes"]
+        ]
+        return sorted(classes, key=lambda c: c["class_name"])
+
+    async def submit_defaults(
+        self, experiment: str, class_name: str, submitter: str
+    ) -> int:
+        request = TaskRequest(
+            experiment=experiment, class_name=class_name, submitter=submitter
+        )
+        return await self._call("submit", request)
+
+    async def history(self, before_rid: int | None, limit: int) -> list[dict]:
+        tasks = await self._call("history", before_rid, limit)
+        return [task.model_dump(mode="json") for task in tasks]
 
     def close(self) -> None:
         self._client.close()

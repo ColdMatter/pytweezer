@@ -24,11 +24,22 @@
       <div id="queue-banner" class="banner" hidden></div>
       <div class="page-head">
         <p id="queue-summary" class="summary"></p>
-        <button id="queue-submit" class="primary">Submit recipe</button>
+        <button id="queue-submit" class="primary">Submit</button>
       </div>
       <div id="queue-running"></div>
       <div id="queue-waiting"></div>
       <div id="queue-finished"></div>
+    </section>
+
+    <section id="results" class="page" hidden>
+      <div id="results-list-view">
+        <div id="results-runs"></div>
+        <button id="results-more" class="action wide">Older runs</button>
+      </div>
+      <div id="results-detail-view" hidden>
+        <button id="results-back" class="action">‹ All runs</button>
+        <div id="results-detail"></div>
+      </div>
     </section>
 
     <section id="devices" class="page" hidden>
@@ -48,9 +59,13 @@
         <input type="number" id="image-high" aria-label="High level" step="any" disabled>
       </div>
       <div id="image-frame">
-        <img id="image-picture" alt="">
+        <div class="image-cell"><img id="image-picture" alt=""></div>
+        <div id="image-y-projection" class="projection" title="y projection"></div>
+        <div id="image-x-projection" class="projection" title="x projection"></div>
+        <div class="corner"></div>
         <p id="image-empty" class="empty">Pick a stream.</p>
       </div>
+      <dl id="image-stats" class="stats"></dl>
       <p id="image-info" class="summary"></p>
       <details>
         <summary>Header</summary>
@@ -82,7 +97,7 @@
 
   <dialog id="recipe-dialog">
     <div class="dialog-head">
-      <h2>Submit a recipe</h2>
+      <h2>Submit an experiment</h2>
       <button id="recipe-close" aria-label="Close">✕</button>
     </div>
     <div id="recipe-list"></div>
@@ -92,6 +107,7 @@
 
   <nav>
     <button data-page="queue" aria-current="page">Queue</button>
+    <button data-page="results">Results</button>
     <button data-page="devices">Status</button>
     <button data-page="image">Image</button>
     <button data-page="streams">Streams</button>

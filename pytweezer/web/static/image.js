@@ -10,6 +10,10 @@ const picture = document.getElementById("image-picture");
 const empty = document.getElementById("image-empty");
 const info = document.getElementById("image-info");
 const header = document.getElementById("image-header");
+const statsList = document.getElementById("image-stats");
+const xProjection = document.getElementById("image-x-projection");
+const yProjection = document.getElementById("image-y-projection");
+const SVG = "http://www.w3.org/2000/svg";
 
 let socket = null;
 let streamTimer = null;
@@ -53,7 +57,49 @@ async function refreshStreams() {
   if (streamSelect.value !== sentStream) sendView();
 }
 
+function format(value) {
+  const magnitude = Math.abs(value);
+  return magnitude !== 0 && (magnitude < 1e-2 || magnitude >= 1e6) ? value.toExponential(3) : String(Number(value.toPrecision(5)));
+}
+
+// A profile filling its box; "vertical" runs top to bottom, as the y projection
+// sits beside the image with row 0 at the top.
+function profile(container, values, vertical) {
+  const svg = document.createElementNS(SVG, "svg");
+  svg.setAttribute("viewBox", "0 0 100 100");
+  svg.setAttribute("preserveAspectRatio", "none");
+  if (values.length) {
+    const low = Math.min(...values);
+    const span = Math.max(...values) - low || 1;
+    const last = Math.max(values.length - 1, 1);
+    const points = values.map((v, i) => {
+      const along = (100 * i) / last;
+      const height = (100 * (v - low)) / span;
+      return vertical ? `${height},${along}` : `${along},${100 - height}`;
+    });
+    const line = document.createElementNS(SVG, "polyline");
+    line.setAttribute("points", points.join(" "));
+    line.setAttribute("vector-effect", "non-scaling-stroke");
+    svg.append(line);
+  }
+  container.replaceChildren(svg);
+}
+
+function showStats(meta) {
+  const entries = Object.entries(meta.stats ?? {}).flatMap(([name, value]) => {
+    const dt = document.createElement("dt");
+    dt.textContent = name === "std" ? "std dev" : name;
+    const dd = document.createElement("dd");
+    dd.textContent = format(value);
+    return [dt, dd];
+  });
+  statsList.replaceChildren(...entries);
+  profile(xProjection, meta.x_projection ?? [], false);
+  profile(yProjection, meta.y_projection ?? [], true);
+}
+
 function showMeta(meta) {
+  showStats(meta);
   const [lo, hi] = meta.levels;
   if (auto.checked) {
     low.value = Number(lo.toPrecision(4));

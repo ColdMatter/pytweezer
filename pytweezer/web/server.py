@@ -24,6 +24,7 @@ from pydantic import BaseModel
 from pytweezer.configuration import config
 from pytweezer.configuration.config import LOCALHOST, get_config, machine_name
 from pytweezer.configuration.paths import web_logins_filename
+from pytweezer.experiment.archive import ArchiveUnavailable
 from pytweezer.GUI.theme import state_style
 from pytweezer.logging_utils import get_logger
 from pytweezer.servers.device_status import SERVER_NAME as DEVICE_STATUS
@@ -38,7 +39,8 @@ from pytweezer.web.feeds import (
     ServerStatusFeed,
     StreamStats,
 )
-from pytweezer.web.images import COLOUR_MAPS, render_jpeg
+from pytweezer.web.images import COLOUR_MAPS, frame_summary, render_jpeg
+from pytweezer.web.results import Results
 
 logger = get_logger("Web")
 
@@ -47,6 +49,7 @@ STATIC_DIR = Path(__file__).parent / "static"
 FRAME_INTERVAL_S = 0.5
 PUSH_INTERVAL_S = 0.5
 STREAMS_INTERVAL_S = 1.0
+RUNS_PER_PAGE = 30
 #: Device Status counts as down after this many of its poll intervals without a snapshot.
 STALE_AFTER_INTERVALS = 3
 
@@ -89,6 +92,11 @@ class RecipeChoice(BaseModel):
     name: str
 
 
+class ExperimentChoice(BaseModel):
+    experiment: str
+    class_name: str
+
+
 def create_app(allowed_logins: list[str]) -> FastAPI:
     device_feed = DeviceStatusFeed()
     server_feed = ServerStatusFeed(SERVER_NAME)
@@ -97,6 +105,7 @@ def create_app(allowed_logins: list[str]) -> FastAPI:
     image_feed = ImageFeed(stream_stats)
     queue_feed = QueueFeed()
     manager = ManagerCommands()
+    results = Results()
 
     @asynccontextmanager
     async def lifespan(_app):
@@ -171,12 +180,39 @@ def create_app(allowed_logins: list[str]) -> FastAPI:
         async with _manager_errors():
             return await manager.recipes()
 
+    @app.get("/api/experiments")
+    async def experiments():
+        async with _manager_errors():
+            return await manager.experiments()
+
+    @app.post("/api/experiments/submit")
+    async def submit_defaults(choice: ExperimentChoice, request: Request):
+        async with _manager_errors():
+            rid = await manager.submit_defaults(
+                choice.experiment, choice.class_name, _submitter(request)
+            )
+        return {"rid": rid}
+
+    @app.get("/api/runs")
+    async def runs(before: int | None = None):
+        async with _manager_errors():
+            return await manager.history(before, RUNS_PER_PAGE)
+
+    @app.get("/api/runs/{rid}")
+    async def run(rid: int):
+        async with _archive_errors():
+            return await asyncio.to_thread(results.overview, rid)
+
+    @app.get("/api/runs/{rid}/curve")
+    async def curve(rid: int, y: str, x: str):
+        async with _archive_errors():
+            return await asyncio.to_thread(results.curve, rid, y, x)
+
     @app.post("/api/recipes/submit")
     async def submit_recipe(choice: RecipeChoice, request: Request):
-        submitter = f"{request.headers.get('tailscale-user-login')} (web)"
         async with _manager_errors():
             rid = await manager.submit_recipe(
-                choice.experiment, choice.class_name, choice.name, submitter
+                choice.experiment, choice.class_name, choice.name, _submitter(request)
             )
         return {"rid": rid}
 
@@ -202,8 +238,11 @@ def create_app(allowed_logins: list[str]) -> FastAPI:
                 frame = image_feed.latest(view["stream"]) if view["stream"] else None
                 if frame is None or frame.number == sent_number:
                     continue
-                jpeg, levels = await asyncio.to_thread(
-                    render_jpeg, frame.image, view["colour_map"], view["levels"]
+                (jpeg, levels), summary = await asyncio.gather(
+                    asyncio.to_thread(
+                        render_jpeg, frame.image, view["colour_map"], view["levels"]
+                    ),
+                    asyncio.to_thread(frame_summary, frame.image),
                 )
                 await websocket.send_json(
                     {
@@ -212,6 +251,7 @@ def create_app(allowed_logins: list[str]) -> FastAPI:
                         "levels": levels,
                         "received": frame.received,
                         "header": _scalar_fields(frame.header),
+                        **summary,
                     }
                 )
                 await websocket.send_bytes(jpeg)
@@ -236,6 +276,23 @@ async def _push_changes(websocket: WebSocket, read) -> None:
             await asyncio.sleep(PUSH_INTERVAL_S)
     except WebSocketDisconnect:
         pass
+
+
+def _submitter(request: Request) -> str:
+    return f"{request.headers.get('tailscale-user-login')} (web)"
+
+
+@asynccontextmanager
+async def _archive_errors():
+    """A measurement that can't be read as an HTTP error the page can show."""
+    try:
+        yield
+    except ArchiveUnavailable:
+        raise HTTPException(503, "The Experiment Manager isn't answering.") from None
+    except (FileNotFoundError, KeyError):
+        raise HTTPException(404, "No such measurement or result.") from None
+    except OSError:
+        raise HTTPException(409, "Can't read this measurement yet.") from None
 
 
 @asynccontextmanager
