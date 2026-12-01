@@ -184,14 +184,16 @@ class HubFeed(_Feed):
     """Every message on the Data, Command and Message hubs, counted in ``stats``.
 
     Log records (the Message hub's ``Logs`` topic) are also kept, newest last,
-    each numbered so a page can ask for only those it hasn't had.
+    each numbered so a page can ask for only those it hasn't had, and each
+    Data hub message is passed to ``on_data(stream, header, array or None)``.
     """
 
     LOGS_KEPT = 200
 
-    def __init__(self, stats: StreamStats):
+    def __init__(self, stats: StreamStats, on_data=None):
         super().__init__("web hub feed")
         self.stats = stats
+        self._on_data = on_data
         self._logs: deque[tuple[int, dict]] = deque(maxlen=self.LOGS_KEPT)
         self._log_numbers = itertools.count(1)
 
@@ -216,6 +218,9 @@ class HubFeed(_Feed):
                     continue
                 stream, header = message[0], message[1]
                 self.stats.record(hub, stream, header)
+                if hub == "Data" and self._on_data is not None:
+                    array = message[2] if len(message) == 3 else None
+                    self._on_data(stream, header, array)
                 if hub == "Message" and stream == "Logs" and isinstance(header, dict):
                     with self._lock:
                         self._logs.append((next(self._log_numbers), header))
@@ -286,6 +291,21 @@ class QueueFeed:
         snapshot["connected"] = True
         snapshot["stale"] = alive is None or time.time() - alive > self.STALE_AFTER_S
         return snapshot
+
+    def held_points(self) -> dict[int, list[dict]]:
+        """The points the manager holds: each running task's, and each pipeline's last."""
+
+        def read(data):
+            points = (data or {}).get("points")
+            if not isinstance(points, dict):
+                return {}
+            return {
+                int(rid): copy.deepcopy(rows)
+                for rid, rows in points.items()
+                if str(rid).isdigit() and isinstance(rows, list)
+            }
+
+        return self._mirror.read(read) if self._mirror else {}
 
     def _queue_only(self, data) -> dict | None:
         if data is None:

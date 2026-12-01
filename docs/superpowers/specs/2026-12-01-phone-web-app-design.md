@@ -194,7 +194,15 @@ Status page (port probes, as client GUIs do), the Streams page (rates,
 newest headers, the log feed), the Results page (finished runs; a scalar
 result against a scanned argument with standard errors, the run's
 description, a Grafana link), a "Defaults" submission for every experiment
-class, and full-resolution stats and x/y projections on the Image page. The applet-instance
+class, full-resolution stats and x/y projections on the Image page, Resubmit
+on a run, and the Live Plot.
+
+The phone's applets are fixed and independent of the desktop ones: one Image
+Monitor (settings kept on each phone) and one Live Plot (settings kept on the
+server PC in the untracked `configuration/web_live_plot.json`, shared by
+everyone, since the server keeps the histories it draws). Neither reads or
+writes Properties, so nothing about the lab's applet windows (their list or
+their settings) carries over. The applet-instance
 lookup, Queue, Results, Streams and Live Plot follow on top.
 
 ## Decided by twalker

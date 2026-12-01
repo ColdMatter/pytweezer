@@ -305,3 +305,19 @@ nav button { font-size: 14px; }
 .recipe-heading h3 { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .recipe-heading button { flex: none; }
 button.action.small { padding: 4px 10px; font-size: 13px; }
+
+/* Live Plot */
+.plot-title { padding: 4px 8px 0; color: var(--muted); font-size: 13px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 4px 8px 6px; font-size: 13px; }
+.legend-item { display: inline-flex; align-items: center; gap: 6px; overflow-wrap: anywhere; }
+.swatch { width: 12px; height: 3px; border-radius: 2px; flex: none; }
+#plot-list .plot-box { margin-bottom: 10px; }
+#plot-settings-body { padding: 8px 16px 16px; }
+.plot-settings { padding-bottom: 8px; border-bottom: 1px solid var(--border); margin-bottom: 8px; }
+fieldset.choices { border: 0; padding: 0; margin: 6px 0 10px; }
+fieldset.choices legend { padding: 0; margin-bottom: 4px; color: var(--muted); font-size: 13px; }
+label.choice { display: flex; align-items: center; gap: 10px; padding: 6px 0; overflow-wrap: anywhere; }
+label.choice input[type="checkbox"] { width: 20px; height: 20px; flex: none; }
+label.choice input[type="number"] { margin-left: auto; width: 8em; }
+button.primary.wide { width: 100%; margin-top: 12px; padding: 12px; }
+nav button { font-size: 13px; }

@@ -40,6 +40,7 @@ from pytweezer.web.feeds import (
     StreamStats,
 )
 from pytweezer.web.images import COLOUR_MAPS, frame_summary, render_jpeg
+from pytweezer.web.liveplot import LivePlot, LivePlotSettings
 from pytweezer.web.results import Results
 
 logger = get_logger("Web")
@@ -49,6 +50,7 @@ STATIC_DIR = Path(__file__).parent / "static"
 FRAME_INTERVAL_S = 0.5
 PUSH_INTERVAL_S = 0.5
 STREAMS_INTERVAL_S = 1.0
+LIVE_PLOT_INTERVAL_S = 1.0
 RUNS_PER_PAGE = 30
 #: Device Status counts as down after this many of its poll intervals without a snapshot.
 STALE_AFTER_INTERVALS = 3
@@ -101,7 +103,8 @@ def create_app(allowed_logins: list[str]) -> FastAPI:
     device_feed = DeviceStatusFeed()
     server_feed = ServerStatusFeed(SERVER_NAME)
     stream_stats = StreamStats()
-    hub_feed = HubFeed(stream_stats)
+    live_plot = LivePlot()
+    hub_feed = HubFeed(stream_stats, on_data=live_plot.on_data)
     image_feed = ImageFeed(stream_stats)
     queue_feed = QueueFeed()
     manager = ManagerCommands()
@@ -114,7 +117,15 @@ def create_app(allowed_logins: list[str]) -> FastAPI:
         hub_feed.start()
         image_feed.start()
         queue_feed.start()
+
+        async def collect_points():
+            while True:
+                live_plot.on_points(queue_feed.held_points())
+                await asyncio.sleep(PUSH_INTERVAL_S)
+
+        collecting = asyncio.create_task(collect_points())
         yield
+        collecting.cancel()
         device_feed.stop()
         server_feed.stop()
         hub_feed.stop()
@@ -168,6 +179,28 @@ def create_app(allowed_logins: list[str]) -> FastAPI:
                 await asyncio.sleep(STREAMS_INTERVAL_S)
         except WebSocketDisconnect:
             pass
+
+    @app.websocket("/ws/live-plot")
+    async def live_plot_view(websocket: WebSocket):
+        await _push_changes(websocket, live_plot.view, LIVE_PLOT_INTERVAL_S)
+
+    @app.get("/api/live-plot/settings")
+    def live_plot_settings():
+        return live_plot.settings
+
+    @app.put("/api/live-plot/settings")
+    def set_live_plot_settings(settings: LivePlotSettings):
+        live_plot.set_settings(settings)
+        return live_plot.settings
+
+    @app.get("/api/live-plot/choices")
+    def live_plot_choices():
+        return live_plot.choices()
+
+    @app.post("/api/live-plot/clear")
+    def clear_live_plot():
+        live_plot.clear_history()
+        return {"ok": True}
 
     @app.post("/api/tasks/{rid}/{action}")
     async def task_action(rid: int, action: str):
@@ -272,7 +305,9 @@ def create_app(allowed_logins: list[str]) -> FastAPI:
     return app
 
 
-async def _push_changes(websocket: WebSocket, read) -> None:
+async def _push_changes(
+    websocket: WebSocket, read, interval_s: float = PUSH_INTERVAL_S
+) -> None:
     """Send ``read()`` now and again whenever it changes, until the page goes."""
     await websocket.accept()
     sent = None
@@ -282,7 +317,7 @@ async def _push_changes(websocket: WebSocket, read) -> None:
             if state != sent:
                 await websocket.send_json(state)
                 sent = state
-            await asyncio.sleep(PUSH_INTERVAL_S)
+            await asyncio.sleep(interval_s)
     except WebSocketDisconnect:
         pass
 

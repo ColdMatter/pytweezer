@@ -72,3 +72,6 @@ configuration/properties/properties.json.tmp
 
 # per-PC Tailscale logins the web app lets in (the repository is public)
 configuration/web_allowed_logins.txt
+# the web app's Live Plot settings, saved on the server PC
+configuration/web_live_plot.json
+configuration/web_live_plot.json.tmp

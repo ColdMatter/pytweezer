@@ -73,6 +73,15 @@
       </details>
     </section>
 
+    <section id="liveplot" class="page" hidden>
+      <div id="plot-banner" class="banner" hidden></div>
+      <div class="page-head">
+        <button id="plot-clear" class="action">Clear history</button>
+        <button id="plot-open-settings" class="primary">Settings</button>
+      </div>
+      <div id="plot-list"></div>
+    </section>
+
     <section id="streams" class="page" hidden>
       <div id="streams-banner" class="banner" hidden></div>
       <div class="segment">
@@ -103,6 +112,14 @@
     <div id="recipe-list"></div>
   </dialog>
 
+  <dialog id="plot-settings">
+    <div class="dialog-head">
+      <h2>Live Plot settings</h2>
+      <button id="plot-settings-close" aria-label="Close">✕</button>
+    </div>
+    <div id="plot-settings-body"></div>
+  </dialog>
+
   <div id="toast" role="status" hidden></div>
 
   <nav>
@@ -110,6 +127,7 @@
     <button data-page="results">Results</button>
     <button data-page="devices">Status</button>
     <button data-page="image">Image</button>
+    <button data-page="liveplot">Plot</button>
     <button data-page="streams">Streams</button>
   </nav>
 </body>
