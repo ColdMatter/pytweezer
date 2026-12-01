@@ -244,27 +244,11 @@ Each skill is self-contained; there is no separate long-form documentation.
 <!-- lab-repos:start -->
 ## The experiment's repositories
 
-The CaF and Rb tweezer experiments run on five repositories. This block is
-kept identical in the CLAUDE.md of pytweezer, CaFMOT-LabBook and both
-notebook folders (EDMSuite doesn't carry it): change it in all of them at
-once, and keep it to what each one is for, not how it works inside.
-
-- **pytweezer** (github.com/ColdMatter/pytweezer): Python control software
-  for the experiment: GUIs, device drivers, the experiment queue, database
-  loggers and live analysis. The notebooks import it.
-- **EDMSuite** (github.com/ColdMatter/EDMSuite): the group's C# lab software,
-  shared with other ColdMatter experiments. Its MOTMaster builds and fires the
-  NI pattern-generator sequences; pytweezer drives MOTMaster remotely.
-- **CaFMOT-LabBook** (github.com/ColdMatter/CaFMOT-LabBook): the shared
-  Obsidian lab book ("the labbook") for both experiments: daily notes, lab
-  infrastructure pages and the experiment map. Read its CLAUDE.md before
-  writing to it.
-- **CaF notebooks** (Box: `Working folder/cafmot/datasync/ipython_notebooks`):
-  dated Jupyter notebooks from running the CaF experiment, using pytweezer
-  and pycaf.
-- **Tweezer notebooks** (Box: `Working folder/caftweezers/ipython_notebooks`):
-  dated Jupyter notebooks from the Rb and CaF tweezer work.
-
-Local paths differ between people and PCs. Look for sibling clones and the
-Box folder before assuming one is missing.
+The CaF and Rb tweezer experiments run on pytweezer, EDMSuite and CaFMOT-LabBook
+(github.com/ColdMatter/…), ChillTheBeams (simulations, run on PH-BEAST), and two
+notebook folders on Box: CaF notebooks (`Working folder/cafmot/datasync/ipython_notebooks`)
+and Tweezer notebooks (`Working folder/caftweezers/ipython_notebooks`). The Bay 3
+Claude plugin `bay3` describes what each is for and where it is on this PC (install
+it from the CCM plugin library). Keep this block identical in the CLAUDE.md of
+pytweezer, CaFMOT-LabBook and both notebook folders.
 <!-- lab-repos:end -->

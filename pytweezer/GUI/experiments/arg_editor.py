@@ -12,7 +12,6 @@ from PyQt6 import QtCore
 from PyQt6.QtWidgets import (
     QCheckBox,
     QComboBox,
-    QCompleter,
     QDateTimeEdit,
     QFormLayout,
     QFrame,
@@ -39,6 +38,8 @@ from pytweezer.GUI.experiments.motmaster_params import (
     DeviceFetcher,
     DeviceParameterSource,
     MotMasterBox,
+    search_completer,
+    set_completions,
 )
 
 _INT_LIMIT = 2**31 - 1
@@ -98,15 +99,12 @@ class ValueField(QWidget):
         elif self.kind == "motmaster_script":
             # Typed names count once committed, so a half-typed one is never
             # sent to the MOTMaster for its parameters.
-            widget = QComboBox()
-            widget.setEditable(True)
-            widget.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
-            widget.completer().setFilterMode(QtCore.Qt.MatchFlag.MatchContains)
-            widget.completer().setCompletionMode(
-                QCompleter.CompletionMode.PopupCompletion
+            widget = QLineEdit()
+            widget.setPlaceholderText("Search for a script")
+            search_completer(widget).activated.connect(
+                lambda _text: self.changed.emit()
             )
-            widget.activated.connect(lambda _index: self.changed.emit())
-            widget.lineEdit().editingFinished.connect(self.changed)
+            widget.editingFinished.connect(self.changed)
         else:
             widget = QLineEdit()
             widget.textChanged.connect(self.changed)
@@ -138,7 +136,7 @@ class ValueField(QWidget):
         if self.kind == "choice":
             return self.widget.currentText()
         if self.kind == "motmaster_script":
-            return self.widget.currentText().strip()
+            return self.widget.text().strip()
         return self.widget.text()
 
     def set_value(self, value):
@@ -150,21 +148,17 @@ class ValueField(QWidget):
             self.widget.setValue(int(value))
         elif self.kind == "bool":
             self.widget.setChecked(bool(value))
-        elif self.kind in ("choice", "motmaster_script"):
+        elif self.kind == "choice":
             self.widget.setCurrentText(value)
-            if self.kind == "motmaster_script":
-                self.changed.emit()
+        elif self.kind == "motmaster_script":
+            self.widget.setText(value)
+            self.changed.emit()
         else:
             self.widget.setText(value)
 
     def set_options(self, options):
-        """Offer ``options`` in a script field, keeping the name in it."""
-        current = self.widget.currentText()
-        self.widget.blockSignals(True)
-        self.widget.clear()
-        self.widget.addItems(options)
-        self.widget.setCurrentText(current)
-        self.widget.blockSignals(False)
+        """Offer ``options`` as a script field's search results."""
+        set_completions(self.widget.completer(), options)
 
     def is_default(self):
         default = self.schema["default"]

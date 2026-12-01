@@ -2,7 +2,8 @@
 
 The sites are the SLM array the file recorded (``slm_arrays``, with each
 point's ``slm_array``) placed on the HamCam by the run's ``site_*`` arguments
-and the ROI origin the camera set (``hamcam_roi_origin``). Traps whose
+and the ROI origin and binning the camera set (``hamcam_roi_origin``,
+``hamcam_binning``; files without the binning were unbinned). Traps whose
 apertures would overlap are one site, at their mean position, since their light
 can't be told apart. Each shot's ``hamcam_image``, less its
 ``hamcam_background`` when the file has one, is scored at the sites against
@@ -18,7 +19,7 @@ import numpy as np
 
 from pytweezer.analyses.default.tweezer_histogram import point_groups
 from pytweezer.analysis.site_photometry import merge_overlapping, score_sites
-from pytweezer.analysis.trap_sites import geometry_to_pixels
+from pytweezer.analysis.trap_sites import geometry_to_pixels, to_roi
 from pytweezer.experiment.storage import Measurement
 
 IMAGE = "hamcam_image"
@@ -26,6 +27,7 @@ BACKGROUND = "hamcam_background"
 ARRAY_INDEX = "slm_array"
 ARRAYS = "slm_arrays"
 ROI_ORIGIN = "hamcam_roi_origin"
+BINNING = "hamcam_binning"
 CALIBRATION = ("site_centre_x", "site_centre_y", "site_scale", "site_angle")
 #: Score above which a shot counts as showing light at a site.
 BRIGHT_Z = 3.0
@@ -128,7 +130,7 @@ def site_positions(measurement: Measurement, array: dict) -> np.ndarray:
         arguments["site_centre_y"],
     )
     x0, y0 = np.asarray(measurement.constants[ROI_ORIGIN], float)
-    return sensor - [y0, x0]
+    return to_roi(sensor, y0, x0, int(measurement.constants.get(BINNING, 1)))
 
 
 def caf_tweezer_sites(measurement: Measurement, settings: SiteSettings) -> SiteAnalysis:

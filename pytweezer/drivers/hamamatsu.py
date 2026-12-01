@@ -258,6 +258,7 @@ class HamamatsuCamera(Camera):
             written to every ``temperature_interval_s``; None to not monitor it.
         max_temperature_c: Sensor temperature above which the monitor warns.
         timeout: Seconds to wait for frames; :attr:`default_timeout` if None.
+        readout_speed: DCAM readout speed (1 is slowest); None keeps the camera's own.
     """
 
     model_prefix: str
@@ -278,8 +279,10 @@ class HamamatsuCamera(Camera):
         temperature_measurement: str | None = None,
         temperature_interval_s: float = 30.0,
         max_temperature_c: float | None = None,
+        readout_speed: int | None = None,
     ):
         self.serial_number = serial_number
+        self.readout_speed = readout_speed
         super().__init__(
             image_dir=image_dir,
             timeout=self.default_timeout if timeout is None else timeout,
@@ -313,6 +316,13 @@ class HamamatsuCamera(Camera):
             self._backend = None
             raise RuntimeError(f"Could not connect to {type(self).__name__}") from exc
         self._backend = camera
+        self._apply_readout_speed()
+
+    def _apply_readout_speed(self) -> None:
+        """Set :attr:`readout_speed`, if given. DCAM refuses a new readout speed
+        (DCAMERR_NOTSTABLE) while a frame buffer is allocated."""
+        if self.readout_speed is not None:
+            self._backend.set_attribute_value("readout_speed", self.readout_speed)
 
     def _disconnect(self) -> None:
         if self._temperature_monitor is not None:

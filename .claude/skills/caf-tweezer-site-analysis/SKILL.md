@@ -61,6 +61,7 @@ The sites are predicted from four inputs, all recorded in the file:
 | µm → sensor pixels: scale, rotation, x mirrored | arguments `site_scale`, `site_angle` | saved `caf_hamcam_px_per_m` (2.139e6), `caf_hamcam_angle` (−3.0°) |
 | Sensor pixel of the blaze spot (array centre) | arguments `site_centre_x`, `site_centre_y` | saved `caf_hamcam_centre_x/_y` |
 | ROI origin the camera actually set | constant `hamcam_roi_origin`, `(x0, y0)` | `set_up_hamcam` return value |
+| HamCam binning the camera actually set | constant `hamcam_binning` (absent: 1) | argument `hamcam_binning` (1, 2 or 4) |
 
 The mapping is `geometry_to_pixels` (`analysis/trap_sites.py`). On the HamCam,
 2.14 px per µm: a 2 µm array is unresolved (sites ~4 px apart, PSF σ ≈ 3 px),
@@ -196,11 +197,9 @@ They lack `slm_arrays`, `hamcam_roi_origin` and the `site_*` arguments.
 
 ## The lab book
 
-Results go in the day's note in CaFMOT-LabBook
-(`Daily Notes/YYYY/MM-MMM/DD/`). Read that repo's CLAUDE.md first. Don't
-commit in the live vault; Obsidian Git does. Put figures in the day's
-`_resources/` with vault-unique names (`YYYY-MM-DD ridNNNN ….png`), and add
-each run's `summarise()` text as a collapsed `> [!note]- rid N` callout under
-"Dataset summaries". Keep sections concise: one figure that supports the
+Write results into the day's note with the Bay 3 plugin's `bay3:labbook-entry`
+skill. For this analysis, also: name figures `YYYY-MM-DD ridNNNN ….png`, add each
+run's `summarise()` text as a collapsed `> [!note]- rid N` callout under
+"Dataset summaries", and keep sections concise: one figure that supports the
 conclusion, a short table, and a few bullets that say what is and isn't
 significant.

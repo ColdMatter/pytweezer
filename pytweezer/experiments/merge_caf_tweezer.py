@@ -8,7 +8,7 @@ import numpy as np
 
 from pytweezer.drivers.imagemX2 import ImagEMX2Camera
 from pytweezer.drivers.orca import ORCACamera
-from pytweezer.experiment import Device, Number
+from pytweezer.experiment import Choice, Device, Number
 from pytweezer.experiment.motmaster import MotMaster, MotMasterExperiment
 from pytweezer.experiments.load_tweezers import (
     hamcam_roi_argument,
@@ -37,8 +37,9 @@ class MergeCaFTweezer(SlmArray, MotMasterExperiment):
     :func:`~pytweezer.analysis.trap_sites.geometry_to_pixels`. They are separate
     from the Rb ``trap_*`` calibration because the CaF imaging differs. The
     run does not use them; the ``caf_tweezer_sites`` analysis places the sites
-    with them, the ROI origin the camera set (``hamcam_roi_origin``, ``(x0, y0)``)
-    and the arrays on the SLM (``slm_arrays``).
+    with them, the ROI origin and binning the camera set (``hamcam_roi_origin``,
+    ``(x0, y0)``, and ``hamcam_binning``) and the arrays on the SLM
+    (``slm_arrays``).
     """
 
     analyses = ("caf_tweezer_sites",)
@@ -60,6 +61,13 @@ class MergeCaFTweezer(SlmArray, MotMasterExperiment):
     hamcam_roi_width = hamcam_roi_argument(256, size=True)
     hamcam_roi_y0 = hamcam_roi_argument(220, size=False)
     hamcam_roi_height = hamcam_roi_argument(256, size=True)
+    hamcam_binning = Choice(
+        ["1", "2", "4"],
+        group="Camera",
+        tooltip="Sensor pixels binned together along each side of a HamCam pixel; "
+        "the ROI stays in unbinned sensor pixels",
+        scannable=False,
+    )
 
     site_centre_x = Number(
         saved="caf_hamcam_centre_x",
@@ -105,8 +113,11 @@ class MergeCaFTweezer(SlmArray, MotMasterExperiment):
                 self.hamcam_roi_y0,
                 self.hamcam_roi_height,
             ),
+            binning=int(self.hamcam_binning),
         )
         self.record("hamcam_roi_origin", np.array(roi_origin), unit="px")
+        binning, _ = self.hamcam.frame_geometry()
+        self.record("hamcam_binning", int(binning))
         self.set_up_cafmot_cam()
 
     def run_point(self) -> None:
