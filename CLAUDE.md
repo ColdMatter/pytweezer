@@ -255,12 +255,25 @@ Load a skill when you need more than that:
 | The Rb tweezer array: SLM array, `LoadTweezers`, trap sites, `FindTrapSites`, the tweezer-scored optimisers | `tweezer-array` |
 | Analysing a CaF tweezer run (`MergeCaFTweezer…`): light at the sites, Fresnel scans, on/off controls | `caf-tweezer-site-analysis` |
 | Saving a camera's frames with pycaf MOTMaster runs from a lab-book notebook (`PycafCamera`), MOTMaster zips | `notebook-rig` |
+| Reading data from, or working on, another lab PC (PH-BEAST, clients) over SSH | `lab-pcs` |
 | Running or screenshotting the GUI | `run-pytweezer` |
 | The phone web app (`pytweezer/web/`): pages, endpoints, its login check, trying it, putting it on the server PC | `pytweezer-web` |
 | Writing, reviewing or deleting tests | `write-tests` |
 | MOTMaster channels (which board/port/line a signal is on), scripts, the C# side | Read `../EDMSuite/.claude/skills/motmaster-controller/SKILL.md` — EDMSuite skills don't load from here. Channel maps: `../EDMSuite/DAQ/MoleculeMOTHardware.cs` (CaF), `../EDMSuite/DAQ/RbTweezerHardware.cs` (Rb) |
 
 Each skill is self-contained; there is no separate long-form documentation.
+
+## Lab PCs
+
+Agents may SSH to any PC in `MACHINES` (`pytweezer/configuration/config.py`:
+address, user, pytweezer checkout) and work on it, including reading its data,
+logs and database. **Ask the user first before anything that could affect a
+running experiment or whoever is using that PC**: starting, stopping or
+restarting processes (`pytweezer-machines` included), `git` changes in its
+checkout, writes to the lab database, data root or a hardware-facing path,
+touching the SLM or cameras, installing software, rebooting, or killing
+anything you didn't start. Reads and read-only queries are fine. Never assume
+something on another PC is out of reach: load the `lab-pcs` skill.
 
 <!-- lab-repos:start -->
 ## The experiment's repositories

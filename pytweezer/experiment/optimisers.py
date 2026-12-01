@@ -96,6 +96,16 @@ def shortness(value: float, bounds: tuple[float, float]) -> float:
     return 1 - (value - low) / (high - low)
 
 
+def mean_objective_at(shots: Iterable[tuple[Any, float]], setting: Any) -> float | None:
+    """The mean finite objective of the ``shots`` taken at ``setting``; ``None`` if there are none."""
+    finite = [
+        objective
+        for shot_setting, objective in shots
+        if shot_setting == setting and math.isfinite(objective)
+    ]
+    return sum(finite) / len(finite) if finite else None
+
+
 class Optimiser:
     """Base of the optimiser mixins.
 
@@ -255,8 +265,9 @@ class StagedScan(Optimiser):
     others are enabled), ``setting``, ``objective``, ``reference`` if
     :meth:`reference_of` gives one, and every result of ``measure()``, so
     ``measure()`` must not return a result of any of those names. :meth:`finish` records ``proposed.<key>`` for
-    each finished stage, and ``stages_done`` and ``stages_total`` counting
-    enabled stages.
+    each finished stage, ``proposed_objective`` (the mean objective at the last
+    finished stage's chosen setting, which has the earlier stages' values
+    applied), and ``stages_done`` and ``stages_total`` counting enabled stages.
 
     While a run is in progress, :attr:`stage` is the :class:`Stage` being
     scanned, so an overridden :meth:`best` can tell which stage it chooses for.
@@ -421,6 +432,7 @@ class StagedScan(Optimiser):
 
     def prepare(self) -> None:
         self._best_values: dict[int, float] = {}
+        self._best_objective: float | None = None
         self._shots: list[tuple[float, float]] = []
         if not self.enabled_stages():
             names = ", ".join(f"{stage.setting}_run" for stage in self.stages)
@@ -461,12 +473,15 @@ class StagedScan(Optimiser):
                     f"stage {stage_index} ({stage.setting}): {error}"
                 ) from error
             self._best_values[stage_index] = value
+            self._best_objective = mean_objective_at(self._shots, value)
             self._shots = []
 
     def finish(self) -> None:
         try:
             for index, value in self._best_values.items():
                 self.record(f"proposed.{self.stages[index].save_as}", value)
+            if self._best_objective is not None:
+                self.record("proposed_objective", self._best_objective)
             self.record("stages_done", len(self._best_values))
             self.record("stages_total", len(self.enabled_stages()))
         finally:
@@ -490,7 +505,7 @@ class BayesianOptimisation(Optimiser):
     or ``xi``. :meth:`prepare` records each setting's ``search_bounds``.
     :meth:`finish` records ``evaluations_done`` and ``evaluations_total`` and,
     after at least one evaluation, ``proposed.<key>`` for each dimension from
-    :meth:`best`.
+    :meth:`best` and ``proposed_objective``, that evaluation's objective.
     """
 
     kind = "bayesian"
@@ -704,6 +719,11 @@ class BayesianOptimisation(Optimiser):
                 best_values = self.best(list(settings), list(objectives))
                 for dimension, value in zip(self.dimensions, best_values, strict=True):
                     self.record(f"proposed.{dimension.save_as}", value)
+                best_objective = next(
+                    (o for v, o in self._evaluations if v == best_values), None
+                )
+                if best_objective is not None and math.isfinite(best_objective):
+                    self.record("proposed_objective", best_objective)
         finally:
             super().finish()
 
@@ -762,6 +782,7 @@ def accept_proposals(
     rid: int,
     optimiser: dict[str, Any],
     *,
+    objective: float | None = None,
     client: ExperimentManagerClient,
     submitter: str | None = None,
 ) -> list[SavedParameterChange]:
@@ -777,6 +798,8 @@ def accept_proposals(
         values: ``{saved key: value}`` accepted.
         rid: The run that proposed them.
         optimiser: The optimiser's :meth:`Optimiser.optimiser_schema`.
+        objective: The run's ``proposed_objective``, if it recorded one; the
+            manager stores it in the database under the optimiser's objective.
         client: The Experiment Manager to save them through.
         submitter: Who accepted them; this process's user and PC by default.
 
@@ -795,6 +818,11 @@ def accept_proposals(
         group=optimiser.get("group", ""),
         units=optimiser.get("units", {}),
         rid=rid,
+        **(
+            {"objective": {"name": optimiser["objective"], "value": float(objective)}}
+            if objective is not None and optimiser.get("objective")
+            else {}
+        ),
     )
 
 

@@ -111,7 +111,8 @@ fit view draws the results `calibration_image` and `roi_sites`
 
 - An optimiser sets its own points (`planned_points`): submitting it with scan
   axes or repetitions is refused. Its proposals are constants
-  `proposed.<key>`.
+  `proposed.<key>`, with `proposed_objective` (the objective the proposal reached);
+  accepting writes that to the database for Grafana, beside the saved values.
 - In the GUI, optimisers are set up and run only in the **Optimisers** tab
   (`pytweezer/GUI/optimisers.py`), which lists the manager's optimisers
   catalogue (`pytweezer.optimisers`, fetched with the `optimisers` command);

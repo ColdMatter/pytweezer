@@ -22,6 +22,7 @@ from pytweezer.experiment.optimisers import (
     Fit,
     Stage,
     StagedScan,
+    accept_proposals,
     shortness,
 )
 from pytweezer.experiment.runner import open_writer, run_points
@@ -81,6 +82,16 @@ def test_stage_two_runs_at_stage_ones_best_value():
     best_detuning = m.constants["proposed.demo_resonance"]
     assert best_detuning == pytest.approx(1.0, abs=1.0)
     assert [c["detuning"] for c in SpyStagedScan.calls[11:]] == [best_detuning] * 4
+
+
+def test_a_staged_run_proposes_the_objective_of_its_last_stage_choice():
+    m = run_local(DemoStagedScan, detuning_points=5, power_points=3)
+    last_stage = m.results["stage"] == 1
+    best_power = m.constants["proposed.demo_power"]
+    at_best = last_stage & (m.results["setting"] == best_power)
+    assert m.constants["proposed_objective"] == pytest.approx(
+        m.results["objective"][at_best].mean()
+    )
 
 
 def test_the_default_best_averages_repeats_and_ignores_nan():
@@ -281,6 +292,11 @@ def test_bayesian_finds_the_simulated_resonance():
     m = run_local(DemoBayesian, n_calls=25, seed=1)
     assert m.constants["proposed.demo_resonance"] == pytest.approx(1.3, abs=0.5)
     assert m.constants["evaluations_done"] == 25
+
+
+def test_bayesian_proposes_the_objective_of_its_best_point():
+    m = run_local(DemoBayesian, n_calls=6, n_initial=3)
+    assert m.constants["proposed_objective"] == m.results["objective"].max()
 
 
 def test_bayesian_proposes_the_best_measured_point():
@@ -613,3 +629,28 @@ def test_a_stages_range_arguments_take_its_unit():
             "detuning_stop",
         )
     ] == [("MHz", 1e6)] * 2
+
+
+class RecordingClient:
+    def __init__(self):
+        self.options = None
+
+    def set_saved_parameters(self, values, reason, who, **options):
+        self.options = options
+        return []
+
+
+@pytest.mark.parametrize(
+    "objective, expected",
+    [(0.97, {"name": "score", "value": 0.97}), (None, None)],
+    ids=["run recorded one", "run recorded none"],
+)
+def test_accepting_sends_the_runs_objective_under_the_optimisers_objective_name(
+    objective, expected
+):
+    client = RecordingClient()
+    optimiser = {"kind": "bayesian", "objective": "score"}
+
+    accept_proposals({"x": 1.0}, 7, optimiser, objective=objective, client=client)
+
+    assert client.options.get("objective") == expected

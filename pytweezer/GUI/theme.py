@@ -301,6 +301,9 @@ QScrollArea#EditorScroll,
 QScrollArea#EditorScroll > QWidget,
 QGroupBox#EditorGroup,
 QFrame#Region QStackedWidget,
+QScrollArea#AnalysisScroll,
+QScrollArea#AnalysisScroll > QWidget,
+QScrollArea#AnalysisScroll > QWidget > QWidget,
 QFrame#Region QCheckBox {
     background: transparent;
 }

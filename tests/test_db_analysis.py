@@ -2,15 +2,20 @@
 
 import math
 from contextlib import contextmanager
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import numpy as np
 import pytest
 
 from pytweezer.database import analysis
 from pytweezer.database.analysis import aggregate_by_point, points_with_readings
-from pytweezer.database.backfill import backfill
+from pytweezer.database.backfill import backfill, backfill_saved_parameters
 from pytweezer.experiment import load_measurement
+from pytweezer.experiment.saved_parameters import (
+    LOG_FILENAME,
+    SavedParameterChange,
+    SavedParameterLog,
+)
 from tests.helpers import write_run
 
 # Readings whose value equals their time, at t = 0, 1, ..., 9.
@@ -123,3 +128,35 @@ def test_backfill_skips_simulated_runs_that_share_a_real_rid(tmp_path, recording
     assert backfill(tmp_path, writer=recording_db) == 1
     assert [run["h5_path"] for run in recording_db.runs] == [real]
     assert len(recording_db.points) == 3
+
+
+def test_backfill_saved_parameters_adds_only_the_changes_not_yet_stored(
+    tmp_path, recording_db
+):
+    log = SavedParameterLog(tmp_path / LOG_FILENAME)
+    when = datetime(2026, 11, 1, 12, tzinfo=UTC)
+    changes = [
+        SavedParameterChange(
+            time=when + timedelta(hours=i),
+            who="me",
+            key=key,
+            old=None,
+            new=new,
+            reason="r",
+            rid=rid,
+        )
+        for i, (key, new, rid) in enumerate(
+            [("detuning", -4.5, 7), ("detuning", -4.0, None), ("name", "x", None)]
+        )
+    ]
+    log.append(changes)
+    recording_db.write(*changes[0].reading())  # already written live
+
+    assert backfill_saved_parameters(tmp_path, writer=recording_db) == 1
+    assert backfill_saved_parameters(tmp_path, writer=recording_db) == 0
+    assert recording_db.writes[-1] == (
+        "saved_parameters",
+        {"detuning": -4.0},
+        {"who": "me", "reason": "r"},
+        changes[1].time,
+    )

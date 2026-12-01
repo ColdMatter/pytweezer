@@ -20,26 +20,12 @@ MACHINES = {
         "os": "windows",
         "launcher": "client",
     },
-    "IC-CZC4287H3W": {
-        "address": "10.59.3.3",
-        "user": "cafmot",
-        "repo": None,
-        "os": "windows",
-        "launcher": "client",
-    },
     "ph-bonesaw": {
         "address": "10.59.3.5",
         "user": "cafmot",
         "repo": r"C:\Users\cafmot\pytweezer",
         "os": "windows",
         "launcher": "client",
-    },
-    "twalker-laptop": {
-        "address": "100.101.42.103",
-        "user": "twalker",
-        "repo": "/home/twalker/RbCaF/pytweezer",
-        "os": "linux",
-        "launcher": None,
     },
 }
 LOCALHOST = "127.0.0.1"

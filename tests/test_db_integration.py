@@ -135,3 +135,34 @@ def test_backfilling_twice_leaves_one_row_per_run_and_point(conn, writer, tmp_pa
 
     assert conn.execute("SELECT count(*) FROM runs").fetchone() == (1,)
     assert conn.execute("SELECT count(*) FROM points WHERE rid = 7").fetchone() == (3,)
+
+
+def test_saved_parameter_backfill_recognises_what_the_database_holds(
+    conn, writer, tmp_path
+):
+    from pytweezer.database.backfill import backfill_saved_parameters
+    from pytweezer.experiment.saved_parameters import (
+        LOG_FILENAME,
+        SavedParameterChange,
+        SavedParameterLog,
+    )
+
+    when = datetime.now(UTC)
+    changes = [
+        SavedParameterChange(
+            time=when + timedelta(seconds=i),
+            who="me",
+            key="detuning",
+            old=None,
+            new=float(i),
+            reason="r",
+        )
+        for i in range(3)
+    ]
+    SavedParameterLog(tmp_path / LOG_FILENAME).append(changes)
+    writer.write(*changes[0].reading())
+    assert writer.flush(10)
+
+    assert backfill_saved_parameters(tmp_path, writer=writer) == 2
+    assert writer.flush(10)
+    assert backfill_saved_parameters(tmp_path, writer=writer) == 0
