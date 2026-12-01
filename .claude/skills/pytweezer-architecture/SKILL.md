@@ -176,7 +176,9 @@ set `PYTWEEZER_LOG_PUBLISH=0` before importing `pytweezer` in any one-off script
 run beside a live lab (the skills' check scripts do).
 
 Do not confuse the pub/sub stream loggers (`datalogger`/`imagelogger`, which
-record which streams are active) with **database** metric logging
+keep the list of streams sent in the last 24 h, with their numeric header
+fields, at `/Servers/<Category>Stream/active` in Properties; every stream
+picker reads it through `pytweezer/servers/active_streams.py`) with **database** metric logging
 (`pytweezer.database`), which is entirely opt-in and separate. Streams are never
 auto-forwarded to the database. The Experiment Manager does write a `runs` row
 per run and a `points` row per scan point there, so readings can be joined to

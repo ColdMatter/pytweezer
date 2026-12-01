@@ -23,6 +23,7 @@ from PyQt6 import QtCore
 from pytweezer.GUI.applet import run_applet
 from pytweezer.GUI.image_applet import ImageApplet
 from pytweezer.servers import DataClient, PropertyAttribute
+from pytweezer.servers.active_streams import active_path, active_streams
 
 FIT_PEN = pg.mkPen("w", width=2)
 
@@ -58,7 +59,7 @@ class ImageProjectionDisplay(ImageApplet):
         ]
 
     def subscribe_projections(self):
-        active = self._props.get("/Servers/DataStream/active", {})
+        active = active_streams(self._props.get(active_path("Data"), {}))
         choices = sorted(
             name[:-2]
             for name in active

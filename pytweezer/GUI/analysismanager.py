@@ -36,6 +36,7 @@ from pytweezer.GUI.components import (
 from pytweezer.GUI.property_editor import PropEdit
 from pytweezer.GUI.pytweezerQt import BWidget
 from pytweezer.logging_utils import get_logger
+from pytweezer.servers.active_streams import active_path, active_streams
 
 logger = get_logger("Analysis Manager UI")
 
@@ -398,7 +399,7 @@ class AnalysisManager(BWidget):
         self._update_buttons()
 
     def _active_streams(self, category):
-        return self._props.get("/Servers/" + category + "Stream/active", {})
+        return active_streams(self._props.get(active_path(category), {}))
 
     # -- state ---------------------------------------------------------------
 
