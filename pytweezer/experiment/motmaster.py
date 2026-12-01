@@ -28,8 +28,16 @@ name; a dict maps a script parameter to a differently named key::
     )
 
 A value set in the form (or scanned) beats the saved one, and an override passed
-to :meth:`MotMasterExperiment.run_sequences` beats both. The saved values sent
+to :meth:`MotMasterExperiment.run_motmaster_sequence` beats both. The saved values sent
 are recorded as the constant ``saved_sequence``, keyed by script parameter.
+With ``use_motmaster_parameter_overrides`` off, none are sent and the script's
+own values run.
+
+Every run stores MOTMaster's record of the sequence it built (every event,
+the full parameter set and the script's text) in the measurement file; see
+:mod:`pytweezer.experiment.storage` and ``Dataset.motmaster_sequence``. A
+MOTMaster built without that record still runs; the file lists the run as
+unrecorded.
 
 Two machines are run together by MOTMaster's linked mode: the primary claims its
 secondary itself and fires it by TTL, so the experiment declares only the
@@ -41,25 +49,32 @@ CONFIG key and is reserved along with it::
         mm = MotMaster("CaF MotMaster", script="LinkedTweezerLoad", linked=True)
         tof = MotMasterInteger(100, parameter="tDelay1")
 
-``script_from=`` takes the script from a ``Choice`` argument instead, chosen when
-the task is submitted; it cannot be scanned, since :meth:`MotMasterExperiment.prepare`
-loads the script once::
+``script_from=`` takes the script from a :class:`MotMasterScript` argument
+instead, chosen when the task is submitted; it cannot be scanned, since
+:meth:`MotMasterExperiment.prepare` loads the script once. The Experiments form
+offers the scripts in the MOTMaster's own script folder, asked of the device;
+a name that isn't there is refused in ``prepare``. ``linked_from=`` likewise
+takes linked mode from a ``Bool`` argument, and reserves the secondary whether
+or not the task links it::
 
     class RunScript(MotMasterExperiment):
-        script = Choice(["RbTweezerBasic", "RbTweezerBasic2026"], scannable=False)
-        rb = MotMaster("Rb MotMaster", script_from="script")
+        script = MotMasterScript("MERGE.CaFTweezer")
+        linked = Bool(True, scannable=False)
+        caf = MotMaster("CaF MotMaster", script_from="script", linked_from="linked")
 """
 
 import difflib
+import json
 from collections.abc import Iterable
 from typing import Any
 
 from pytweezer.experiment.arguments import (
     Argument,
-    Choice,
+    Bool,
     Device,
     Integer,
     Number,
+    Text,
     collect,
 )
 from pytweezer.experiment.client import (
@@ -80,6 +95,7 @@ class MotMaster(Device):
         script: str | None = None,
         script_from: str | None = None,
         linked: bool = False,
+        linked_from: str | None = None,
         iterations: int = 1,
         save: bool = False,
         saved: Iterable[str | dict[str, str]] = (),
@@ -88,10 +104,14 @@ class MotMaster(Device):
         super().__init__(device_name, timeout=timeout)
         if (script is None) == (script_from is None):
             raise TypeError("MotMaster takes one of script= and script_from=")
+        if linked and linked_from is not None:
+            raise TypeError("MotMaster takes at most one of linked= and linked_from=")
         self.script = script
-        #: Name of the ``Choice`` argument the script is read from, or ``None``.
+        #: Name of the :class:`MotMasterScript` argument the script is read from, or ``None``.
         self.script_from = script_from
         self.linked = linked
+        #: Name of the ``Bool`` argument linked mode is read from, or ``None``.
+        self.linked_from = linked_from
         self.iterations = iterations
         self.save = save
         #: ``{script parameter: saved key}``.
@@ -105,7 +125,7 @@ class MotMaster(Device):
         from pytweezer.servers.device_server import resolve_address
 
         reserved = super().reserves()
-        if self.linked:
+        if self.linked or self.linked_from:
             partner = resolve_address(self.device_name).conf.get("linked_partner")
             if not partner:
                 raise ReservationError(
@@ -121,6 +141,7 @@ class MotMaster(Device):
                 "script": self.script,
                 "script_from": self.script_from,
                 "linked": self.linked,
+                "linked_from": self.linked_from,
                 "iterations": self.iterations,
                 "save": self.save,
                 "saved": dict(self.saved),
@@ -179,6 +200,20 @@ class MotMasterInteger(MotMasterParameter, Integer):
     """An integer MOTMaster parameter (sent to .NET as ``Int32``)."""
 
 
+class MotMasterScript(Text):
+    """The name of the script a :class:`MotMaster` declared with ``script_from=`` runs.
+
+    Never scannable. The Experiments form offers the scripts in the MOTMaster's
+    script folder; any other name is refused when the task starts.
+    """
+
+    kind = "motmaster_script"
+
+    def __init__(self, default: str, **kwargs: Any) -> None:
+        kwargs.setdefault("tooltip", "Script in the MOTMaster's script folder")
+        super().__init__(default, scannable=False, **kwargs)
+
+
 class _MotMasterOverride(Number):
     """Placeholder for a script parameter chosen by name; the script gives its real type."""
 
@@ -189,6 +224,9 @@ class MotMasterExperiment(Experiment):
     :meth:`prepare` configures the sequencer completely on each task, since its
     settings persist between tasks. Repeated shots come from the scan's
     ``repetitions``, giving one stored point per shot.
+
+    An experiment whose MOTMaster binds saved parameters (``saved=``) is given
+    the argument ``use_motmaster_parameter_overrides``.
     """
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
@@ -200,6 +238,18 @@ class MotMasterExperiment(Experiment):
                 "experiment drives one MOTMaster. Run two machines together in "
                 "linked mode: MotMaster(..., linked=True) on the primary"
             )
+        if any(sequencer.saved for sequencer in sequencers.values()) and (
+            "use_motmaster_parameter_overrides" not in cls.arguments()
+        ):
+            overrides = Bool(
+                True,
+                scannable=False,
+                tooltip="send the saved parameters bound to the sequence to "
+                "MOTMaster as parameter overrides; off, the script's own values "
+                "run (a value set in the form still wins)",
+            )
+            overrides.__set_name__(cls, "use_motmaster_parameter_overrides")
+            cls.use_motmaster_parameter_overrides = overrides
         targets: dict[str, str] = {}
         for name, argument in cls.motmaster_arguments().items():
             parameter = argument.motmaster_name
@@ -210,17 +260,26 @@ class MotMasterExperiment(Experiment):
                 )
             targets[parameter] = name
         if sequencers:
-            cls._check_script_from(next(iter(sequencers.values())))
+            cls._check_from_arguments(next(iter(sequencers.values())))
 
     @classmethod
-    def _check_script_from(cls, motmaster: MotMaster) -> None:
-        if motmaster.script_from is None:
-            return
-        argument = cls.arguments().get(motmaster.script_from)
-        if not isinstance(argument, Choice) or argument.scannable:
+    def _check_from_arguments(cls, motmaster: MotMaster) -> None:
+        arguments = cls.arguments()
+        script = arguments.get(motmaster.script_from)
+        if motmaster.script_from is not None and not isinstance(
+            script, MotMasterScript
+        ):
             raise TypeError(
                 f"{cls.__name__}: script_from={motmaster.script_from!r} must name a "
-                "Choice argument declared with scannable=False"
+                "MotMasterScript argument"
+            )
+        linked = arguments.get(motmaster.linked_from)
+        if motmaster.linked_from is not None and (
+            not isinstance(linked, Bool) or linked.scannable
+        ):
+            raise TypeError(
+                f"{cls.__name__}: linked_from={motmaster.linked_from!r} must name a "
+                "Bool argument declared with scannable=False"
             )
 
     @classmethod
@@ -261,6 +320,13 @@ class MotMasterExperiment(Experiment):
             return motmaster.script
         return getattr(self, motmaster.script_from)
 
+    def is_linked(self) -> bool:
+        """Whether this task runs its MOTMaster in linked mode."""
+        motmaster = self.motmaster()[1]
+        if motmaster.linked_from is None:
+            return motmaster.linked
+        return getattr(self, motmaster.linked_from)
+
     def motmaster_parameters(self) -> dict[str, Any]:
         """``{script parameter: value}`` for everything set explicitly."""
         requested = {
@@ -273,9 +339,10 @@ class MotMasterExperiment(Experiment):
         attribute, motmaster = self.motmaster()
         self._linked = False
         client = getattr(self, attribute)
+        linked = self.is_linked()
         # Linked mode persists in MOTMaster, so set it on every task.
-        client.set_linked(motmaster.linked)
-        self._linked = motmaster.linked
+        client.set_linked(linked)
+        self._linked = linked
         client.set_motmaster_experiment(self.script_name())
         client.set_run_until_stopped(False)
         client.set_iterations(motmaster.iterations)
@@ -286,8 +353,15 @@ class MotMasterExperiment(Experiment):
         self._check_parameters(set_in_form)
         self._bind_saved_parameters(set_in_form)
 
+    def saved_bindings(self) -> dict[str, str]:
+        """``{script parameter: saved key}`` this task sends: the ``saved=`` ones, or none with ``use_motmaster_parameter_overrides`` off."""
+        saved = self.motmaster()[1].saved
+        if saved and not self.use_motmaster_parameter_overrides:
+            return {}
+        return saved
+
     def _bind_saved_parameters(self, set_in_form: dict[str, Any]) -> None:
-        bindings = self.motmaster()[1].saved
+        bindings = self.saved_bindings()
         self.saved_parameters: dict[str, Any] = {}
         self.saved_sequence: dict[str, Any] = {}
         self._saved_values: dict[str, Any] = {}
@@ -339,12 +413,19 @@ class MotMasterExperiment(Experiment):
             )
         return int(value)
 
-    def run_sequences(self, **overrides: Any) -> None:
+    def run_motmaster_sequence(self, **overrides: Any) -> None:
         """Run the script once (blocking) with the current parameters plus ``overrides``.
 
         ``overrides`` are keyed by script parameter and beat the form's values,
-        which beat the saved ones.
+        which beat the saved ones. MOTMaster's record of the sequence it ran
+        goes into the measurement file's ``/motmaster`` group, so the file
+        shows exactly what ran whatever later happens to the script.
         """
+        if self._writer is None:
+            raise RuntimeError(
+                "run_motmaster_sequence() only works while the experiment is run "
+                "by run_local() or the experiment manager"
+            )
         requested = self._saved_values | self.motmaster_parameters() | overrides
         # A name that is only scanned reaches the experiment at its first point,
         # after prepare().
@@ -353,10 +434,14 @@ class MotMasterExperiment(Experiment):
             parameter: self._typed(parameter, value)
             for parameter, value in requested.items()
         }
-        getattr(self, self.motmaster()[0]).start_motmaster_experiment(sent)
+        sequencer = getattr(self, self.motmaster()[0])
+        record = sequencer.start_motmaster_experiment_recorded(sent)
+        self._writer.record_motmaster_run(
+            None if record is None else json.loads(record)
+        )
 
     def run_point(self) -> None:
-        self.run_sequences()
+        self.run_motmaster_sequence()
 
     def close_devices(self) -> None:
         # Here rather than in finish(), which subclasses override: a link left on

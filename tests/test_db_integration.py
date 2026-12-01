@@ -11,6 +11,7 @@ import pytest
 from tests.helpers import write_run
 
 DSN = os.environ.get("PYTWEEZER_TEST_DSN")
+DATABASE_TEST_LOCK = 7_317_001
 pytestmark = pytest.mark.skipif(not DSN, reason="PYTWEEZER_TEST_DSN not set")
 
 
@@ -21,6 +22,8 @@ def conn():
     from pytweezer.database.schema import ensure_schema
 
     with psycopg.connect(DSN, autocommit=True) as conn:
+        # Each test empties the same tables: one at a time across xdist workers.
+        conn.execute("SELECT pg_advisory_lock(%s)", (DATABASE_TEST_LOCK,))
         ensure_schema(conn)
         ensure_schema(conn)  # idempotent
         conn.execute("TRUNCATE readings, runs, points, measurements")
@@ -132,3 +135,34 @@ def test_backfilling_twice_leaves_one_row_per_run_and_point(conn, writer, tmp_pa
 
     assert conn.execute("SELECT count(*) FROM runs").fetchone() == (1,)
     assert conn.execute("SELECT count(*) FROM points WHERE rid = 7").fetchone() == (3,)
+
+
+def test_saved_parameter_backfill_recognises_what_the_database_holds(
+    conn, writer, tmp_path
+):
+    from pytweezer.database.backfill import backfill_saved_parameters
+    from pytweezer.experiment.saved_parameters import (
+        LOG_FILENAME,
+        SavedParameterChange,
+        SavedParameterLog,
+    )
+
+    when = datetime.now(UTC)
+    changes = [
+        SavedParameterChange(
+            time=when + timedelta(seconds=i),
+            who="me",
+            key="detuning",
+            old=None,
+            new=float(i),
+            reason="r",
+        )
+        for i in range(3)
+    ]
+    SavedParameterLog(tmp_path / LOG_FILENAME).append(changes)
+    writer.write(*changes[0].reading())
+    assert writer.flush(10)
+
+    assert backfill_saved_parameters(tmp_path, writer=writer) == 2
+    assert writer.flush(10)
+    assert backfill_saved_parameters(tmp_path, writer=writer) == 0

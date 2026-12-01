@@ -5,8 +5,8 @@ import numpy as np
 from pytweezer.drivers.camera_base import (
     BINNING,
     EXPOSURE,
-    FRAME_RATE,
     ROI,
+    SOFTWARE_TRIGGER_RATE,
     TRIGGER_POLARITY,
     Control,
     gain,
@@ -29,10 +29,10 @@ class ImagEMX2Camera(HamamatsuCamera):
 
     CONTROLS = (
         EXPOSURE,
-        FRAME_RATE,
         EXPOSURE_MODE,
         trigger_source(("int", "ext", "software")),
         TRIGGER_POLARITY,
+        SOFTWARE_TRIGGER_RATE,
         gain("Sensitivity", "integer", minimum=0),
         Control("em_gain", "EM gain", "Gain", "bool", True),
         Control("direct_em_gain", "Direct EM gain", "Gain", "bool", False),
@@ -60,9 +60,19 @@ class ImagEMX2Camera(HamamatsuCamera):
     # ImagEM X2-specific controls (beyond the generic Camera interface)
     # ------------------------------------------------------------------ #
 
+    def _apply_readout_speed(self) -> None:
+        """:attr:`readout_speed` applies in EM mode only; normal-CCD mode reads out at
+        its own speed."""
+        if int(self._read_attribute("ccd_mode")) == 2:
+            super()._apply_readout_speed()
+        else:
+            self._keep_readout_speed()
+
     def set_ccd_mode(self, mode: int):
         with self._lock, self._backend.pausing_acquisition(clear=True):
             self._backend.set_attribute_value("ccd_mode", int(mode))
+            # The camera resets its readout speed whenever the CCD mode changes.
+            self._apply_readout_speed()
             self._keep(em_gain=int(self._read_attribute("ccd_mode")) == 2)
 
     def enable_em_gain(self, enable: bool = True):
@@ -89,11 +99,6 @@ class ImagEMX2Camera(HamamatsuCamera):
             float(self._backend.get_attribute_value("CONVERSION FACTOR COEFF")),
             float(self._backend.get_attribute_value("CONVERSION FACTOR OFFSET")),
         )
-
-    def get_all_attribute_values(self) -> dict:
-        """Every readable DCAM attribute's current value, enums as their text labels."""
-        values = self._backend.get_all_attribute_values(enum_as_str=True)
-        return values.as_dict(style="flat")
 
 
 #: One-size-fits-all simulated camera, with the ImagEM's EM-gain/sensitivity

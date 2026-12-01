@@ -9,6 +9,8 @@ the `.cs` script root, and the DLLs to load; constructing one starts
 interface is a connected one.
 """
 
+import difflib
+import hashlib
 import json
 import numbers
 import pathlib
@@ -146,31 +148,6 @@ def motmaster_controller(config_file: str) -> Any:
     return Activator.GetObject(MOTMaster.Controller, motmaster["remote_path"])
 
 
-def script_names(config_file: str) -> list[str]:
-    """The scripts in the script root of the MOTMaster ``config_file`` names, sorted.
-
-    Read from this PC's disk, without MOTMaster. Where the script root is not
-    on this PC, the folder of the same name in an EDMSuite clone beside this
-    repository is read instead.
-
-    Raises:
-        FileNotFoundError: If neither folder exists.
-    """
-    with open(CONFIG_DIR / config_file) as f:
-        script_root = json.load(f)["script_root_path"]
-    repository = pathlib.Path(__file__).resolve().parents[2]
-    folders = [
-        pathlib.Path(script_root),
-        repository.parent / "EDMSuite" / pathlib.PureWindowsPath(script_root).name,
-    ]
-    for folder in folders:
-        if folder.is_dir():
-            return sorted(path.stem for path in folder.glob("*.cs"))
-    raise FileNotFoundError(
-        f"no MOTMaster script folder at {' or '.join(map(str, folders))}"
-    )
-
-
 class MotMasterInterface:
     def __init__(self, config_file: str, interval: float = 0.1) -> None:
         # ``config_file`` names a JSON file in the package ``configuration/`` dir; an
@@ -291,7 +268,6 @@ class MotMasterInterface:
                         print("Too many PicoMotor device detected!")
                 except Exception as e:
                     print(f"Error: {e} encountered")
-        print(self.hardware_controller)
 
     def disconnect(self) -> None:
         self.motmaster = None
@@ -299,11 +275,20 @@ class MotMasterInterface:
         if hasattr(self, "stage"):
             self.stage.close()
 
+    def script_names(self) -> list[str]:
+        """The scripts in this MOTMaster's script folder, sorted."""
+        return sorted(path.stem for path in self.script_root.glob("*.cs"))
+
     def set_motmaster_experiment(
         self,
         script: str,
     ):
-        script_path = str(self.script_root.joinpath(f"{script}.cs"))
+        script_path = self.script_root.joinpath(f"{script}.cs")
+        if not script_path.is_file():
+            close = difflib.get_close_matches(script, self.script_names(), n=3)
+            hint = f"; did you mean {close}?" if close else ""
+            raise FileNotFoundError(f"no script {script!r} in {self.script_root}{hint}")
+        script_path = str(script_path)
         self.motmaster.SetScriptPath(script_path)
         self.script = script
         self.script_path = script_path
@@ -360,6 +345,37 @@ class MotMasterInterface:
         return bool(self.motmaster.IsLinked)
 
     def start_motmaster_experiment(self, parameters: dict | None = None):
+        self._check_runnable()
+        # Go returns once the run, zip included, has finished.
+        go = getattr(self.motmaster, "GoCached", self.motmaster.Go)
+        go(self.python_to_cs_dict(parameters or {}))
+
+    def start_motmaster_experiment_recorded(
+        self, parameters: dict | None = None
+    ) -> str | None:
+        """Run as :meth:`start_motmaster_experiment` does; return MOTMaster's JSON record of the sequence it ran.
+
+        The record (``SequenceRecord.cs`` in EDMSuite) holds every event the
+        pattern generators were given, the full parameter set and the script's
+        text; a linked run's holds the secondary's record too. Unlike ``Go``,
+        MOTMaster throws rather than showing a dialog when the run fails.
+
+        A MOTMaster built without ``GoCachedRecording`` runs the sequence as
+        :meth:`start_motmaster_experiment` does and returns ``None``.
+        """
+        self._check_runnable()
+        go = getattr(self.motmaster, "GoCachedRecording", None)
+        if go is None:
+            logger.warning(
+                "This MOTMaster cannot record the sequences it runs (no "
+                "GoCachedRecording); running without a record. Rebuild it from "
+                "EDMSuite master."
+            )
+            self.start_motmaster_experiment(parameters)
+            return None
+        return str(go(self.python_to_cs_dict(parameters or {})))
+
+    def _check_runnable(self) -> None:
         if self.script is None:
             raise ValueError(
                 "MotMaster script not set. Please call set_motmaster_experiment first."
@@ -373,9 +389,6 @@ class MotMasterInterface:
                 "back control); the linked script was not run. Call "
                 "set_linked(True) to claim the secondary again."
             )
-        # Go returns once the run, zip included, has finished.
-        go = getattr(self.motmaster, "GoCached", self.motmaster.Go)
-        go(self.python_to_cs_dict(parameters or {}))
 
     def _get_parameters(self):
         # The *Cached methods (EDMSuite#23) reuse the compiled script while its text is
@@ -783,7 +796,7 @@ class MotMasterInterface:
 SIMULATED_SCRIPT_PARAMETERS: dict[str, dict[str, Any]] = {
     "RbTweezerBasic": {"tDelay1": 5, "tPulse": 20e-6, "coil_current": 1.5, "nShots": 1},
     "CaFTweezerLoad": {"tLoad": 100, "bTop": 0.5, "tHold": 10e-3},
-    "0. DDSFourSidebands5W_noDDS": {"MOTCoilsCurrentValue": 1.0},
+    "0. MOT": {"MOTCoilsCurrentValue": 1.0},
     "LinkedScopeTest": {
         "PatternLength": 20000,
         "PulseStart": 1000,
@@ -823,6 +836,10 @@ SIMULATED_SCRIPT_PARAMETERS: dict[str, dict[str, Any]] = {
         "BackgroundDrop": 0,
         "tDelay2": 100,
         "tDropDuration": 4,
+        "tMOTLoadingDuration": 10000,
+        "tMolassesDuration": 1,
+        "TweezerModulation": 0,
+        "tTweezerModulationVCF": 0.0,
     },
 }
 _SIMULATED_FALLBACK = {"tDelay1": 5, "tPulse": 20e-6, "coil_current": 1.5}
@@ -871,6 +888,9 @@ class SimulatedMotMasterInterface:
     def script_parameters(self, script: str) -> dict[str, Any]:
         return dict(SIMULATED_SCRIPT_PARAMETERS.get(script, _SIMULATED_FALLBACK))
 
+    def script_names(self) -> list[str]:
+        return sorted(SIMULATED_SCRIPT_PARAMETERS)
+
     def set_motmaster_experiment(self, script: str):
         self.script = script
 
@@ -889,3 +909,31 @@ class SimulatedMotMasterInterface:
                     f"{name!r} is an Int32 in script {self.script!r}; got {value!r}"
                 )
         time.sleep(self.sim_run_s)
+
+    def start_motmaster_experiment_recorded(
+        self, parameters: dict | None = None
+    ) -> str:
+        """A record shaped as MOTMaster's, with no events: nothing was built."""
+        self.start_motmaster_experiment(parameters)
+        text = f"// simulated script {self.script}\n"
+        return json.dumps(
+            {
+                "format": 1,
+                "machine": "simulated",
+                "provenance": "simulated",
+                "debug": True,
+                "script": {
+                    "file": f"{self.script}.cs",
+                    "sha256": hashlib.sha256(text.encode()).hexdigest(),
+                    "text": text,
+                },
+                "parameters": {**self.get_params(), **(parameters or {})},
+                "digital_clock_hz": 100_000,
+                "analog_clock_hz": 100_000,
+                "digital": {},
+                "analog": {},
+                "analog_static": {},
+                "dds": None,
+                "link": None,
+            }
+        )

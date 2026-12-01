@@ -28,6 +28,26 @@ bring the skill up to date as part of that change:
   naming its scope and trigger, and create it only once they agree.
 
 
+## On the server PC, the checkout runs the experiment
+
+On **PH-BEAST** (`SERVER_PC` in `pytweezer/configuration/config.py`;
+`ON_SERVER_PC` says whether you are on it) the working tree *is* what the
+experiment is running, so an edit can break a queue that was running fine
+seconds earlier. The Experiment Manager spawns a **fresh worker for every
+task**, which imports your edit on the very next run, while the **device
+servers are long-lived** and keep the code they imported when they started —
+so an experiment calling a driver method you have just added fails with
+`AttributeError` until that device server is restarted.
+
+There, **do not edit the checkout in a way that could affect a running or
+queued experiment**: use a git worktree or the scratchpad. If the change has to
+land in it, ask first and wait to be told, and say plainly if it needs a device
+server restarted to take effect — that is a between-runs operation, not
+something to slip in mid-queue.
+
+Reading, searching, running tests and scratch scripts are fine anywhere, as is
+editing a checkout on any other PC.
+
 ## What this is
 
 Control software for an atom-tweezer experiment (Rb and CaF systems). PyQt6 GUIs,
@@ -36,8 +56,6 @@ MotMaster experiment sequencers) across the lab PCs.
 
 ## important branches
 
-exp-handler is the branch developing a full device server and experiment handler, based on artiq, balic, and sipyco. it is in active development. docs are descriptive, not proscriptive. 
-
 rearrangement-optimisation-RnD is a stripped-down branch for optimisation of tweezer control with an SLM. 
 
 ## Commands
@@ -45,15 +63,17 @@ rearrangement-optimisation-RnD is a stripped-down branch for optimisation of twe
 This project uses uv; the venv is `.venv` in the repo root, on the Python in
 `.python-version`.
 Code is linted and formatted with ruff, configured in `pyproject.toml`.
-There is a pytest suite under `tests/` — run it after
-touching code it covers, and add cases there instead of writing one-off
+There is a pytest suite under `tests/` — after touching code it covers, run
+only the test files for the affected system (`uv run pytest tests/test_camera.py -q`),
+never the whole suite: these are lab PCs running the experiment, and CI runs
+the full suite on push. Add cases there instead of writing one-off
 verification scripts when the change fits its scope.
 `.github/workflows/tests.yml` runs the suite (against a scratch TimescaleDB) on
 every push to main and every PR.
 
 ```bash
 uv sync                         # install deps, rebuild the C++ extensions and console scripts
-uv run pytest tests/ -q         # run the test suite
+uv run pytest tests/test_x.py -q  # run one area's tests (add -n 4 to spread a big run over 4 workers)
 uv run python <script>.py       # run any script inside the venv
 ```
 
@@ -76,6 +96,7 @@ uv run pytweezer-device <name>  # start one device's RPC server standalone
 uv run pytweezer-logger <name>  # start one database logger standalone
 uv run pytweezer-experiment-manager <name>  # start the experiment queue manager standalone
 uv run pytweezer-kill-stale     # kill leftover processes holding ZMQ ports
+uv run pytweezer-machines status   # see / update / start / stop pytweezer on the lab PCs
 uv run pytweezer-db-backfill    # load existing measurement files into the database
 ```
 
@@ -147,6 +168,23 @@ run `uv run ruff check .` and `uv run ruff format --check .` before pushing.
   easier to spot than one buried under fifty lines of explanation.
 
 
+### Code people edit day to day
+
+The physicists who edit experiments, optimisers, analyses and applets know
+Python from data analysis, not Qt, threading or networking. Their code should
+read plainly, with that machinery out of sight in framework code underneath.
+
+- In experiments and optimisers, the core methods (`prepare`, `run_point`,
+  `finish`, and `measure`/`fit` in optimisers) read as a plain sequence of
+  physics steps. Fiddly blocks such as camera set-up go into well-named
+  helpers. A helper may be more involved, as long as its name or comments make
+  clear what it does.
+- Don't make a method readable by burying it: a one-line `run_point` that
+  calls a 60-line `_do_everything()` hides the steps rather than showing them.
+- Numerical work (filtering, summing at sites, threshold fits, survival) is a
+  function imported from `analysis/`, never written inline in an experiment.
+
+
 ### Logging
 
 - Use `get_logger(name)` from `pytweezer/logging_utils.py`, never bare
@@ -171,8 +209,9 @@ user which changes are breaking; don't go looking for notebooks they affect.
 - Features, and anything that needs review, go on a feature branch
 - Every feature branch should have an associated merge request
 - Name every branch for what it changes (e.g. `fix-copier-share-chmod`), including branches only Claude works on - never a session ID, date or `wip`/`tmp`
+- If a remote session is told to develop on a pre-assigned branch (e.g. `ccr-…`), you have my explicit permission to create and push a descriptively named branch instead, and to ignore the assigned name
 - A line `Depends on owner/repo#N` (or `#N`) in a PR description holds it until that PR merges or that issue closes
-- Commit and push as you go: after each coherent, tested step (e.g. one tab restyled), not in one batch at the end. Stage only your own files, leaving unrelated changes (e.g. `.vscode/settings.json`) alone
+- When committing, stage only your own files, leaving unrelated changes (e.g. `.vscode/settings.json`) alone
 - `.vscode/settings.json` is shared by everyone who opens the repo. If a commit would include changes to it that the user didn't ask for (often a personal preference saved under the Settings UI's Workspace tab), warn the user and ask before committing them
 - **The main branch should always be deployable** - no broken code or failing tests allowed
 
@@ -193,6 +232,11 @@ Devices tab say that). Filesystem-layout constants live in
 `pytweezer/configuration/paths.py`; the **root** `configuration/` directory is
 unrelated JSON data.
 
+A singular package is framework (`experiment/`, `analysis/`) and a plural one is
+what people edit day to day (`experiments/`, `optimisers/`, `analyses/`,
+`GUI/viewers/`, `GUI/default_analyses/`); `GUI/views/` is the exception, framework:
+the shared base drawings that applets and default-analysis views build on.
+
 Every managed process is launched the same way — `python <script> <name>`, where
 `name` is the CONFIG key that the script looks itself up under.
 
@@ -205,39 +249,39 @@ Load a skill when you need more than that:
 | GUI shell, tabs, panels, process tiles, teardown | `pytweezer-gui-internals` |
 | How a panel should look, read and behave (layout, styling, wording) | `pytweezer-gui-design` |
 | Adding a driver / applet / analysis / database logger | `add-device-driver`, `add-applet`, `add-analysis-script`, `add-logger` |
-| Writing/queuing an `Experiment`, `submit`/`run_local`, the queue manager | `add-experiment` |
+| Writing an `Experiment`, the Experiment Manager's internals | `add-experiment` |
+| Running/queuing experiments (`submit`/`run_local`, recipes), reading measurement files, saved parameters | `run-experiments` |
 | Writing or accepting an optimiser (`StagedScan`, `BayesianOptimisation`, `Fit`), the Optimisers tab | `add-optimiser` |
+| The Rb tweezer array: SLM array, `LoadTweezers`, trap sites, `FindTrapSites`, the tweezer-scored optimisers | `tweezer-array` |
+| Analysing a CaF tweezer run (`MergeCaFTweezer…`): light at the sites, Fresnel scans, on/off controls | `caf-tweezer-site-analysis` |
 | Saving a camera's frames with pycaf MOTMaster runs from a lab-book notebook (`PycafCamera`), MOTMaster zips | `notebook-rig` |
+| Reading data from, or working on, another lab PC (PH-BEAST, clients) over SSH | `lab-pcs` |
 | Running or screenshotting the GUI | `run-pytweezer` |
 | Writing, reviewing or deleting tests | `write-tests` |
 | MOTMaster channels (which board/port/line a signal is on), scripts, the C# side | Read `../EDMSuite/.claude/skills/motmaster-controller/SKILL.md` — EDMSuite skills don't load from here. Channel maps: `../EDMSuite/DAQ/MoleculeMOTHardware.cs` (CaF), `../EDMSuite/DAQ/RbTweezerHardware.cs` (Rb) |
 
 Each skill is self-contained; there is no separate long-form documentation.
 
+## Lab PCs
+
+Agents may SSH to any PC in `MACHINES` (`pytweezer/configuration/config.py`:
+address, user, pytweezer checkout) and work on it, including reading its data,
+logs and database. **Ask the user first before anything that could affect a
+running experiment or whoever is using that PC**: starting, stopping or
+restarting processes (`pytweezer-machines` included), `git` changes in its
+checkout, writes to the lab database, data root or a hardware-facing path,
+touching the SLM or cameras, installing software, rebooting, or killing
+anything you didn't start. Reads and read-only queries are fine. Never assume
+something on another PC is out of reach: load the `lab-pcs` skill.
+
 <!-- lab-repos:start -->
 ## The experiment's repositories
 
-The CaF and Rb tweezer experiments run on five repositories. This block is
-kept identical in the CLAUDE.md of pytweezer, CaFMOT-LabBook and both
-notebook folders (EDMSuite doesn't carry it): change it in all of them at
-once, and keep it to what each one is for, not how it works inside.
-
-- **pytweezer** (github.com/ColdMatter/pytweezer): Python control software
-  for the experiment: GUIs, device drivers, the experiment queue, database
-  loggers and live analysis. The notebooks import it.
-- **EDMSuite** (github.com/ColdMatter/EDMSuite): the group's C# lab software,
-  shared with other ColdMatter experiments. Its MOTMaster builds and fires the
-  NI pattern-generator sequences; pytweezer drives MOTMaster remotely.
-- **CaFMOT-LabBook** (github.com/ColdMatter/CaFMOT-LabBook): the shared
-  Obsidian lab book ("the labbook") for both experiments: daily notes, lab
-  infrastructure pages and the experiment map. Read its CLAUDE.md before
-  writing to it.
-- **CaF notebooks** (Box: `Working folder/cafmot/datasync/ipython_notebooks`):
-  dated Jupyter notebooks from running the CaF experiment, using pytweezer
-  and pycaf.
-- **Tweezer notebooks** (Box: `Working folder/caftweezers/ipython_notebooks`):
-  dated Jupyter notebooks from the Rb and CaF tweezer work.
-
-Local paths differ between people and PCs. Look for sibling clones and the
-Box folder before assuming one is missing.
+The CaF and Rb tweezer experiments run on pytweezer, EDMSuite and CaFMOT-LabBook
+(github.com/ColdMatter/…), ChillTheBeams (simulations, run on PH-BEAST), and two
+notebook folders on Box: CaF notebooks (`Working folder/cafmot/datasync/ipython_notebooks`)
+and Tweezer notebooks (`Working folder/caftweezers/ipython_notebooks`). The Bay 3
+Claude plugin `bay3` describes what each is for and where it is on this PC (install
+it from the CCM plugin library). Keep this block identical in the CLAUDE.md of
+pytweezer, CaFMOT-LabBook and both notebook folders.
 <!-- lab-repos:end -->

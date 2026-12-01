@@ -34,7 +34,7 @@ from pytweezer.experiments.rabi_demo import RabiDemo
 from pytweezer.GUI.experiments import queue_view
 from pytweezer.GUI.experiments.arg_editor import ArgumentEditor, parse_list
 from pytweezer.GUI.experiments.catalogue_view import CatalogueView
-from pytweezer.GUI.experiments.motmaster_params import ParameterFetcher
+from pytweezer.GUI.experiments.motmaster_params import DeviceFetcher
 from pytweezer.GUI.experiments.panel import ExperimentsPanel
 from pytweezer.GUI.experiments.queue_view import (
     COLUMNS,
@@ -560,6 +560,69 @@ def test_queue_view_selects_nothing_when_the_selected_task_disappears(qapp):
     assert not view.buttons["delete"].isEnabled()
 
 
+def test_terminate_acts_on_the_selected_task_else_the_newest_running(qapp):
+    view = QueueView()
+    older = task(7, "running", pipeline="a", t_start="2026-10-07T12:00:00+01:00")
+    newer = task(5, "paused", pipeline="b", t_start="2026-10-07T12:05:00+01:00")
+    actions = []
+    view.action_requested.connect(lambda *action: actions.append(action))
+    view.set_snapshot(
+        {
+            "running": [older, newer],
+            "queue": [task(9, "queued")],
+            "history": [task(3, "completed")],
+        }
+    )
+
+    view.buttons["terminate"].click()
+    view.table.selectRow(1)  # RID 7
+    view.buttons["terminate"].click()
+    view.table.selectRow(2)  # RID 9, waiting: cancelled
+    view.buttons["terminate"].click()
+    assert actions == [
+        ("terminate", {"rid": 5}),
+        ("terminate", {"rid": 7}),
+        ("delete", {"rid": 9}),
+    ]
+    view.table.selectRow(3)  # finished: nothing to stop
+    assert not view.buttons["terminate"].isEnabled()
+
+    view.set_snapshot({"running": [{**newer, "requested": "terminate"}]})
+    assert not view.buttons["terminate"].isEnabled()
+    view.set_snapshot({"running": []})
+    assert not view.buttons["terminate"].isEnabled()
+
+
+def test_queue_keys_pause_terminate_and_abort(qapp, monkeypatch):
+    view = QueueView()
+    monkeypatch.setattr(view, "confirm", lambda question: True)
+    actions = []
+    view.action_requested.connect(lambda *action: actions.append(action))
+    running = task(7, "running", t_start="2026-10-07T12:00:00+01:00")
+    view.set_snapshot({"running": [running], "queue": [task(9, "queued")]})
+    view.show()
+    view.activateWindow()
+    assert QTest.qWaitForWindowActive(view)  # shortcuts fire only in the active window
+    view.table.setFocus()
+
+    def press(key, modifier=QtCore.Qt.KeyboardModifier.NoModifier):
+        QTest.keyClick(view.table, key, modifier)
+
+    press(QtCore.Qt.Key.Key_Space)
+    view.set_snapshot({"running": [{**running, "status": "paused"}]})
+    press(QtCore.Qt.Key.Key_Space)
+    press(QtCore.Qt.Key.Key_Delete)
+    press(QtCore.Qt.Key.Key_Delete, QtCore.Qt.KeyboardModifier.ShiftModifier)
+    assert actions == [
+        (command, {"rid": 7}) for command in ("pause", "resume", "terminate", "abort")
+    ]
+
+
+def test_submit_row_stays_out_of_the_scrolled_arguments(editor):
+    assert not editor.scroll.isAncestorOf(editor.submit_button)
+    assert editor.scroll.isAncestorOf(editor.arguments_box)
+
+
 def test_panel_submits_and_forwards_actions(qapp):
     client, feed = FakeClient(), FakeFeed()
     panel = ExperimentsPanel(client=client, feed=feed)
@@ -952,14 +1015,14 @@ def test_an_unreachable_sequencer_shows_the_error_and_a_retry(qapp):
 
 
 def test_a_threaded_fetch_is_delivered_on_the_gui_thread(qapp):
-    fetcher = ParameterFetcher(Source(PARAMETERS))
+    fetcher = DeviceFetcher(Source(PARAMETERS))
     delivered = []
     fetcher.fetched.connect(
         lambda *args: delivered.append((args, threading.current_thread()))
     )
     fetcher.request("Rb MotMaster", "RbTweezerBasic")
     assert until(lambda: delivered, qapp=qapp)
-    assert delivered[0][0] == ("Rb MotMaster", "RbTweezerBasic", PARAMETERS)
+    assert delivered[0][0] == (("Rb MotMaster", "RbTweezerBasic"), PARAMETERS)
     assert delivered[0][1] is threading.main_thread()
 
 
@@ -1706,15 +1769,44 @@ def test_accept_creates_missing_keys_with_the_optimisers_units_and_group(qapp):
 
 def test_a_fit_run_shows_its_image_with_a_square_at_each_site(qapp):
     panel = make_fit_panel()
-    image, squares = panel._plots.image, panel._plots.squares
+    image, squares = panel.plots.drawing.image, panel.plots.drawing.squares
     assert image.image.shape == (40, 40)
     centres = sorted((point.pos().y(), point.pos().x()) for point in squares.points())
     assert centres == sorted(map(tuple, FIT_SITES))
     assert {point.size() for point in squares.points()} == {5}
 
 
+def test_a_staged_plot_shows_its_setting_from_the_reference_in_the_stages_unit(qapp):
+    from pytweezer.GUI.views.optimiser_plots import _StagedPlots
+
+    schema = {
+        "optimiser": {
+            "kind": "staged",
+            "objective": "counts",
+            "settings": ["v0"],
+            "proposes": ["caf_laser_v0"],
+            "setting_units": [["MHz", 1e-6]],
+            "units": {"caf_laser_v0": "THz"},
+        }
+    }
+    plots = _StagedPlots((1, "staged"), schema)
+    plots.update(
+        {
+            "stage": np.zeros(3),
+            "setting": np.array([494.431873, 494.431874, 494.431876]),
+            "objective": np.array([1.0, 3.0, 2.0]),
+            "reference": np.full(3, 494.431874),
+        },
+        {"proposed.caf_laser_v0": 494.431874},
+    )
+    stage = plots.stages[0]
+    assert list(stage.shots.xData) == pytest.approx([-1.0, 0.0, 2.0])
+    assert stage.line.value() == pytest.approx(0.0, abs=1e-6)
+    assert "from 494.431874 THz" in stage.plot.getPlotItem().titleLabel.text
+
+
 def test_a_live_fit_run_plots_nothing_until_its_file_is_read(qapp):
-    from pytweezer.GUI.optimisers import _FitPlots, live_results
+    from pytweezer.GUI.views.optimiser_plots import _FitPlots, live_results
 
     plots = _FitPlots((42, "fit"), FIT)
     live = live_results(
@@ -1936,7 +2028,7 @@ def test_the_evaluations_plot_follows_the_goal(qapp, goal, best_so_far):
         {run_file(40, "DemoBayesian"): bayesian_measurement()},
     )
     panel.select(DEMO, "DemoBayesian")
-    plot = panel.plots_layout.itemAt(0).widget()
+    plot = panel.plots.grid.itemAt(0).widget()
     _, best = plot.getPlotItem().listDataItems()
     assert list(best.yData) == best_so_far
 
@@ -2026,14 +2118,14 @@ def test_a_running_optimiser_is_plotted_point_by_point(qapp):
     ]
     panel.feed.queue_changed.emit({"running": [running], "queue": [], "history": []})
     panel.select(DEMO, "DemoBayesian")
-    progress = panel.plots_layout.itemAt(0).widget()
+    progress = panel.plots.grid.itemAt(0).widget()
     shots, best = progress.getPlotItem().listDataItems()
     assert list(shots.yData) == [300.0, 900.0]
 
     point = {"rid": 70, **live_point(2, 600.0, 2.0, 0.8)}
     panel.feed.rows[70].append(point)
     panel.feed.point_received.emit(point)
-    assert panel.plots_layout.itemAt(0).widget() is progress
+    assert panel.plots.grid.itemAt(0).widget() is progress
     assert list(shots.yData) == [300.0, 900.0, 600.0]
     assert list(best.yData) == [300.0, 900.0, 900.0]
     assert panel.accept_rows == {}

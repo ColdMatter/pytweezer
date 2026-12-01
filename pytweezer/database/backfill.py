@@ -11,7 +11,12 @@ Every row is an upsert, so running it again is harmless::
 import argparse
 from pathlib import Path
 
-from pytweezer.database.writer import DBWriter
+from pytweezer.database.writer import DBWriter, _coerce_fields
+from pytweezer.experiment.saved_parameters import (
+    LOG_FILENAME,
+    READINGS_MEASUREMENT,
+    SavedParameterLog,
+)
 from pytweezer.experiment.storage import Measurement, data_root, load_measurement
 from pytweezer.logging_utils import get_logger
 
@@ -116,12 +121,38 @@ def backfill(root: Path | str | None = None, writer=None) -> int:
     return count
 
 
+def backfill_saved_parameters(root: Path | str | None = None, writer=None) -> int:
+    """Write the numeric saved-parameter changes the database lacks; returns how many.
+
+    Reads the saved-parameter log under ``root``. A change is already
+    there if ``readings`` holds its field at its time, as the manager writes
+    them, so running it again adds nothing.
+    """
+    root = Path(root) if root is not None else data_root()
+    owns_writer = writer is None
+    writer = writer or DBWriter()
+    stored = writer.reading_times(READINGS_MEASUREMENT)
+    count = 0
+    for change in reversed(SavedParameterLog(root / LOG_FILENAME).read()):
+        if (change.key, change.time) in stored or not _coerce_fields(
+            {change.key: change.new}
+        ):
+            continue
+        writer.write(*change.reading())
+        count += 1
+    if owns_writer:
+        writer.close(timeout=60)
+    return count
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--root", help="data root to scan (default: configured)")
     args = parser.parse_args()
     count = backfill(args.root)
     print(f"Queued {count} runs for the database")
+    changes = backfill_saved_parameters(args.root)
+    print(f"Queued {changes} saved-parameter changes for the database")
 
 
 if __name__ == "__main__":

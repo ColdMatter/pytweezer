@@ -7,13 +7,25 @@ from pytweezer.analysis.trap_sites import default_geometry, geometry_to_pixels
 from pytweezer.drivers.motmaster import SIMULATED_SCRIPT_PARAMETERS
 from pytweezer.experiment import ListAxis, Scan, motmaster, optimisers, run_local
 from pytweezer.experiment.client import ManagerUnavailable
+from pytweezer.experiments import load_tweezers
 from pytweezer.experiments.load_tweezers import LoadTweezers, LoadTweezersMOTImage
-from pytweezer.experiments.tweezer_array_measurement import TweezerArrayMeasurement
+from pytweezer.experiments.trap_frequency import TrapFrequencyScan
 from pytweezer.optimisers.find_trap_sites import FindTrapSites
-from pytweezer.optimisers.optimise_molasses_light import OptimiseMolassesLight
-from pytweezer.optimisers.optimise_molasses_shims import OptimiseMolassesShims
-from pytweezer.optimisers.optimise_mot_light import OptimiseMOTLight
+from pytweezer.optimisers.optimise_molasses_light import (
+    OptimiseMolassesLight,
+    OptimiseMolassesLightMinTime,
+)
+from pytweezer.optimisers.optimise_molasses_shims import (
+    OptimiseMolassesShims,
+    OptimiseMolassesShimsMinTime,
+)
+from pytweezer.optimisers.optimise_mot_light import (
+    MOT_LOAD_TIME,
+    OptimiseMOTLight,
+    OptimiseMOTLightMinTime,
+)
 from pytweezer.optimisers.optimise_tweezer_imaging import OptimiseTweezerImaging
+from tests.helpers import motmaster_record
 
 #: The default 8x8, 5 µm grid at 2 px/µm, in the pixels of the camera's ROI.
 SITES = [
@@ -26,14 +38,6 @@ SURVIVAL = 0.9
 FAST = {"shots": 10}
 
 
-class ArrayBatch(TweezerArrayMeasurement):
-    """One scored batch per point at the saved settings, as the optimisers measure."""
-
-    def run_point(self):
-        for name, value in self.score_batch(BackgroundDrop=0).items():
-            self.record(name, value)
-
-
 #: The arguments that make a run one point long.
 ONE_POINT = {
     OptimiseTweezerImaging: {"n_calls": 1, "n_initial": 1},
@@ -41,6 +45,8 @@ ONE_POINT = {
     OptimiseMOTLight: {"n_calls": 1, "n_initial": 1},
     OptimiseMolassesLight: {"n_calls": 1, "n_initial": 1},
 }
+#: One scored batch, as each optimiser evaluation measures it.
+ONE_EVALUATION = FAST | ONE_POINT[OptimiseTweezerImaging]
 
 
 class FakeSequencer:
@@ -61,10 +67,11 @@ class FakeSequencer:
     def get_params(self):
         return dict(SIMULATED_SCRIPT_PARAMETERS["RbTweezerBasic2026_2"])
 
-    def start_motmaster_experiment(self, parameters):
+    def start_motmaster_experiment_recorded(self, parameters):
         if self.fail:
             raise RuntimeError("MOTMaster refused")
         self.goes.append(parameters)
+        return motmaster_record(parameters)
 
 
 class RecordingCamera:
@@ -92,7 +99,7 @@ class RecordingCamera:
 
 
 class FakeHamCam(RecordingCamera):
-    """Images the array twice per shot; turning the tweezers off empties the second frame."""
+    """Images the array twice per shot."""
 
     def __init__(self, sequencer):
         super().__init__()
@@ -121,10 +128,7 @@ class FakeHamCam(RecordingCamera):
 
     def wait_frames(self, mark, n):
         loaded = self.rng.random(len(SITES)) < LOADING
-        if self.sequencer.goes[-1].get("tTweezerSetVVA0") == 0.0:
-            kept = np.zeros(len(SITES), dtype=bool)
-        else:
-            kept = loaded & (self.rng.random(len(SITES)) < SURVIVAL)
+        kept = loaded & (self.rng.random(len(SITES)) < SURVIVAL)
         return self._frame(loaded), self._frame(kept)
 
 
@@ -209,14 +213,14 @@ def rig(monkeypatch):
     )
     saved = dict(SAVED)
     sequencer.saved = saved
-    for module in (motmaster, optimisers):
+    for module in (motmaster, optimisers, load_tweezers):
         monkeypatch.setattr(module, "get_saved_parameters", lambda: saved)
     return sequencer
 
 
 def test_a_point_measures_the_loading_and_survival_put_in(rig):
     # Also checks the calibration: the wrong sites or threshold would miss these.
-    measurement = run_local(ArrayBatch, **FAST)
+    measurement = run_local(OptimiseTweezerImaging, **ONE_EVALUATION)
     assert measurement.results["loading"][0] == pytest.approx(LOADING, abs=0.1)
     assert measurement.results["survival"][0] == pytest.approx(SURVIVAL, abs=0.05)
     assert measurement.results["fidelity"][0] > 0.99
@@ -257,17 +261,18 @@ def test_find_trap_sites_keeps_the_slms_order_of_its_array(rig):
     assert measurement.constants["sites_from"] == "slm"
 
 
-def test_find_trap_sites_takes_its_shots_with_the_tweezers_off_in_the_background_drop(
-    rig,
-):
+TWEEZER_VVAS = ("tTweezerSetVVA0", "tTweezerSetVVA1")
+
+
+def test_find_trap_sites_takes_its_shots_without_a_drop(rig):
     run_local(FindTrapSites, calibration_shots=30)
     assert len(rig.goes) == 30
-    assert all(go["BackgroundDrop"] == 1 for go in rig.goes)
-    assert all(go["tTweezerSetVVA0"] == go["tTweezerSetVVA1"] == 0.0 for go in rig.goes)
+    assert all(go["BackgroundDrop"] == 0 for go in rig.goes)
+    assert not any(name in go for go in rig.goes for name in TWEEZER_VVAS)
 
 
 def test_measurements_record_the_saved_sites_in_their_roi(rig):
-    measurement = run_local(ArrayBatch, **FAST)
+    measurement = run_local(OptimiseTweezerImaging, **ONE_EVALUATION)
 
     assert measurement.status == "completed", measurement.attrs.get("error")
     np.testing.assert_array_equal(measurement.constants["trap_sites"], SITES)
@@ -276,7 +281,7 @@ def test_measurements_record_the_saved_sites_in_their_roi(rig):
 
 def test_a_measurement_refuses_without_saved_sites(rig):
     del rig.saved["trap_sites"]
-    measurement = run_local(ArrayBatch, **FAST)
+    measurement = run_local(OptimiseTweezerImaging, **ONE_EVALUATION)
     assert measurement.status == "failed"
     assert "FindTrapSites" in measurement.attrs["error"]
 
@@ -288,7 +293,7 @@ def test_sites_fitted_to_another_array_are_used_with_a_warning(rig, caplog):
         "x_um": x_um + 0.5,
         "y_um": y_um,
     }
-    measurement = run_local(ArrayBatch, **FAST)
+    measurement = run_local(OptimiseTweezerImaging, **ONE_EVALUATION)
     assert measurement.status == "completed", measurement.attrs.get("error")
     np.testing.assert_array_equal(measurement.constants["trap_sites"], SITES)
     assert "another array" in caplog.text
@@ -298,29 +303,38 @@ def test_a_measurement_refuses_a_site_whose_window_leaves_the_roi(rig):
     sites = rig.saved["trap_sites"].copy()
     sites[5] = [ROI_ORIGIN[0] + 1, ROI_ORIGIN[1] + 100]
     rig.saved["trap_sites"] = sites
-    measurement = run_local(ArrayBatch, **FAST)
+    measurement = run_local(OptimiseTweezerImaging, **ONE_EVALUATION)
     assert measurement.status == "failed"
     assert "[5]" in measurement.attrs["error"]
 
 
 def test_every_shot_tags_its_frames_with_the_task(rig):
-    run_local(ArrayBatch, **FAST)
+    run_local(OptimiseTweezerImaging, **ONE_EVALUATION)
     assert rig.camera.headers
     assert all(header == {"rid": -1} for header in rig.camera.headers)
 
 
-@pytest.mark.parametrize(
-    ("experiment", "args"), [(LoadTweezers, {}), (ArrayBatch, FAST)]
-)
-def test_every_shot_runs_at_the_saved_parameters_unless_the_form_sets_one(
-    rig, experiment, args
-):
-    run_local(experiment, **args, tMolCoolVCO1=7.5)
+def test_every_shot_runs_at_the_saved_parameters_unless_the_form_sets_one(rig):
+    run_local(LoadTweezers, tMolCoolVCO1=7.5)
     expected = {
         parameter: SAVED[key] for parameter, key in LoadTweezers.rb.saved.items()
     } | {"tMolCoolVCO1": 7.5}
     for go in rig.goes:
         assert {name: go[name] for name in expected} == expected
+
+
+def test_without_parameter_overrides_the_scripts_values_run_at_the_saved_sites(rig):
+    measurement = run_local(
+        LoadTweezers, use_motmaster_parameter_overrides=False, tMolCoolVCO1=7.5
+    )
+
+    assert measurement.status == "completed", measurement.attrs.get("error")
+    assert all(
+        go["tMolCoolVCO1"] == 7.5
+        and not set(go) & (set(LoadTweezers.rb.saved) - {"tMolCoolVCO1"})
+        for go in rig.goes
+    )
+    np.testing.assert_array_equal(measurement.constants["trap_sites"], SITES)
 
 
 @pytest.mark.parametrize(
@@ -352,28 +366,6 @@ def test_each_evaluation_images_both_times_at_its_settings(rig):
         for go in evaluations[point * FAST["shots"] : (point + 1) * FAST["shots"]]:
             assert (go["tImgCoolVCO1"], go["tImgCoolVCO2"]) == (vco, vco)
             assert (go["tImgCoolVVA1"], go["tImgCoolVVA2"]) == (vva, vva)
-
-
-@pytest.mark.parametrize(
-    ("fidelity_floor", "expected"),
-    [(0.9, "survival"), (1.0, "0.8 fidelity")],
-)
-def test_the_score_is_survival_only_above_the_fidelity_floor(
-    rig, fidelity_floor, expected
-):
-    measurement = run_local(
-        OptimiseTweezerImaging,
-        **FAST,
-        n_calls=1,
-        n_initial=1,
-        fidelity_floor=fidelity_floor,
-    )
-    results = measurement.results
-    score = {
-        "survival": results["survival"][0],
-        "0.8 fidelity": 0.8 * results["fidelity"][0],
-    }
-    assert results["objective"][0] == pytest.approx(score[expected])
 
 
 def test_each_molasses_evaluation_runs_at_its_shims(rig):
@@ -430,27 +422,60 @@ def test_each_light_evaluation_runs_at_its_settings(rig, cls, sent_as):
             assert {parameter: go[parameter] for parameter in expected} == expected
 
 
-@pytest.mark.parametrize("cls", [OptimiseMolassesShims, OptimiseMolassesLight])
 @pytest.mark.parametrize(
-    ("loading_floor", "expected"),
-    [(0.5, "floor plus recapture"), (0.9, "loading")],
+    ("cls", "setting", "parameter"),
+    [
+        (OptimiseMOTLightMinTime, "load_time", MOT_LOAD_TIME),
+        (OptimiseMolassesShimsMinTime, "molasses_time", "tMolassesDuration"),
+        (OptimiseMolassesLightMinTime, "molasses_time", "tMolassesDuration"),
+    ],
 )
-def test_the_molasses_score_counts_recapture_only_once_the_array_loads(
-    rig, cls, loading_floor, expected
-):
-    measurement = run_local(
-        cls,
-        **FAST,
-        n_calls=1,
-        n_initial=1,
-        loading_floor=loading_floor,
-    )
-    results = measurement.results
-    score = {
-        "floor plus recapture": loading_floor + results["survival"][0],
-        "loading": results["loading"][0],
-    }
-    assert results["objective"][0] == pytest.approx(score[expected])
+def test_each_min_time_evaluation_runs_at_its_whole_time(rig, cls, setting, parameter):
+    measurement = run_local(cls, **FAST, n_calls=2, n_initial=2)
+    assert measurement.status == "completed", measurement.attrs["error"]
+    for point in range(2):
+        time = measurement.results[setting][point]
+        assert time == round(time)
+        for go in rig.goes[point * FAST["shots"] : (point + 1) * FAST["shots"]]:
+            assert go[parameter] == time
+
+
+def test_mot_scores_shorter_loads_higher_once_loading_clears_the_threshold():
+    optimiser = OptimiseMOTLightMinTime()
+    optimiser.bounds = {"load_time": (10, 500)}
+
+    def score(load_time, loading):
+        return optimiser.objective_of({"loading": loading}, {"load_time": load_time})
+
+    assert score(10, 0.6) > score(500, 0.6)
+    assert score(10, 0.40) < score(500, 0.55)
+
+
+@pytest.mark.parametrize("cls", [OptimiseMolassesShims, OptimiseMolassesLight])
+def test_molasses_scores_survival_less_any_loading_shortfall(cls):
+    optimiser = cls()
+
+    def score(loading, survival):
+        return optimiser.objective_of({"loading": loading, "survival": survival}, {})
+
+    assert score(0.55, 0.9) - score(0.55, 0.8) == pytest.approx(0.1)
+    assert score(0.55, 0.8) - score(0.45, 0.8) == pytest.approx(1)
+
+
+@pytest.mark.parametrize(
+    "cls", [OptimiseMolassesShimsMinTime, OptimiseMolassesLightMinTime]
+)
+def test_min_time_molasses_penalises_each_shortfall(cls):
+    optimiser = cls()
+    optimiser.bounds = {"molasses_time": (1, 20)}
+    settings = {"molasses_time": 5}
+
+    def score(loading, survival):
+        scores = {"loading": loading, "survival": survival}
+        return optimiser.objective_of(scores, settings)
+
+    assert score(0.55, 0.8) - score(0.45, 0.8) == pytest.approx(1)
+    assert score(0.55, 0.8) - score(0.55, 0.7) == pytest.approx(1)
 
 
 def window_sums(frames, window_size=5):
@@ -480,7 +505,9 @@ def test_each_point_records_every_shots_counts_and_occupancy_at_every_site(rig, 
 
 
 def test_a_measurements_counts_are_the_raw_pixel_sums_of_its_frames(rig):
-    measurement = run_local(ArrayBatch, **FAST, save_raw_images=True)
+    measurement = run_local(
+        OptimiseTweezerImaging, **ONE_EVALUATION, save_raw_images=True
+    )
 
     for i, name in enumerate(("first", "second")):
         np.testing.assert_array_equal(
@@ -561,7 +588,9 @@ def test_load_tweezers_needs_every_saved_sequence_parameter(rig):
 def test_a_measurement_records_occupancy_and_frames_only_when_asked(
     rig, save_raw_images
 ):
-    measurement = run_local(ArrayBatch, **FAST, save_raw_images=save_raw_images)
+    measurement = run_local(
+        OptimiseTweezerImaging, **ONE_EVALUATION, save_raw_images=save_raw_images
+    )
 
     assert measurement.results["first_occupied"].shape == (1, FAST["shots"], len(SITES))
     assert ("hamcam_images" in measurement.results) == save_raw_images
@@ -577,7 +606,7 @@ def test_a_measurement_records_occupancy_and_frames_only_when_asked(
 
 def test_sites_are_placed_in_the_roi_the_camera_actually_used(rig):
     rig.camera.roi_origin = (ROI_ORIGIN[1] - 2, ROI_ORIGIN[0])
-    measurement = run_local(ArrayBatch, **FAST)
+    measurement = run_local(OptimiseTweezerImaging, **ONE_EVALUATION)
     np.testing.assert_array_equal(
         measurement.constants["trap_sites"], np.array(SITES) + [0, 2]
     )
@@ -593,7 +622,9 @@ def test_load_tweezers_without_tweezer_counts_records_only_occupancy(rig):
 
 
 def test_a_measurement_without_tweezer_counts_still_scores_its_batches(rig):
-    measurement = run_local(ArrayBatch, **FAST, save_tweezer_counts=False)
+    measurement = run_local(
+        OptimiseTweezerImaging, **ONE_EVALUATION, save_tweezer_counts=False
+    )
 
     assert measurement.status == "completed", measurement.attrs.get("error")
     assert "first_counts" not in measurement.results
@@ -601,12 +632,11 @@ def test_a_measurement_without_tweezer_counts_still_scores_its_batches(rig):
     assert measurement.results["loading"][0] == pytest.approx(LOADING, abs=0.1)
 
 
-def test_tweezer_experiments_offer_counts_and_photon_histograms(rig):
-    for cls in (LoadTweezers, ArrayBatch):
-        assert cls.schema()["analyses"] == [
-            "tweezer_histogram",
-            "tweezer_photon_histogram",
-        ]
+def test_load_tweezers_offers_counts_and_photon_histograms(rig):
+    assert LoadTweezers.schema()["analyses"] == [
+        "tweezer_histogram",
+        "tweezer_photon_histogram",
+    ]
 
 
 def test_optimisers_offer_no_default_analyses(rig):
@@ -670,19 +700,17 @@ def test_load_tweezers_sets_the_hamcam_up_for_two_triggered_frames(rig):
     ]
 
 
-def test_a_scanned_gain_is_sent_before_each_shot_that_changes_it(rig):
-    scan = Scan(axes=[ListAxis(argument="hamcam_gain", values=[600, 600, 300])])
-    measurement = run_local(LoadTweezers, scan)
-    assert measurement.status == "completed", measurement.attrs.get("error")
-    gains = [args for name, args in rig.camera.calls if name == "set_gain"]
-    assert gains == [(600,), (300,)]
-
-
 @pytest.mark.parametrize(
     "argument",
-    ["hamcam_roi_x0", "hamcam_roi_width", "hamcam_roi_y0", "hamcam_roi_height"],
+    [
+        "hamcam_gain",
+        "hamcam_roi_x0",
+        "hamcam_roi_width",
+        "hamcam_roi_y0",
+        "hamcam_roi_height",
+    ],
 )
-def test_the_roi_cannot_be_scanned(rig, argument):
+def test_the_camera_settings_cannot_be_scanned(rig, argument):
     scan = Scan(axes=[ListAxis(argument=argument, values=[100, 120])])
     with pytest.raises(ValueError, match=f"{argument} cannot be scanned"):
         run_local(LoadTweezers, scan)
@@ -705,3 +733,29 @@ def test_a_failed_shot_ends_the_cameras_shots_and_leaves_them_live(rig, cls):
 def test_mot_image_variant_records_the_rb_mass(rig):
     measurement = run_local(LoadTweezersMOTImage)
     assert measurement.constants["cloud_mass_amu"] == pytest.approx(86.909)
+
+
+def test_a_trap_frequency_scan_modulates_at_the_vcf_voltage_of_each_frequency(rig):
+    scan = Scan(
+        axes=[ListAxis(argument="modulation_frequency", values=[10e3, 155e3, 300e3])]
+    )
+    measurement = run_local(TrapFrequencyScan, scan)
+
+    assert measurement.status == "completed", measurement.attrs.get("error")
+    sent = [
+        (go["TweezerModulation"], go["tTweezerModulationVCF"], go["BackgroundDrop"])
+        for go in rig.goes
+    ]
+    assert sent == [(1, -10.0, 0), (1, 0.0, 0), (1, 10.0, 0)]
+    assert all(go["tDelay2"] == 2000 for go in rig.goes)
+    np.testing.assert_allclose(
+        measurement.results["modulation_voltage"], [-10.0, 0.0, 10.0]
+    )
+    assert "survival" in measurement.results
+
+
+def test_a_trap_frequency_scan_refuses_a_frequency_outside_the_vcos_range(rig):
+    measurement = run_local(TrapFrequencyScan, modulation_frequency=400e3)
+    assert measurement.status == "failed"
+    assert "outside the VCO's range" in measurement.attrs["error"]
+    assert not rig.goes

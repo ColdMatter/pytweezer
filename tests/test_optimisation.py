@@ -230,7 +230,10 @@ def tweezer_rig(tmp_path, monkeypatch):
             "tImgCoolVVA": 1.0,
             **shims,
         },
-        "emccd_parameters": {"conversion_factor": 0.01, "conversion_offset": 0.0},
+        "emccd_parameters": {
+            "conversion_factor_speed3": 0.01,
+            "conversion_offset_speed3": 0.0,
+        },
     }
     parameters_file = tmp_path / "parameters.json"
     parameters_file.write_text(json.dumps(saved_settings))

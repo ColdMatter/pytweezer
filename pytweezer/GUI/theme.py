@@ -296,10 +296,14 @@ QFrame#Region[kind="sheet"] {
     border-left: 3px solid #5b8def;
 }
 QWidget#ArgumentEditor,
+QWidget#EditorBody,
 QScrollArea#EditorScroll,
 QScrollArea#EditorScroll > QWidget,
 QGroupBox#EditorGroup,
 QFrame#Region QStackedWidget,
+QScrollArea#AnalysisScroll,
+QScrollArea#AnalysisScroll > QWidget,
+QScrollArea#AnalysisScroll > QWidget > QWidget,
 QFrame#Region QCheckBox {
     background: transparent;
 }
@@ -568,6 +572,18 @@ QPushButton#ToggleButton[kind="stop"]:hover {
     background-color: #e74c3c;
     color: #3a1512;
     border-color: #e74c3c;
+}
+
+QPushButton#ToggleButton:disabled {
+    color: #5c5d66;
+    background-color: #1f2026;
+    border-color: #2a2b32;
+}
+
+/* A group of process rows' heading, e.g. a Devices-tab machine line: a rule
+   under it rather than a tile, so it reads as the title of the rows below. */
+QFrame#GroupHeader {
+    border-bottom: 1px solid #44454f;
 }
 
 QTableWidget, QTreeWidget, QListWidget, QTableView, QTreeView, QListView {
