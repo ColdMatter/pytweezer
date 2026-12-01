@@ -182,7 +182,9 @@ class LoadTweezers(MotMasterExperiment):
             super().finish()
 
     def set_up_hamcam(self) -> None:
-        """Put the HamCam in external exposure with EM gain, binning 1 and the chosen ROI, live."""
+        """Put the HamCam in external exposure with EM gain, binning 1 and the chosen ROI, live,
+        and record the readout speed it reads out at (which sets the counts-to-photons
+        conversion)."""
         self.roi_origin = set_up_hamcam(
             self.hamcam,
             self.hamcam_gain,
@@ -193,6 +195,9 @@ class LoadTweezers(MotMasterExperiment):
                 self.hamcam_roi_height,
             ),
         )
+        self.hamcam_readout_speed = self.hamcam.get_readout_speed()
+        if self.hamcam_readout_speed is not None:
+            self.record("hamcam_readout_speed", int(self.hamcam_readout_speed))
 
     def read_trap_sites(self) -> None:
         """Load the accepted trap sites into ``trap_sites`` and record them, or record why there are none."""
@@ -282,6 +287,7 @@ class LoadTweezers(MotMasterExperiment):
             window_size,
             int(saved["trap_feature_size"]),
             float(saved["trap_threshold"]),
+            self.hamcam_readout_speed,
         ), ""
 
 

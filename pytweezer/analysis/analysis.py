@@ -358,6 +358,9 @@ class SiteScorer:
     ``method="box"``  top-hat, then sum each site's window - the original.
     ``method="psf"``  weight each window by that site's template. Weights are
     mean-subtracted, so flat background scores zero and no top-hat is needed.
+
+    ``readout_speed`` is the HamCam readout speed the frames were taken at, which
+    picks the counts-to-photons conversion (:func:`hamcam_conversion`).
     """
 
     def __init__(
@@ -368,6 +371,7 @@ class SiteScorer:
         templates=None,
         feature_size=10,
         threshold=None,
+        readout_speed=None,
     ):
         if method not in ("box", "psf"):
             raise ValueError(f"method must be 'box' or 'psf', got {method!r}")
@@ -395,9 +399,7 @@ class SiteScorer:
         self._cols = cols[:, None, None] + offsets[None, None, :]
 
         # Cached: the hot path should not re-read these per frame.
-        exp_params = ExpParameterManager()
-        self._offset = exp_params.get_parameter("conversion_offset")
-        self._factor = exp_params.get_parameter("conversion_factor")
+        self._factor, self._offset = hamcam_conversion(readout_speed)
 
         if method == "psf":
             stack = np.stack([templates[k] for k in self.keys]).astype(np.float32)
@@ -744,18 +746,31 @@ def tweezer_show_bg_subtracted(
     return img_average
 
 
-def convert_photons_to_counts(photons):
+#: The readout speed of HamCam frames that do not record theirs: every one before
+#: 2026-12-01 was read out at 3.
+DEFAULT_READOUT_SPEED = 3
+
+
+def hamcam_conversion(readout_speed=None):
+    """``(factor, offset)`` turning the HamCam's counts into photoelectrons, for frames
+    read out at ``readout_speed`` (:data:`DEFAULT_READOUT_SPEED` if None): the camera's
+    offset moves with its readout speed."""
+    speed = DEFAULT_READOUT_SPEED if readout_speed is None else int(readout_speed)
     exp_params = ExpParameterManager()
-    conversion_factor = exp_params.get_parameter("conversion_factor")
-    conversion_offset = exp_params.get_parameter("conversion_offset")
+    return (
+        exp_params.get_parameter(f"conversion_factor_speed{speed}"),
+        exp_params.get_parameter(f"conversion_offset_speed{speed}"),
+    )
+
+
+def convert_photons_to_counts(photons, readout_speed=None):
+    conversion_factor, conversion_offset = hamcam_conversion(readout_speed)
     counts_array = photons * 0.7 / conversion_factor + conversion_offset
     return counts_array
 
 
-def convert_counts_to_photons(counts):
-    exp_params = ExpParameterManager()
-    conversion_factor = exp_params.get_parameter("conversion_factor")
-    conversion_offset = exp_params.get_parameter("conversion_offset")
+def convert_counts_to_photons(counts, readout_speed=None):
+    conversion_factor, conversion_offset = hamcam_conversion(readout_speed)
     photons_array = (counts - conversion_offset) * conversion_factor / 0.7
     return photons_array
 
@@ -773,6 +788,7 @@ def get_array_loading_statistics_grid(
     method="box",
     scorer=None,
     psf_window=9,
+    readout_speed=None,
 ):
     """Loading statistics per site, scored by box sum or PSF matched filter.
 
@@ -781,13 +797,15 @@ def get_array_loading_statistics_grid(
     built elsewhere.
     """
     n_row, n_col = grid_shape
-    exp_params = ExpParameterManager()
-    conversion_factor = exp_params.get_parameter("conversion_factor")
-    conversion_offset = exp_params.get_parameter("conversion_offset")
+    conversion_factor, conversion_offset = hamcam_conversion(readout_speed)
 
     if scorer is None and method == "psf":
         scorer = SiteScorer.from_images(
-            images, grid_positions, grid_shape, window_size=psf_window
+            images,
+            grid_positions,
+            grid_shape,
+            window_size=psf_window,
+            readout_speed=readout_speed,
         )
 
     # Extract photon counts for each image and each trap site
@@ -945,6 +963,7 @@ def get_array_loading_statistics(
     scorer=None,
     psf_window=9,
     show_site_labels=False,
+    readout_speed=None,
 ):
     """Loading statistics per site, scored by box sum or PSF matched filter.
 
@@ -952,12 +971,12 @@ def get_array_loading_statistics(
     template per site and takes the raw frames. Pass ``scorer`` to reuse templates
     built elsewhere.
     """
-    exp_params = ExpParameterManager()
-    conversion_factor = exp_params.get_parameter("conversion_factor")
-    conversion_offset = exp_params.get_parameter("conversion_offset")
+    conversion_factor, conversion_offset = hamcam_conversion(readout_speed)
 
     if scorer is None and method == "psf":
-        scorer = SiteScorer.from_images(images, grid_positions, window_size=psf_window)
+        scorer = SiteScorer.from_images(
+            images, grid_positions, window_size=psf_window, readout_speed=readout_speed
+        )
 
     # Extract photon counts for each image and each trap site
     if scorer is not None:

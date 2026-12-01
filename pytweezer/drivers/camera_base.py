@@ -926,7 +926,9 @@ class Camera(ABC):
     def broadcast_image(
         self, image: np.ndarray, info, stream: str | None = None
     ) -> None:
-        """Send ``image`` on the image hub, its header saying which ROI and binning it was read with.
+        """Send ``image`` on the image hub, its header saying which ROI and binning it was
+        read with, and any readout settings the driver adds (a Hamamatsu camera's
+        ``readout_speed``).
 
         ``stream`` names another image stream to send it on, instead of the camera's own.
 
@@ -938,12 +940,21 @@ class Camera(ABC):
             LOGGER.error("tried to broadcast image but no client exists")
             return
         roi_x0, roi_y0 = self.roi_origin
-        header = {"roi_x0": roi_x0, "roi_y0": roi_y0, "binning": self.binning}
+        header = {
+            "roi_x0": roi_x0,
+            "roi_y0": roi_y0,
+            "binning": self.binning,
+            **self._frame_header(),
+        }
         if self.object_pixel_m is not None:
             pixel_m = self.object_pixel_m * self.binning
             header["_imgresolution"] = [pixel_m, pixel_m]
             header["_offset"] = [roi_x0 / self.binning, roi_y0 / self.binning]
         client.send({**header, **info}, image)
+
+    def _frame_header(self) -> dict:
+        """Header fields a driver adds to every broadcast frame (its readout settings)."""
+        return {}
 
     def _client_for(self, stream: str) -> ImageClient:
         if stream not in self._stream_clients:

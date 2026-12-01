@@ -7,7 +7,8 @@ same ``(header, values)`` pair from what a file recorded, in the header's
 * ``first_counts``/``second_counts`` per point, each site's summed raw pixel
   values, with the ``trap_sites`` and ``threshold`` (photons) constants. These
   are histogrammed in counts, or converted with
-  ``analysis.convert_counts_to_photons`` when ``unit`` is ``"photons"``;
+  ``analysis.convert_counts_to_photons`` (at the file's ``hamcam_readout_speed``)
+  when ``unit`` is ``"photons"``;
 * ``first_photons``/``second_photons`` per point (files from before raw
   counts), always in photons; or
 * the ``hamcam_images`` stack per point, ``(2, H, W)`` (``LoadTweezers``
@@ -128,6 +129,7 @@ def tweezer_histogram(
     else:
         mask = point_groups(measurement)[settings.group][1]
     unit = settings.unit if kind == "counts" else "photons"
+    readout_speed = measurement.constants.get("hamcam_readout_speed")
     head = {"shots": 0, "sites": settings.sites, "source": kind, "unit": unit}
 
     if kind in ("counts", "photons"):
@@ -145,9 +147,13 @@ def tweezer_histogram(
             measurement.constants.get("threshold", settings.fallback_threshold)
         )
         if kind == "counts" and unit == "photons":
-            images = [an.convert_counts_to_photons(image) for image in images]
+            images = [
+                an.convert_counts_to_photons(image, readout_speed) for image in images
+            ]
         elif kind == "counts":
-            fallback_threshold = float(an.convert_photons_to_counts(fallback_threshold))
+            fallback_threshold = float(
+                an.convert_photons_to_counts(fallback_threshold, readout_speed)
+            )
     else:
         if not mask.any():
             return head | {"error": "No shots in this selection"}, None
@@ -165,6 +171,7 @@ def tweezer_histogram(
                 [frame for frame, keep in zip(frames, mask, strict=True) if keep],
                 sites,
                 settings.window_size,
+                readout_speed,
             )
             for frames in (firsts, top_hat(stack[:, 1], settings.feature_size))
         ]

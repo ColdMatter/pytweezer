@@ -102,7 +102,11 @@ class FindTrapSites(Fit, LoadTweezers):
             index: (round(y), round(x)) for index, (y, x) in enumerate(found.sites)
         }
         calibration_sites = TrapSites(
-            whole_pixels, self.window_size, self.feature_size, self.initial_threshold
+            whole_pixels,
+            self.window_size,
+            self.feature_size,
+            self.initial_threshold,
+            self.hamcam_readout_speed,
         )
         calibration = calibration_sites.fit_loading(firsts)
         self.record("threshold", calibration.threshold, unit="photons")
