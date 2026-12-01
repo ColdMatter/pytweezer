@@ -10,7 +10,8 @@ import threading
 import numpy as np
 
 from pytweezer.experiment.archive import default_archive
-from pytweezer.experiment.summary import aggregate, describe
+from pytweezer.experiment.summary import aggregate, describe, resubmission
+from pytweezer.experiment.task import TaskRequest
 from pytweezer.GUI.grafana import run_url
 
 POINT_INDEX = "point index"
@@ -45,6 +46,11 @@ class Results:
             if attrs.get("t_start")
             else None,
         }
+
+    def resubmission(self, rid: int, submitter: str) -> TaskRequest:
+        """A request repeating run ``rid``'s arguments and scan."""
+        request = resubmission(self._load(rid, results=[]))
+        return request.model_copy(update={"submitter": submitter})
 
     def curve(self, rid: int, y_name: str, x_name: str) -> dict:
         m = self._load(rid, results=[y_name])

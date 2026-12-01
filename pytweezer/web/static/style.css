@@ -130,15 +130,15 @@ select, input[type="number"] {
 }
 input:disabled { opacity: 0.5; }
 
-/* Image with its y projection to the right and x projection below, edges aligned. */
+/* Image with its x projection above and y projection to the right, edges aligned. */
 #image-frame {
   display: grid;
   grid-template-columns: 1fr 18%;
-  grid-template-rows: auto 64px;
+  grid-template-rows: 64px auto;
   gap: 4px;
   margin: 4px 0 8px;
 }
-.image-cell { background: var(--panel); border-radius: 6px 0 0 0; overflow: hidden; }
+.image-cell { background: var(--panel); overflow: hidden; }
 #image-picture { display: block; width: 100%; image-rendering: pixelated; }
 #image-picture:not([src]) { display: none; }
 #image-frame:has(#image-picture:not([src])) { display: block; }

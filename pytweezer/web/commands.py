@@ -70,13 +70,17 @@ class ManagerCommands:
         ]
         return sorted(classes, key=lambda c: c["class_name"])
 
+    async def submit(self, request: TaskRequest) -> int:
+        return await self._call("submit", request)
+
     async def submit_defaults(
         self, experiment: str, class_name: str, submitter: str
     ) -> int:
-        request = TaskRequest(
-            experiment=experiment, class_name=class_name, submitter=submitter
+        return await self.submit(
+            TaskRequest(
+                experiment=experiment, class_name=class_name, submitter=submitter
+            )
         )
-        return await self._call("submit", request)
 
     async def history(self, before_rid: int | None, limit: int) -> list[dict]:
         tasks = await self._call("history", before_rid, limit)

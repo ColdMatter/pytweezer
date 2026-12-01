@@ -1,6 +1,6 @@
 // Finished runs, newest first; tap one for what it was and a plot of a scalar result.
 import { scatterPlot } from "./plot.js";
-import { toast } from "./net.js";
+import { command, toast } from "./net.js";
 
 const listView = document.getElementById("results-list-view");
 const runList = document.getElementById("results-runs");
@@ -89,6 +89,21 @@ async function openRun(task) {
   head.append(top, el("div", "muted small", `${task.status} · ${when(task.t_start)} to ${when(task.t_end)} · ${task.submitter || "?"}`));
   if (task.label) head.append(el("div", "small", task.label));
   if (task.error) head.append(el("pre", "exception", task.error.trim()));
+  const again = el("button", "action", "Resubmit");
+  again.addEventListener("click", async () => {
+    if (!confirm(`Queue ${task.class_name} again with RID ${task.rid}'s arguments and scan?`)) return;
+    again.disabled = true;
+    try {
+      const { rid } = await command(`api/runs/${task.rid}/resubmit`);
+      toast(`Queued as RID ${rid}`);
+    } catch (error) {
+      toast(error.message, { error: true });
+    }
+    again.disabled = false;
+  });
+  const headActions = el("div", "actions");
+  headActions.append(again);
+  head.append(headActions);
 
   const plotBox = el("div", "plot-box");
   const children = [head];

@@ -55,8 +55,13 @@ from pytweezer.experiment.archive import (
     ResultsArchive,
     default_archive,
 )
-from pytweezer.experiment.summary import aggregate, describe, display_value
-from pytweezer.experiment.task import TaskRequest, TaskStatus
+from pytweezer.experiment.summary import (
+    aggregate,
+    describe,
+    display_value,
+    resubmission,
+)
+from pytweezer.experiment.task import TaskStatus
 from pytweezer.GUI.background import BackgroundReader
 from pytweezer.GUI.components import Region, status_icon
 from pytweezer.GUI.default_analyses import ANALYSES
@@ -89,27 +94,6 @@ _OPTIMISATION = "Optimisation"
 _OPTIMISATION_HINT = "accept its proposals in the Optimisers tab"
 _PLOT_HINT = "mean and standard error over repetitions"
 _CURVE_COLOURS = ["#5b8def", "#f5a623", "#2ecc71", "#c678dd", "#e5c07b", "#56b6c2"]
-
-
-def resubmission(measurement):
-    """A :class:`TaskRequest` that repeats ``measurement``.
-
-    Arguments the run took from saved parameters are left unset, so they take
-    the saved values current when it runs again.
-    """
-    scanned = {axis.argument for axis in measurement.scan.axes}
-    from_saved = json.loads(measurement.attrs.get("saved_arguments", "{}"))
-    return TaskRequest(
-        experiment=measurement.attrs["experiment"],
-        class_name=measurement.attrs["class_name"],
-        args={
-            k: None if k in from_saved else v
-            for k, v in measurement.arguments.items()
-            if k not in scanned
-        },
-        scan=measurement.scan,
-        label=str(measurement.attrs.get("label", "")),
-    )
 
 
 def _show_file(item, path, status, label):

@@ -203,6 +203,15 @@ def create_app(allowed_logins: list[str]) -> FastAPI:
         async with _archive_errors():
             return await asyncio.to_thread(results.overview, rid)
 
+    @app.post("/api/runs/{rid}/resubmit")
+    async def resubmit(rid: int, request: Request):
+        async with _archive_errors():
+            again = await asyncio.to_thread(
+                results.resubmission, rid, _submitter(request)
+            )
+        async with _manager_errors():
+            return {"rid": await manager.submit(again)}
+
     @app.get("/api/runs/{rid}/curve")
     async def curve(rid: int, y: str, x: str):
         async with _archive_errors():
