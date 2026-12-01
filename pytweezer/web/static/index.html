@@ -57,6 +57,27 @@
         <dl id="image-header"></dl>
       </details>
     </section>
+
+    <section id="streams" class="page" hidden>
+      <div id="streams-banner" class="banner" hidden></div>
+      <div class="segment">
+        <button data-view="streams">Streams</button>
+        <button data-view="logs">Logs</button>
+      </div>
+      <div id="streams-view">
+        <input id="streams-filter" type="search" placeholder="Filter streams" aria-label="Filter streams">
+        <div id="streams-list"></div>
+      </div>
+      <div id="logs-view" hidden>
+        <select id="logs-level" aria-label="Lowest level shown">
+          <option value="DEBUG">Everything</option>
+          <option value="INFO" selected>Info and above</option>
+          <option value="WARNING">Warnings and errors</option>
+          <option value="ERROR">Errors only</option>
+        </select>
+        <div id="logs-list"></div>
+      </div>
+    </section>
   </main>
 
   <dialog id="recipe-dialog">
@@ -71,8 +92,9 @@
 
   <nav>
     <button data-page="queue" aria-current="page">Queue</button>
-    <button data-page="devices">Devices</button>
+    <button data-page="devices">Status</button>
     <button data-page="image">Image</button>
+    <button data-page="streams">Streams</button>
   </nav>
 </body>
 </html>

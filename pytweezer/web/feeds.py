@@ -5,8 +5,10 @@ slow or gone never backs anything up. The web handlers read it at their own pace
 """
 
 import copy
+import itertools
 import threading
 import time
+from collections import deque
 from dataclasses import dataclass
 
 import numpy as np
@@ -14,11 +16,14 @@ import zmq
 
 from pytweezer.configuration.config import get_config
 from pytweezer.experiment.client import NOTIFIER_NAME, sync_address
-from pytweezer.servers.clients import ImageClient
+from pytweezer.servers.clients import CommandClient, DataClient, ImageClient
 from pytweezer.servers.device_status import SERVER_NAME as DEVICE_STATUS
+from pytweezer.servers.messageclient import MessageClient
+from pytweezer.servers.reachability import is_reachable
 from pytweezer.servers.sync import SyncMirror
 
 RECV_TIMEOUT_MS = 500
+HUB_CLIENTS = {"Data": DataClient, "Command": CommandClient, "Message": MessageClient}
 
 
 class _Feed:
@@ -72,6 +77,43 @@ class DeviceStatusFeed(_Feed):
             socket.close(linger=0)
 
 
+class ServerStatusFeed(_Feed):
+    """Whether each ``CONFIG["Servers"]`` entry is up, by probing its port.
+
+    Hubs are probed on ``pub_port``, the rest on ``port``. Entries with neither
+    (the stream loggers, which only subscribe) are ``"unprobeable"``, except
+    ``this_server``, which is up for as long as anyone can ask.
+    """
+
+    PROBE_INTERVAL_S = 3.0
+    PROBE_TIMEOUT_S = 0.3
+
+    def __init__(self, this_server: str):
+        super().__init__("web server status")
+        self._this_server = this_server
+        self._states: dict[str, str] = {}
+
+    def latest(self) -> dict[str, str]:
+        with self._lock:
+            return dict(self._states)
+
+    def _run(self) -> None:
+        while not self._stopping.is_set():
+            states = {}
+            for name, conf in get_config()["Servers"].items():
+                port = conf.get("port") or conf.get("pub_port")
+                if name == self._this_server:
+                    states[name] = "up"
+                elif port is None:
+                    states[name] = "unprobeable"
+                else:
+                    reachable = is_reachable(conf["host"], port, self.PROBE_TIMEOUT_S)
+                    states[name] = "up" if reachable else "down"
+            with self._lock:
+                self._states = states
+            self._stopping.wait(self.PROBE_INTERVAL_S)
+
+
 @dataclass(frozen=True)
 class Frame:
     number: int
@@ -80,15 +122,115 @@ class Frame:
     image: np.ndarray
 
 
+class StreamStats:
+    """How often each stream on each hub has sent lately, and its newest header."""
+
+    RATE_WINDOW_S = 10.0
+    MAX_FIELDS = 30
+    MAX_TEXT = 200
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._arrivals: dict[tuple[str, str], deque[float]] = {}
+        self._headers: dict[tuple[str, str], dict] = {}
+
+    def record(self, hub: str, stream: str, header) -> None:
+        now = time.time()
+        key = (hub, stream)
+        with self._lock:
+            arrivals = self._arrivals.setdefault(key, deque())
+            arrivals.append(now)
+            while arrivals[0] < now - self.RATE_WINDOW_S and len(arrivals) > 1:
+                arrivals.popleft()
+            self._headers[key] = header
+
+    def summary(self) -> list[dict]:
+        now = time.time()
+        with self._lock:
+            items = [
+                (key, arrivals[-1], self._rate(arrivals, now), self._headers[key])
+                for key, arrivals in self._arrivals.items()
+            ]
+        return [
+            {
+                "hub": hub,
+                "name": stream,
+                "last_seen": last_seen,
+                "rate_hz": rate,
+                "header": self._scalar_fields(header),
+            }
+            for (hub, stream), last_seen, rate, header in sorted(items)
+        ]
+
+    def _rate(self, arrivals: deque[float], now: float) -> float:
+        recent = sum(1 for t in arrivals if t >= now - self.RATE_WINDOW_S)
+        return round(recent / self.RATE_WINDOW_S, 1)
+
+    def _scalar_fields(self, header) -> dict:
+        if not isinstance(header, dict):
+            return {"value": str(header)[: self.MAX_TEXT]}
+        fields = {}
+        for key, value in header.items():
+            if key in ("dtype", "shape") or len(fields) >= self.MAX_FIELDS:
+                continue
+            if isinstance(value, str):
+                fields[key] = value[: self.MAX_TEXT]
+            elif isinstance(value, (int, float, bool)) or value is None:
+                fields[key] = value
+        return fields
+
+
+class HubFeed(_Feed):
+    """Every message on the Data, Command and Message hubs, counted in ``stats``.
+
+    Log records (the Message hub's ``Logs`` topic) are also kept, newest last,
+    each numbered so a page can ask for only those it hasn't had.
+    """
+
+    LOGS_KEPT = 200
+
+    def __init__(self, stats: StreamStats):
+        super().__init__("web hub feed")
+        self.stats = stats
+        self._logs: deque[tuple[int, dict]] = deque(maxlen=self.LOGS_KEPT)
+        self._log_numbers = itertools.count(1)
+
+    def logs_after(self, number: int) -> list[tuple[int, dict]]:
+        with self._lock:
+            return [(n, record) for n, record in self._logs if n > number]
+
+    def _run(self) -> None:
+        clients = {}
+        for hub, client_class in HUB_CLIENTS.items():
+            client = client_class("Web")
+            client.subscribe("")
+            clients[client.sub_socket] = (hub, client)
+        poller = zmq.Poller()
+        for socket in clients:
+            poller.register(socket, zmq.POLLIN)
+        while not self._stopping.is_set():
+            for socket, _event in poller.poll(RECV_TIMEOUT_MS):
+                hub, client = clients[socket]
+                message = client.recv(zmq.NOBLOCK)
+                if message is None:
+                    continue
+                stream, header = message[0], message[1]
+                self.stats.record(hub, stream, header)
+                if hub == "Message" and stream == "Logs" and isinstance(header, dict):
+                    with self._lock:
+                        self._logs.append((next(self._log_numbers), header))
+
+
 class ImageFeed(_Feed):
-    """The newest frame of every stream on the Imagehub.
+    """The newest frame of every stream on the Imagehub, counted in ``stats``.
 
     ``Frame.number`` counts frames across all streams, so a handler can tell a
     new frame from one it has already sent.
     """
 
-    def __init__(self):
+    def __init__(self, stats: StreamStats):
         super().__init__("web image feed")
+        self.stats = stats
         self._latest: dict[str, Frame] = {}
         self._count = 0
 
@@ -111,6 +253,7 @@ class ImageFeed(_Feed):
             if message is None or len(message) != 3:
                 continue
             stream, header, image = message
+            self.stats.record("Image", stream, header)
             with self._lock:
                 self._count += 1
                 self._latest[stream] = Frame(self._count, time.time(), header, image)

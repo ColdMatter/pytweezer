@@ -29,7 +29,15 @@ from pytweezer.logging_utils import get_logger
 from pytweezer.servers.device_status import SERVER_NAME as DEVICE_STATUS
 from pytweezer.web.auth import TailscaleLoginGate
 from pytweezer.web.commands import ManagerCommands, ManagerError, ManagerUnavailable
-from pytweezer.web.feeds import DeviceStatusFeed, ImageFeed, QueueFeed
+from pytweezer.web.feeds import (
+    DeviceSnapshot,
+    DeviceStatusFeed,
+    HubFeed,
+    ImageFeed,
+    QueueFeed,
+    ServerStatusFeed,
+    StreamStats,
+)
 from pytweezer.web.images import COLOUR_MAPS, render_jpeg
 
 logger = get_logger("Web")
@@ -38,6 +46,7 @@ SERVER_NAME = "Web"
 STATIC_DIR = Path(__file__).parent / "static"
 FRAME_INTERVAL_S = 0.5
 PUSH_INTERVAL_S = 0.5
+STREAMS_INTERVAL_S = 1.0
 #: Device Status counts as down after this many of its poll intervals without a snapshot.
 STALE_AFTER_INTERVALS = 3
 
@@ -82,17 +91,24 @@ class RecipeChoice(BaseModel):
 
 def create_app(allowed_logins: list[str]) -> FastAPI:
     device_feed = DeviceStatusFeed()
-    image_feed = ImageFeed()
+    server_feed = ServerStatusFeed(SERVER_NAME)
+    stream_stats = StreamStats()
+    hub_feed = HubFeed(stream_stats)
+    image_feed = ImageFeed(stream_stats)
     queue_feed = QueueFeed()
     manager = ManagerCommands()
 
     @asynccontextmanager
     async def lifespan(_app):
         device_feed.start()
+        server_feed.start()
+        hub_feed.start()
         image_feed.start()
         queue_feed.start()
         yield
         device_feed.stop()
+        server_feed.stop()
+        hub_feed.stop()
         image_feed.stop()
         queue_feed.stop()
         manager.close()
@@ -116,11 +132,33 @@ def create_app(allowed_logins: list[str]) -> FastAPI:
 
     @app.websocket("/ws/devices")
     async def devices(websocket: WebSocket):
-        await _push_changes(websocket, lambda: device_status(device_feed))
+        await _push_changes(
+            websocket, lambda: lab_status(device_feed.latest(), server_feed.latest())
+        )
 
     @app.websocket("/ws/queue")
     async def queue(websocket: WebSocket):
         await _push_changes(websocket, queue_feed.latest)
+
+    @app.websocket("/ws/streams")
+    async def streams(websocket: WebSocket):
+        """Every stream's rate and newest header each second, and new log records."""
+        await websocket.accept()
+        last_log = 0
+        try:
+            while True:
+                logs = hub_feed.logs_after(last_log)
+                if logs:
+                    last_log = logs[-1][0]
+                await websocket.send_json(
+                    {
+                        "streams": stream_stats.summary(),
+                        "logs": [record for _number, record in logs],
+                    }
+                )
+                await asyncio.sleep(STREAMS_INTERVAL_S)
+        except WebSocketDisconnect:
+            pass
 
     @app.post("/api/tasks/{rid}/{action}")
     async def task_action(rid: int, action: str):
@@ -211,36 +249,40 @@ async def _manager_errors():
         raise HTTPException(409, str(error)) from None
 
 
-def device_status(feed: DeviceStatusFeed) -> dict:
-    """What the Devices page shows: each device's state, grouped by PC.
+def lab_status(snapshot: DeviceSnapshot | None, servers: dict[str, str]) -> dict:
+    """What the Status page shows: each server's state, and each device's by PC.
 
-    ``stale`` means Device Status itself has gone quiet, so the states shown
-    are its last word rather than the current picture.
+    ``stale`` means Device Status itself has gone quiet, so the device states
+    shown are its last word rather than the current picture.
     """
-    snapshot = feed.latest()
     poll_interval = get_config()["Servers"][DEVICE_STATUS].get("poll_interval", 2.0)
     stale = (
         snapshot is None
         or time.time() - snapshot.received > STALE_AFTER_INTERVALS * poll_interval
     )
-    devices = []
-    for name, entry in (snapshot.devices if snapshot else {}).items():
-        colour, label = state_style(entry["state"])
-        devices.append(
-            {
-                "name": name,
-                "state": entry["state"],
-                "label": label,
-                "colour": colour,
-                "pc": machine_name(entry.get("host")) or entry.get("host"),
-                "parent": entry.get("parent"),
-            }
-        )
+    devices = [
+        {
+            **_state_fields(entry["state"]),
+            "name": name,
+            "pc": machine_name(entry.get("host")) or entry.get("host"),
+            "parent": entry.get("parent"),
+        }
+        for name, entry in (snapshot.devices if snapshot else {}).items()
+    ]
     return {
         "stale": stale,
         "updated": snapshot.received if snapshot else None,
+        "servers": [
+            {**_state_fields(state), "name": name}
+            for name, state in sorted(servers.items())
+        ],
         "devices": devices,
     }
+
+
+def _state_fields(state: str) -> dict:
+    colour, label = state_style(state)
+    return {"state": state, "label": label, "colour": colour}
 
 
 def _scalar_fields(header: dict) -> dict:

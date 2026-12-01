@@ -246,3 +246,25 @@ button.recipe {
   box-shadow: 0 4px 16px rgb(0 0 0 / 0.4);
 }
 #toast.error { border-color: #e74c3c; }
+
+/* Streams */
+.segment { display: flex; margin-bottom: 12px; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.segment button { flex: 1; padding: 8px; border: 0; background: var(--panel); color: var(--muted); font: inherit; font-weight: 600; }
+.segment button.on { background: var(--raised); color: var(--text); }
+input[type="search"], #logs-level {
+  width: 100%;
+  margin-bottom: 12px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--raised);
+  color: var(--text);
+  font: inherit;
+}
+details.stream, details.log { background: var(--panel); border-bottom: 1px solid var(--bg); padding: 0 12px; color: var(--text); }
+details.stream summary, details.log summary { display: flex; align-items: baseline; gap: 10px; padding: 10px 0; list-style: none; }
+details.stream summary::-webkit-details-marker, details.log summary::-webkit-details-marker { display: none; }
+details.stream dl, details.log > div { margin: 0 0 10px; }
+details.log .level { font-size: 12px; font-weight: 700; min-width: 6.2em; }
+details.log .message { flex: 1; overflow-wrap: anywhere; }
+pre.exception { margin: 0 0 10px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; color: #ef7a85; }

@@ -188,8 +188,10 @@ changes, so the page never shows half-stale state.
 ## Build order
 
 Built: the server, the login gate, the Devices page, a web Image Monitor
-that picks any stream on the Imagehub, and the Queue page (controls and
-recipe submission; submitter recorded as `<login> (web)`). The applet-instance
+that picks any stream on the Imagehub, the Queue page (controls and
+recipe submission; submitter recorded as `<login> (web)`), servers on the
+Status page (port probes, as client GUIs do) and the Streams page (rates,
+newest headers, the log feed). The applet-instance
 lookup, Queue, Results, Streams and Live Plot follow on top.
 
 ## Decided by twalker

@@ -1,4 +1,5 @@
-// Every device's state from Device Status, grouped by PC, sub-devices under their rig.
+// The servers' states, then every device's from Device Status, grouped by PC with
+// sub-devices under their rig.
 import { liveSocket } from "./net.js";
 
 const banner = document.getElementById("devices-banner");
@@ -35,7 +36,15 @@ function render(status) {
 
   const top = devices.filter((d) => !d.parent);
   const up = top.filter((d) => d.state === "up").length;
-  summary.textContent = devices.length ? `${up} of ${top.length} devices running` : "";
+  const probed = status.servers.filter((s) => s.state !== "unprobeable");
+  const serversUp = probed.filter((s) => s.state === "up").length;
+  summary.textContent = [
+    `${serversUp} of ${probed.length} servers`,
+    devices.length ? `${up} of ${top.length} devices running` : "",
+  ].filter(Boolean).join(", ");
+
+  const servers = el("div", "pc");
+  servers.append(el("h2", null, "Servers"), ...status.servers.map(deviceRow));
 
   const byPc = new Map();
   for (const device of top) {
@@ -53,7 +62,7 @@ function render(status) {
     }
     return group;
   });
-  list.replaceChildren(...groups);
+  list.replaceChildren(servers, ...groups);
 }
 
 export const devicesPage = {

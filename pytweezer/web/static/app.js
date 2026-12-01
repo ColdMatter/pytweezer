@@ -2,8 +2,9 @@
 import { devicesPage } from "./devices.js";
 import { imagePage } from "./image.js";
 import { queuePage } from "./queue.js";
+import { streamsPage } from "./streams.js";
 
-const pages = { queue: queuePage, devices: devicesPage, image: imagePage };
+const pages = { queue: queuePage, devices: devicesPage, image: imagePage, streams: streamsPage };
 let current = null;
 
 function show(name) {
