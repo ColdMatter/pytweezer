@@ -23,6 +23,14 @@ add-optimiser.
    `rig.get_array()` gives `sites`, `x_um`, `y_um` (`None` if the rig didn't
    write the mask), and `rig.get_array_hologram()` the whole `make_array`
    result, which the SLM Monitor shows when it opens.
+   `SlmTweezerLayout` (same file, same optics through the `SlmHologram` base)
+   instead puts a named layout's on sites on the SLM (`layout="ring"`, via
+   `rig.make_layout`) and records the whole layout as the `layout` constant.
+   Layouts are drawn in the Tweezer Layout applet and kept by the Experiment
+   Manager in `{data_root}/layouts.json`; from a notebook use `layouts()`,
+   `get_layout(name)`, `save_layout(Layout(...))` and `delete_layout(name)` in
+   `pytweezer.experiment.client` (`Layout`, `Site`, `rectangle`, `kagome` in
+   `pytweezer.experiment.layouts`).
    Its arguments and mask step are the `SlmArray` mixin (`read_slm_settings`,
    `write_slm_array`, and `update_slm_array`, which rewrites the mask only when
    an SLM argument changes). `LoadTweezersSlmArray` mixes it into

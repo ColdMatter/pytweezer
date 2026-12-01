@@ -45,7 +45,8 @@ m.status, m.attrs["error"]  # a failure is recorded, not raised
   resolves later.
 - `ExperimentManagerClient` (`experiment/client.py`) has the queue controls
   (pause, resume, terminate, abort, hold, release, delete, set_priority), the
-  catalogues, recipes and saved parameters.
+  catalogues, recipes, tweezer layouts (`layouts`, `save_layout`,
+  `delete_layout`; see tweezer-array) and saved parameters.
 
 For analysis, `Dataset` reads a file by rid (or path) on any PC:
 

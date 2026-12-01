@@ -1,6 +1,8 @@
-"""Put a rectangular tweezer array on the Rb SLM through the rearrangement rig, and show it.
+"""Put a tweezer array on the Rb SLM through the rearrangement rig, and show it.
 
-The rig computes the mask, writes it to the SLM and remembers the array, so
+:class:`SlmTweezerArray` makes a rotated N×M rectangle; :class:`SlmTweezerLayout`
+makes a named layout drawn in the Tweezer Layout applet (see
+:mod:`pytweezer.experiment.layouts`). The rig computes the mask, writes it to the SLM and remembers the array, so
 analyses and later experiments can ask it what is there. Each new mask is
 broadcast for the SLM Monitor applet: on the image hub, the simulated
 intensity in the trap plane (``slm_simulated``) and viewed top-down, summed
@@ -19,9 +21,9 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from pytweezer.experiment import Bool, Device, Experiment, Integer, Number
+from pytweezer.experiment import Bool, Device, Experiment, Integer, Number, Text
 from pytweezer.experiment.arguments import Argument, collect
-from pytweezer.experiment.client import get_saved_parameters
+from pytweezer.experiment.client import get_layout, get_saved_parameters
 from pytweezer.helper_scripts import array_hologram
 from pytweezer.servers import DataClient, ImageClient
 
@@ -54,8 +56,10 @@ def array_summary(hologram: dict, blaze_m: tuple[float, float]) -> dict:
     }
 
 
-class SlmArray:
-    """The arguments and steps that put an NxM tweezer array on the Rb SLM, for experiments to mix in.
+class SlmHologram:
+    """The optics arguments and steps that put a tweezer array on the Rb SLM, for experiments to mix in.
+
+    A subclass says which traps with :meth:`make_slm_hologram`.
 
     See :mod:`pytweezer.helper_scripts.array_hologram` for how the mask is made.
     The optics come from saved parameters: the blaze, Fresnel lens and pupil
@@ -67,10 +71,6 @@ class SlmArray:
 
     rig: Rearrangement = Device("Rb Rearrangement Rig")
 
-    rows = Integer(15, min=1, group="Array")
-    columns = Integer(15, min=1, group="Array")
-    spacing = Number(5e-6, unit="um", scale=1e-6, min=0, group="Array")
-    angle = Number(math.radians(2.5), unit="deg", scale=math.pi / 180, group="Array")
     compensate_envelope = Bool(
         True,
         group="Array",
@@ -120,26 +120,43 @@ class SlmArray:
         self.convergence_stream = DataClient("slm")
         self._slm_arrays = []
 
+    @property
+    def blaze_um(self) -> tuple[float, float]:
+        return (self.blaze_x * 1e6, self.blaze_y * 1e6)
+
+    def optics(self) -> dict:
+        """The keywords the rig's ``make_array`` and ``make_layout`` share."""
+        return {
+            "generator_settings": self.generator_settings,
+            "envelope": self.envelope if self.compensate_envelope else None,
+            "blaze_um": self.blaze_um,
+            "fresnel_focal_length_mm": self.fresnel_focal_length * 1e3,
+            "zernike": self.zernike,
+            "pupil_radius_um": self.pupil_radius * 1e6,
+            "pupil_dump_um": (self.pupil_dump_x * 1e6, self.pupil_dump_y * 1e6),
+            "iterations": self.iterations,
+            "damping": self.damping,
+            "phase_randomness": self.phase_randomness,
+        }
+
+    def make_slm_hologram(self) -> dict:
+        """Ask the rig to put this experiment's traps on the SLM and return its hologram."""
+        raise NotImplementedError
+
+    @classmethod
+    def slm_argument_names(cls) -> set[str]:
+        """The names of the arguments that decide the mask."""
+        return {
+            name
+            for klass in cls.__mro__
+            if isinstance(klass, type) and issubclass(klass, SlmHologram)
+            for name in collect(klass, Argument)
+        }
+
     def write_slm_array(self) -> dict:
         """Compute this point's mask, write it to the SLM, broadcast it and return the rig's hologram."""
-        blaze_um = (self.blaze_x * 1e6, self.blaze_y * 1e6)
-        hologram = self.rig.make_array(
-            rows=self.rows,
-            columns=self.columns,
-            spacing_um=self.spacing * 1e6,
-            angle_deg=math.degrees(self.angle),
-            generator_settings=self.generator_settings,
-            envelope=self.envelope if self.compensate_envelope else None,
-            blaze_um=blaze_um,
-            fresnel_focal_length_mm=self.fresnel_focal_length * 1e3,
-            zernike=self.zernike,
-            pupil_radius_um=self.pupil_radius * 1e6,
-            pupil_dump_um=(self.pupil_dump_x * 1e6, self.pupil_dump_y * 1e6),
-            iterations=self.iterations,
-            damping=self.damping,
-            phase_randomness=self.phase_randomness,
-        )
-        self.broadcast(hologram, blaze_um)
+        hologram = self.make_slm_hologram()
+        self.broadcast(hologram, self.blaze_um)
         return hologram
 
     def update_slm_array(self, settle_time: float) -> None:
@@ -149,7 +166,7 @@ class SlmArray:
         records ``slm_array``, the index into :meth:`record_slm_arrays`'s list of
         the array on the SLM.
         """
-        settings = {name: getattr(self, name) for name in collect(SlmArray, Argument)}
+        settings = {name: getattr(self, name) for name in self.slm_argument_names()}
         if settings != getattr(self, "_written_slm_settings", None):
             self._slm_hologram = self.write_slm_array()
             self._written_slm_settings = settings
@@ -187,6 +204,24 @@ class SlmArray:
         )
 
 
+class SlmArray(SlmHologram):
+    """The arguments and steps that put an NxM tweezer array on the Rb SLM, for experiments to mix in."""
+
+    rows = Integer(15, min=1, group="Array")
+    columns = Integer(15, min=1, group="Array")
+    spacing = Number(5e-6, unit="um", scale=1e-6, min=0, group="Array")
+    angle = Number(math.radians(2.5), unit="deg", scale=math.pi / 180, group="Array")
+
+    def make_slm_hologram(self) -> dict:
+        return self.rig.make_array(
+            rows=self.rows,
+            columns=self.columns,
+            spacing_um=self.spacing * 1e6,
+            angle_deg=math.degrees(self.angle),
+            **self.optics(),
+        )
+
+
 class SlmTweezerArray(SlmArray, Experiment):
     """Put an NxM tweezer array on the Rb SLM, one optimised phase mask per point."""
 
@@ -194,6 +229,36 @@ class SlmTweezerArray(SlmArray, Experiment):
 
     def prepare(self) -> None:
         self.read_slm_settings()
+
+    def run_point(self) -> None:
+        hologram = self.write_slm_array()
+        self.record("phasemask", hologram["mask"])
+        for name in HOLOGRAM_QUALITY:
+            self.record(name, hologram[name])
+        time.sleep(self.sleep_time)
+
+
+class SlmTweezerLayout(SlmHologram, Experiment):
+    """Put a saved tweezer layout's on sites on the Rb SLM, one mask per point.
+
+    :meth:`prepare` records the whole layout, off sites included, as ``layout``.
+    """
+
+    layout = Text("", group="Array", tooltip="name of a saved tweezer layout")
+    sleep_time = Number(1, unit="s")
+
+    def prepare(self) -> None:
+        self.read_slm_settings()
+        self.saved_layout = get_layout(self.layout)
+        if not any(site.on for site in self.saved_layout.sites):
+            raise ValueError(f"layout {self.saved_layout.name!r} has no site on")
+        self.record("layout", self.saved_layout.model_dump(mode="json"))
+
+    def make_slm_hologram(self) -> dict:
+        x_um, y_um = self.saved_layout.on_sites
+        return self.rig.make_layout(
+            x_um.tolist(), y_um.tolist(), name=self.saved_layout.name, **self.optics()
+        )
 
     def run_point(self) -> None:
         hologram = self.write_slm_array()
