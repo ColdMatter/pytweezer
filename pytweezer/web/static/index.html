@@ -6,11 +6,14 @@
   <meta name="theme-color" content="#1b1c22">
   <title>pytweezer</title>
   <script>
-    // Relative URLs need a trailing slash when served under a path (tailscale serve /pytweezer).
-    if (!location.pathname.endsWith("/")) location.replace(location.pathname + "/" + location.search);
+    // Served under a path (tailscale serve /pytweezer), relative URLs must resolve
+    // from that path even when the address lacks its trailing slash. The page's own
+    // files are written here, after the base, so the browser can't fetch them early
+    // from the wrong place.
+    document.write(`<base href="${location.pathname.replace(/\/?$/, "/")}">`);
+    if (!location.pathname.endsWith("/")) history.replaceState(null, "", location.pathname + "/" + location.search);
+    document.write('<link rel="stylesheet" href="style.css"><script type="module" src="app.js"><\/script>');
   </script>
-  <link rel="stylesheet" href="style.css">
-  <script type="module" src="app.js"></script>
 </head>
 <body>
   <header>

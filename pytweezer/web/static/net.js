@@ -6,7 +6,7 @@ export function liveSocket(path, { onOpen, onMessage, onClose }) {
   let closed = false;
   let delay = 500;
   function connect() {
-    const url = new URL(path, location.href);
+    const url = new URL(path, document.baseURI);
     url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
     socket = new WebSocket(url);
     socket.binaryType = "blob";
