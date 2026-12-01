@@ -39,6 +39,11 @@ from pytweezer.GUI.applet import Applet
 from pytweezer.GUI.experiments.feed import ExperimentFeed
 from pytweezer.GUI.views.line_plot import LinePlot
 from pytweezer.servers import DataClient, PropertyAttribute
+from pytweezer.servers.active_streams import (
+    active_path,
+    active_streams,
+    stream_fields,
+)
 
 
 def grid_position(index, n_plots, columns):
@@ -87,9 +92,11 @@ class PlotPanel:
         self.view.add_menu_action("configure", applet.open_config_editor)
 
     def _edit_fields(self):
+        active = active_streams(self.applet.props.get(active_path("Data"), {}))
+        known = set(stream_fields(active, self.datastreams))
         self.applet.open_subscription_editor(
             streamkey=f"{self.key}/fields",
-            choices=sorted(self.seen_fields | set(self.fields)),
+            choices=sorted(self.seen_fields | known | set(self.fields)),
         )
 
     def _new_curve(self, key, name, markers=False, **style):

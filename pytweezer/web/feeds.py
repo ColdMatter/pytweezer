@@ -16,9 +16,12 @@ import zmq
 
 from pytweezer.configuration.config import get_config
 from pytweezer.experiment.client import NOTIFIER_NAME, sync_address
+from pytweezer.servers.active_streams import active_path, active_streams
 from pytweezer.servers.clients import CommandClient, DataClient, ImageClient
 from pytweezer.servers.device_status import SERVER_NAME as DEVICE_STATUS
 from pytweezer.servers.messageclient import MessageClient
+from pytweezer.servers.properties import server_address as properties_address
+from pytweezer.servers.property_tree import lookup, parse_key
 from pytweezer.servers.reachability import is_reachable
 from pytweezer.servers.sync import SyncMirror
 
@@ -262,6 +265,37 @@ class ImageFeed(_Feed):
             with self._lock:
                 self._count += 1
                 self._latest[stream] = Frame(self._count, time.time(), header, image)
+
+
+class ActiveStreamsFeed:
+    """The streams sent in the last day, as the stream loggers keep them in Properties.
+
+    Reads a mirror of the Properties tree, so it never writes to it (a
+    :class:`~pytweezer.servers.properties.Properties` handle would add its own
+    entry).
+    """
+
+    def __init__(self):
+        self._mirror: SyncMirror | None = None
+
+    def start(self) -> None:
+        host, port, _rpc_port = properties_address()
+        self._mirror = SyncMirror(host, port, "properties")
+
+    def stop(self) -> None:
+        if self._mirror is not None:
+            self._mirror.close()
+
+    def entries(self, category: str) -> dict:
+        """``{stream: {"timestamp", "parts", "fields"}}`` for "Data" or "Image"."""
+
+        def read(tree):
+            try:
+                return lookup(tree or {}, parse_key("", active_path(category)))
+            except (KeyError, TypeError):
+                return {}
+
+        return active_streams(self._mirror.read(read) if self._mirror else {})
 
 
 class QueueFeed:

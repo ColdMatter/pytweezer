@@ -36,6 +36,7 @@ from pytweezer.web.commands import (
     request_summary,
 )
 from pytweezer.web.feeds import (
+    ActiveStreamsFeed,
     DeviceSnapshot,
     DeviceStatusFeed,
     HubFeed,
@@ -112,6 +113,7 @@ def create_app(allowed_logins: list[str]) -> FastAPI:
     hub_feed = HubFeed(stream_stats, on_data=live_plot.on_data)
     image_feed = ImageFeed(stream_stats)
     queue_feed = QueueFeed()
+    active_feed = ActiveStreamsFeed()
     manager = ManagerCommands()
     results = Results()
 
@@ -122,6 +124,7 @@ def create_app(allowed_logins: list[str]) -> FastAPI:
         hub_feed.start()
         image_feed.start()
         queue_feed.start()
+        active_feed.start()
 
         async def collect_points():
             while True:
@@ -136,6 +139,7 @@ def create_app(allowed_logins: list[str]) -> FastAPI:
         hub_feed.stop()
         image_feed.stop()
         queue_feed.stop()
+        active_feed.stop()
         manager.close()
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
@@ -153,7 +157,14 @@ def create_app(allowed_logins: list[str]) -> FastAPI:
 
     @app.get("/api/image-streams")
     def image_streams():
-        return image_feed.streams()
+        """Image streams sent in the last day, with the shape of any frame held now."""
+        held = {stream["name"]: stream for stream in image_feed.streams()}
+        active = active_feed.entries("Image")
+        return [
+            held.get(name)
+            or {"name": name, "received": active[name]["timestamp"], "shape": None}
+            for name in sorted(set(held) | set(active))
+        ]
 
     @app.websocket("/ws/devices")
     async def devices(websocket: WebSocket):
@@ -200,7 +211,7 @@ def create_app(allowed_logins: list[str]) -> FastAPI:
 
     @app.get("/api/live-plot/choices")
     def live_plot_choices():
-        return live_plot.choices()
+        return live_plot.choices(active_feed.entries("Data"))
 
     @app.post("/api/live-plot/clear")
     def clear_live_plot():

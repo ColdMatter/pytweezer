@@ -46,7 +46,7 @@ async function refreshStreams() {
   if (listed !== streamSelect.dataset.listed) {
     streamSelect.dataset.listed = listed;
     const wanted = streamSelect.value || recall("stream");
-    const options = streams.map((s) => new Option(`${s.name}  (${s.shape.join("×")})`, s.name));
+    const options = streams.map((s) => new Option(`${s.name}  (${s.shape ? s.shape.join("×") : "quiet"})`, s.name));
     if (wanted && !streams.some((s) => s.name === wanted)) {
       options.unshift(new Option(`${wanted}  (not seen yet)`, wanted));
     }

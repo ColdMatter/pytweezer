@@ -57,6 +57,9 @@ Patterns to follow:
 - **No Qt imports.** Logic the desktop GUI also needs moves to the framework
   (as `resubmission()` went to `experiment/summary.py` and `ResultHistory` to
   `experiment/point_history.py`), and Qt keeps only its widgets.
+- **Stream pickers list the streams sent in the last 24 h** (the loggers'
+  list, read through `ActiveStreamsFeed`, a read-only mirror of the
+  Properties tree), plus anything the web app has seen itself.
 - **Never write Properties.** The phone's applets are its own: one Image
   Monitor (settings in the phone's `localStorage`) and one Live Plot
   (settings in the gitignored `configuration/web_live_plot.json`, shared,

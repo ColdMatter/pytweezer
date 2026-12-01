@@ -83,12 +83,19 @@ class LivePlot:
         self._streams = {s for p in plots for s in p.datastreams}
         self._pairs = {(s, f) for p in plots for s in p.datastreams for f in p.fields}
 
-    def choices(self) -> dict:
-        """What the settings can name: data streams seen, their numeric fields, results seen."""
+    def choices(self, active: dict) -> dict:
+        """What the settings can name: data streams and their numeric fields, and results.
+
+        ``active`` is the stream loggers' list of data streams sent in the last
+        day; streams this process has seen itself are added to it.
+        """
         with self._lock:
+            fields = {s: set(entry.get("fields", [])) for s, entry in active.items()}
+            for stream, seen in self._seen_fields.items():
+                fields.setdefault(stream, set()).update(seen)
             return {
-                "datastreams": sorted(self._seen_fields),
-                "fields": {s: sorted(f) for s, f in self._seen_fields.items()},
+                "datastreams": sorted(fields),
+                "fields": {s: sorted(f) for s, f in fields.items()},
                 "experimentresults": sorted(self._results.result_names()),
             }
 
