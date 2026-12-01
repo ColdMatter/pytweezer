@@ -28,6 +28,26 @@ bring the skill up to date as part of that change:
   naming its scope and trigger, and create it only once they agree.
 
 
+## On the server PC, the checkout runs the experiment
+
+On **PH-BEAST** (`SERVER_PC` in `pytweezer/configuration/config.py`;
+`ON_SERVER_PC` says whether you are on it) the working tree *is* what the
+experiment is running, so an edit can break a queue that was running fine
+seconds earlier. The Experiment Manager spawns a **fresh worker for every
+task**, which imports your edit on the very next run, while the **device
+servers are long-lived** and keep the code they imported when they started —
+so an experiment calling a driver method you have just added fails with
+`AttributeError` until that device server is restarted.
+
+There, **do not edit the checkout in a way that could affect a running or
+queued experiment**: use a git worktree or the scratchpad. If the change has to
+land in it, ask first and wait to be told, and say plainly if it needs a device
+server restarted to take effect — that is a between-runs operation, not
+something to slip in mid-queue.
+
+Reading, searching, running tests and scratch scripts are fine anywhere, as is
+editing a checkout on any other PC.
+
 ## What this is
 
 Control software for an atom-tweezer experiment (Rb and CaF systems). PyQt6 GUIs,
