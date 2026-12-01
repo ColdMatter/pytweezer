@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from pytweezer.GUI.viewers.live_plot import ResultHistory
+from pytweezer.experiment.point_history import ResultHistory
 
 LIMIT = 100
 

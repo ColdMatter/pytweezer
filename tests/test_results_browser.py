@@ -7,8 +7,9 @@ import pytest
 
 from pytweezer.experiment import Choice, Experiment, ListAxis, Number, Scan, run_local
 from pytweezer.experiment.archive import ResultsArchive
+from pytweezer.experiment.summary import resubmission
 from pytweezer.GUI.experiments.analyses import AnalysisView
-from pytweezer.GUI.experiments.results import ResultsPanel, aggregate, resubmission
+from pytweezer.GUI.experiments.results import ResultsPanel, aggregate
 from tests.helpers import FakeFeed, until
 from tests.helpers import settle as settle_threads
 
@@ -380,7 +381,7 @@ def test_choosing_an_analysis_shows_its_view(qapp, tmp_path):
 
     panel.analysis_choice.setCurrentIndex(1)
 
-    assert isinstance(panel.analysis_stack.currentWidget(), AnalysisView)
+    assert isinstance(panel.analysis_stack.currentWidget().widget(), AnalysisView)
     panel.analysis_choice.setCurrentIndex(0)
     assert panel.analysis_stack.currentIndex() == 0
 
@@ -444,3 +445,83 @@ def test_resubmission_leaves_arguments_taken_from_saved_parameters_unset(monkeyp
     request = resubmission(run_local(Calibrated, shots=4))
 
     assert request.args == {"blaze": None, "shots": 4}
+
+
+def make_optimiser_file(root, rid=1, *, recorded=True, running=False):
+    from pytweezer.optimisers.demo_staged_scan import DemoStagedScan
+
+    path = root.joinpath("2026", "10", "07", f"{rid:06d}_DemoStagedScan.h5")
+    run_local(DemoStagedScan, path=path, detuning_points=5, power_points=3)
+    with h5py.File(path, "r+") as f:
+        if not recorded:
+            del f.attrs["optimiser"]
+        if running:
+            f.attrs.update(status="running", rid=rid, n_done=0)
+    return relpath(root, path)
+
+
+def test_an_optimiser_run_opens_on_the_plots_the_optimisers_tab_draws(qapp, tmp_path):
+    path = make_optimiser_file(tmp_path)
+    panel = ResultsPanel(root=tmp_path)
+    refreshed(panel, qapp)
+    select(panel, qapp, path)
+    settle(qapp)
+
+    assert analysis_items(panel)[:2] == [("Optimisation", True), ("Plot against", True)]
+    assert panel.analysis_stack.currentWidget() is panel.optimiser_plots
+    stages = panel.optimiser_plots.drawing.stages
+    assert [stage.saved for stage in stages] == ["demo_resonance", "demo_power"]
+    proposed = panel.measurement.constants["proposed.demo_resonance"]
+    shots, line = stages[0].shots, stages[0].line
+    assert len(shots.xData) == 5
+    assert line.isVisible() and line.value() == pytest.approx(proposed)
+
+
+@pytest.mark.parametrize(
+    ("catalogue", "first"),
+    [(True, "Optimisation"), (False, "Plot against")],
+    ids=["catalogue-knows-it", "catalogue-does-not"],
+)
+def test_a_file_from_before_optimisers_were_recorded_is_drawn_from_the_catalogue(
+    qapp, tmp_path, catalogue, first
+):
+    from pytweezer.optimisers.demo_staged_scan import DemoStagedScan
+
+    path = make_optimiser_file(tmp_path, recorded=False)
+    schemas = {(DemoStagedScan.__module__, "DemoStagedScan"): DemoStagedScan.schema()}
+    panel = ResultsPanel(
+        root=tmp_path,
+        optimiser_schema=lambda module, name: (
+            schemas.get((module, name)) if catalogue else None
+        ),
+    )
+    refreshed(panel, qapp)
+    select(panel, qapp, path)
+
+    assert analysis_items(panel)[0] == (first, True)
+
+
+def test_a_running_optimisation_is_plotted_from_the_feed(qapp, tmp_path):
+    path = make_optimiser_file(tmp_path, running=True)
+    feed = FakeFeed()
+    archive = CountingArchive(tmp_path)
+    panel = ResultsPanel(archive=archive, feed=feed)
+    panel.show_unfinished.setChecked(True)
+    refreshed(panel, qapp)
+    select(panel, qapp, path)
+    settle(qapp)
+    archive.loads.clear()
+
+    feed.rows[1] = [
+        {
+            "index": i,
+            "values": {},
+            "scalars": {"stage": 0, "setting": x, "objective": y},
+        }
+        for i, (x, y) in enumerate([(-1.0, 3.0), (0.0, 7.0)])
+    ]
+    feed.point_received.emit({"rid": 1, **feed.rows[1][-1]})
+
+    assert archive.loads == [], "a live optimisation is not re-read"
+    shots = panel.optimiser_plots.drawing.stages[0].shots
+    assert list(shots.yData) == [3.0, 7.0]

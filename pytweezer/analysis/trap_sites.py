@@ -181,9 +181,12 @@ def _coarse_offset(smoothed, geometry, px_per_um, angle_deg) -> tuple[float, flo
     return float(y0), float(x0)
 
 
-def to_roi(sites: np.ndarray, roi_y0: int, roi_x0: int) -> np.ndarray:
-    """Full-sensor ``(y, x)`` sites in the pixels of an image read from ROI origin ``(roi_y0, roi_x0)``."""
-    return np.asarray(sites, dtype=float) - [roi_y0, roi_x0]
+def to_roi(sites: np.ndarray, roi_y0: int, roi_x0: int, binning: int = 1) -> np.ndarray:
+    """Full-sensor ``(y, x)`` sites in the pixels of an image read from ROI origin
+    ``(roi_y0, roi_x0)``, ``binning`` x ``binning`` sensor pixels to each image pixel."""
+    # A binned pixel's centre lies (binning - 1) / 2 sensor pixels past its first.
+    offset = np.asarray(sites, dtype=float) - [roi_y0, roi_x0] - (binning - 1) / 2
+    return offset / binning
 
 
 def same_geometry(saved: np.ndarray, x_um, y_um, tol_um: float = 0.1) -> bool:

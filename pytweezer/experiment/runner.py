@@ -65,6 +65,7 @@ def open_writer(
         experiment.simulated_devices = SimulatedDevices()
     from_saved = experiment.resolve_saved_arguments(axis.argument for axis in scan.axes)
     points = experiment.planned_points(scan)
+    optimiser = experiment_cls.schema().get("optimiser")
     writer = MeasurementWriter(
         path,
         header={
@@ -73,6 +74,7 @@ def open_writer(
             **git_provenance(),
             "simulated": simulate,
             "analyses": json.dumps(list(experiment_cls.analyses)),
+            **({"optimiser": json.dumps(optimiser)} if optimiser else {}),
             "saved_arguments": json.dumps(from_saved),
             **header,
         },
@@ -127,7 +129,7 @@ def run_points(
             status = TaskStatus.INTERRUPTED
         return status != TaskStatus.COMPLETED
 
-    experiment._recorder = writer.record
+    experiment._writer = writer
     try:
         experiment.prepare()
         if not stop_requested(control(Progress(0, total))):
@@ -164,7 +166,7 @@ def run_points(
             else:
                 status, error = TaskStatus.FAILED, traceback.format_exc()
         experiment.close_devices()
-        experiment._recorder = None
+        experiment._writer = None
         writer.finalise(status, error)
     return status, error
 

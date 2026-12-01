@@ -72,6 +72,14 @@ class RecordingDB:
     def write(self, measurement, fields, tags=None, time=None):
         self.writes.append((measurement, fields, tags, time))
 
+    def reading_times(self, measurement):
+        return {
+            (field, time)
+            for name, fields, _tags, time in self.writes
+            if name == measurement
+            for field in fields
+        }
+
     def record_measurement(self, measurement, logger, interval_s, limits, active):
         self.measurements.append((measurement, logger, interval_s, limits, active))
 
@@ -344,3 +352,18 @@ def in_process_client(manager):
     client = ExperimentManagerClient(endpoint="tcp://127.0.0.1:1")
     client._req = InProcess(manager)
     return client
+
+
+def motmaster_record(parameters, script="fake"):
+    """JSON shaped as MOTMaster's ``GoCachedRecording`` record, with no events."""
+    return json.dumps(
+        {
+            "format": 1,
+            "machine": "fake",
+            "script": {"file": f"{script}.cs", "sha256": script, "text": script},
+            "parameters": dict(parameters or {}),
+            "digital": {},
+            "analog": {},
+            "link": None,
+        }
+    )

@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1b1c22">
+  <title>pytweezer</title>
+  <script>
+    // Served under a path (tailscale serve /pytweezer), relative URLs must resolve
+    // from that path even when the address lacks its trailing slash. The page's own
+    // files are written here, after the base, so the browser can't fetch them early
+    // from the wrong place.
+    document.write(`<base href="${location.pathname.replace(/\/?$/, "/")}">`);
+    if (!location.pathname.endsWith("/")) history.replaceState(null, "", location.pathname + "/" + location.search);
+    document.write('<link rel="stylesheet" href="style.css"><script type="module" src="app.js"><\/script>');
+  </script>
+</head>
+<body>
+  <header>
+    <button id="menu-button" aria-label="Menu" aria-controls="sidebar" aria-expanded="false">☰</button>
+    <h1>pytweezer</h1>
+    <span id="page-title"></span>
+    <span id="simulating" class="badge" hidden>SIMULATION</span>
+    <span id="who"></span>
+  </header>
+
+  <main>
+    <section id="queue" class="page">
+      <div id="queue-banner" class="banner" hidden></div>
+      <div class="page-head">
+        <p id="queue-summary" class="summary"></p>
+        <button id="queue-submit" class="primary" data-goto="submit">Submit…</button>
+      </div>
+      <div id="queue-running"></div>
+      <div id="queue-waiting"></div>
+      <div id="queue-finished"></div>
+    </section>
+
+    <section id="submit" class="page" hidden>
+      <select id="submit-class" aria-label="Experiment"></select>
+      <p id="submit-doc" class="muted small"></p>
+      <div class="start-from">
+        <button id="submit-defaults" class="action" type="button">Defaults</button>
+        <button id="submit-last" class="action" type="button">Last submitted</button>
+        <select id="submit-recipe" aria-label="Recipe"></select>
+      </div>
+      <div id="submit-args"></div>
+      <div class="task">
+        <h3 class="section-title">Scan</h3>
+        <div class="form-grid">
+          <label for="submit-repetitions">Repetitions</label>
+          <input id="submit-repetitions" type="number" min="1" step="1" inputmode="numeric" value="1">
+          <label for="submit-order">Order</label>
+          <select id="submit-order"><option>nested</option><option>snake</option><option>shuffle</option></select>
+          <label for="submit-repeat">Repeat by</label>
+          <select id="submit-repeat"><option>point</option><option>scan</option></select>
+        </div>
+        <p id="submit-points" class="muted small"></p>
+      </div>
+      <div class="task">
+        <h3 class="section-title">Queue</h3>
+        <div class="form-grid">
+          <label for="submit-priority">Priority</label>
+          <input id="submit-priority" type="number" step="1" inputmode="numeric" value="0">
+          <label for="submit-pipeline">Pipeline</label>
+          <input id="submit-pipeline" type="text" list="submit-pipelines" value="main">
+          <label for="submit-label">Label</label>
+          <input id="submit-label" type="text" placeholder="note saved with the measurement">
+          <label for="submit-start-at">Start no earlier than</label>
+          <input id="submit-start-at" type="datetime-local">
+        </div>
+        <datalist id="submit-pipelines"></datalist>
+      </div>
+      <p id="submit-error" class="error-text"></p>
+      <button id="submit-go" class="primary wide">Review and queue…</button>
+    </section>
+
+    <section id="results" class="page" hidden>
+      <div id="results-list-view">
+        <div id="results-runs"></div>
+        <button id="results-more" class="action wide">Older runs</button>
+      </div>
+      <div id="results-detail-view" hidden>
+        <button id="results-back" class="action">‹ All runs</button>
+        <div id="results-detail"></div>
+      </div>
+    </section>
+
+    <section id="optimisers" class="page" hidden>
+      <div id="optimisers-list-view">
+        <div id="optimisers-list"></div>
+      </div>
+      <div id="optimisers-detail-view" hidden>
+        <button id="optimisers-back" class="action">‹ All optimisers</button>
+        <div id="optimisers-detail"></div>
+      </div>
+    </section>
+
+    <section id="devices" class="page" hidden>
+      <div id="devices-banner" class="banner" hidden></div>
+      <p id="devices-summary" class="summary"></p>
+      <div id="devices-list"></div>
+    </section>
+
+    <section id="image" class="page" hidden>
+      <div class="controls">
+        <select id="image-stream" aria-label="Image stream"></select>
+        <select id="image-colour-map" aria-label="Colour map"></select>
+      </div>
+      <div class="controls levels">
+        <label><input type="checkbox" id="image-auto" checked> Auto levels</label>
+        <input type="number" id="image-low" aria-label="Low level" step="any" disabled>
+        <input type="number" id="image-high" aria-label="High level" step="any" disabled>
+      </div>
+      <div id="image-frame">
+        <div id="image-x-projection" class="projection" title="x projection"></div>
+        <div class="corner"></div>
+        <div class="image-cell"><img id="image-picture" alt=""></div>
+        <div id="image-y-projection" class="projection" title="y projection"></div>
+        <p id="image-empty" class="empty">Pick a stream.</p>
+      </div>
+      <dl id="image-stats" class="stats"></dl>
+      <p id="image-info" class="summary"></p>
+      <details>
+        <summary>Header</summary>
+        <dl id="image-header"></dl>
+      </details>
+    </section>
+
+    <section id="liveplot" class="page" hidden>
+      <div id="plot-banner" class="banner" hidden></div>
+      <div class="page-head">
+        <button id="plot-clear" class="action">Clear history</button>
+        <button id="plot-open-settings" class="primary">Settings</button>
+      </div>
+      <div id="plot-list"></div>
+    </section>
+
+    <section id="streams" class="page" hidden>
+      <div id="streams-banner" class="banner" hidden></div>
+      <div class="segment">
+        <button data-view="streams">Streams</button>
+        <button data-view="logs">Logs</button>
+      </div>
+      <div id="streams-view">
+        <input id="streams-filter" type="search" placeholder="Filter streams" aria-label="Filter streams">
+        <div id="streams-list"></div>
+      </div>
+      <div id="logs-view" hidden>
+        <select id="logs-level" aria-label="Lowest level shown">
+          <option value="DEBUG">Everything</option>
+          <option value="INFO" selected>Info and above</option>
+          <option value="WARNING">Warnings and errors</option>
+          <option value="ERROR">Errors only</option>
+        </select>
+        <div id="logs-list"></div>
+      </div>
+    </section>
+  </main>
+
+
+  <dialog id="plot-settings">
+    <div class="dialog-head">
+      <h2>Live Plot settings</h2>
+      <button id="plot-settings-close" aria-label="Close">✕</button>
+    </div>
+    <div id="plot-settings-body"></div>
+  </dialog>
+
+  <dialog id="review-dialog">
+    <div class="dialog-head">
+      <h2>Queue this?</h2>
+      <button data-review-cancel aria-label="Cancel">✕</button>
+    </div>
+    <div class="dialog-scroll">
+      <div id="review-body"></div>
+    </div>
+    <div class="dialog-foot">
+      <button data-review-cancel class="action">Cancel</button>
+      <button id="review-queue" class="primary">Queue it</button>
+    </div>
+  </dialog>
+
+  <div id="toast" role="status" hidden></div>
+
+  <nav id="sidebar" aria-label="Pages">
+    <p class="sidebar-title">pytweezer</p>
+    <button data-page="queue" aria-current="page">Queue</button>
+    <button data-page="submit">Submit</button>
+    <button data-page="results">Results</button>
+    <button data-page="optimisers">Optimisers</button>
+    <button data-page="devices">Status</button>
+    <button data-page="image">Image Monitor</button>
+    <button data-page="liveplot">Live Plot</button>
+    <button data-page="streams">Streams</button>
+  </nav>
+  <div id="sidebar-backdrop" hidden></div>
+</body>
+</html>

@@ -91,6 +91,14 @@ def test_to_roi_subtracts_the_roi_origin():
     np.testing.assert_allclose(to_roi(sites, 220, 110), [[10.0, 15.5], [20.0, 25.0]])
 
 
+def test_to_roi_puts_a_site_at_the_centre_of_its_binned_pixel():
+    # Binned 2x2, pixel (0, 0) holds sensor pixels 220-221 by 110-111: centre 220.5, 110.5.
+    sites = np.array([[220.5, 110.5], [224.0, 113.0]])
+    np.testing.assert_allclose(
+        to_roi(sites, 220, 110, binning=2), [[0.0, 0.0], [1.75, 1.25]]
+    )
+
+
 def test_same_geometry_allows_only_a_small_move_of_the_same_sites():
     saved = default_geometry(2, 2)
     x_um, y_um = saved.T

@@ -1,4 +1,4 @@
-"""Unit tests for the streaming analysis processes in ``pytweezer/analysis/``.
+"""Unit tests for the streaming analysis processes in ``pytweezer/analyses/live/``.
 
 An analysis's real ``__init__`` opens a :class:`Properties` connection and a
 pub/sub client, so constructing one here would need live hubs and would leave
@@ -97,7 +97,7 @@ def test_data_analysis_handles_header_only_messages():
 
 
 def test_image_stats_publishes_expected_statistics():
-    from pytweezer.analysis.image_stats import ImageStats
+    from pytweezer.analyses.live.image_stats import ImageStats
 
     stats_analysis = build(ImageStats)
     frame = np.array([[0, 2], [4, 6]], dtype=np.uint16)
@@ -116,7 +116,7 @@ def test_image_stats_publishes_expected_statistics():
 
 
 def test_image_selector_passes_only_the_chosen_image_of_each_shot():
-    from pytweezer.analysis.imageselector import ImageSelector
+    from pytweezer.analyses.live.imageselector import ImageSelector
 
     selector = build(ImageSelector, {"SelectedImage": 1})
     frame = np.ones((2, 2))
@@ -126,7 +126,7 @@ def test_image_selector_passes_only_the_chosen_image_of_each_shot():
 
 
 def test_data_average_publishes_the_mean_of_each_shots_frames():
-    from pytweezer.analysis.data_average import DataAverage
+    from pytweezer.analyses.live.data_average import DataAverage
 
     messages = iter(
         [
@@ -154,7 +154,7 @@ def test_data_average_publishes_the_mean_of_each_shots_frames():
 
 
 def test_image_stats_drops_empty_frame():
-    from pytweezer.analysis.image_stats import ImageStats
+    from pytweezer.analyses.live.image_stats import ImageStats
 
     stats_analysis = build(ImageStats)
     assert stats_analysis.process({}, np.zeros((0, 0))) is None
@@ -167,7 +167,7 @@ def test_image_stats_drops_empty_frame():
 
 
 def test_projections_sums_both_axes():
-    from pytweezer.analysis.projections import Projections
+    from pytweezer.analyses.live.projections import Projections
 
     proj = build(Projections)
     frame = np.array([[1, 2, 3], [4, 5, 6]], dtype=np.uint8)
@@ -193,7 +193,7 @@ def gaussian_frame(shape, x0, y0, sigma, amplitude, offset=5.0, seed=0):
 
 
 def test_projections_ignores_non_2d_data():
-    from pytweezer.analysis.projections import Projections
+    from pytweezer.analyses.live.projections import Projections
 
     proj = build(Projections)
     assert proj.process({}, np.arange(5)) is None
@@ -201,7 +201,7 @@ def test_projections_ignores_non_2d_data():
 
 
 def test_projection_fit_curve_matches_sums_of_a_gaussian():
-    from pytweezer.analysis.projections import Projections
+    from pytweezer.analyses.live.projections import Projections
 
     resolution, origin = 2e-6, (30.0, 10.0)
     frame = gaussian_frame((60, 90), x0=40.0, y0=25.0, sigma=6.0, amplitude=200.0)
@@ -229,7 +229,7 @@ def test_projection_fit_curve_matches_sums_of_a_gaussian():
 
 
 def test_projection_of_a_flat_noisy_frame_publishes_no_fit_curve():
-    from pytweezer.analysis.projections import Projections
+    from pytweezer.analyses.live.projections import Projections
 
     frame = np.random.default_rng(3).poisson(1000.0, (60, 90)).astype(np.uint16)
 
@@ -250,7 +250,7 @@ def test_projection_of_a_flat_noisy_frame_publishes_no_fit_curve():
 
 
 def test_gaussian_fit_recovers_known_peak():
-    from pytweezer.analysis.gaussian_fit import GaussianFit, gaussian
+    from pytweezer.analyses.live.gaussian_fit import GaussianFit, gaussian
 
     fit = build(GaussianFit, {"method": "lsq"})
     x = np.linspace(0, 40, 200)
@@ -270,7 +270,7 @@ def test_gaussian_fit_recovers_known_peak():
 
 
 def test_roi_slice_crops_and_shifts_offset():
-    from pytweezer.analysis.roi_slice import RoiSlice
+    from pytweezer.analyses.live.roi_slice import RoiSlice
 
     roi = build(
         RoiSlice,
@@ -322,7 +322,7 @@ def patterned_frame(shot):
 
 
 def loading_window(frames, shots=100):
-    from pytweezer.analysis.tweezer_loading import LoadingStatistics
+    from pytweezer.analyses.live.tweezer_loading import LoadingStatistics
 
     statistics = LoadingStatistics()
     for frame in frames:
@@ -450,8 +450,11 @@ def saved_sites(**changes):
 
 
 def loading_analysis(monkeypatch, saved, **properties):
-    from pytweezer.analysis import tweezer_loading
-    from pytweezer.analysis.tweezer_loading import LoadingStatistics, TweezerLoading
+    from pytweezer.analyses.live import tweezer_loading
+    from pytweezer.analyses.live.tweezer_loading import (
+        LoadingStatistics,
+        TweezerLoading,
+    )
 
     monkeypatch.setattr(tweezer_loading, "get_saved_parameters", lambda: saved)
     analysis = build(TweezerLoading, {"rig": ""} | properties)
@@ -498,7 +501,10 @@ def test_tweezer_loading_publishes_no_photons_for_sites_outside_the_frame(
 
 
 def test_tweezer_loading_ignores_the_second_image_of_a_shot():
-    from pytweezer.analysis.tweezer_loading import LoadingStatistics, TweezerLoading
+    from pytweezer.analyses.live.tweezer_loading import (
+        LoadingStatistics,
+        TweezerLoading,
+    )
 
     analysis = build(TweezerLoading, {"image_index": 0})
     analysis.statistics = LoadingStatistics()
@@ -510,7 +516,7 @@ def test_tweezer_loading_ignores_the_second_image_of_a_shot():
 
 
 def test_tweezer_loading_restarts_the_window_when_the_frame_size_changes():
-    from pytweezer.analysis.tweezer_loading import LoadingStatistics
+    from pytweezer.analyses.live.tweezer_loading import LoadingStatistics
 
     statistics = LoadingStatistics()
     for shot in range(5):
@@ -561,7 +567,7 @@ def unreachable_rig(name, timeout):
 def test_tweezer_loading_says_whether_the_sites_fit_the_array_on_the_rig(
     monkeypatch, get_rig, match
 ):
-    from pytweezer.analysis import tweezer_loading
+    from pytweezer.analyses.live import tweezer_loading
 
     monkeypatch.setattr(tweezer_loading, "get_device", get_rig)
     analysis = loading_analysis(monkeypatch, saved_sites(), rig="Rb Rearrangement Rig")
@@ -595,8 +601,8 @@ def test_tweezer_loading_starts_afresh_when_a_new_task_sends_frames(monkeypatch)
 
 
 def counts_analysis(monkeypatch, saved, **properties):
-    from pytweezer.analysis import tweezer_counts
-    from pytweezer.analysis.tweezer_counts import TweezerCounts
+    from pytweezer.analyses.live import tweezer_counts
+    from pytweezer.analyses.live.tweezer_counts import TweezerCounts
 
     monkeypatch.setattr(tweezer_counts, "get_saved_parameters", lambda: saved)
     return build(TweezerCounts, properties)
@@ -651,12 +657,91 @@ def test_tweezer_counts_publishes_nan_counts_without_saved_sites(monkeypatch):
 
 
 # --------------------------------------------------------------------------- #
+# tweezer_occupancy_counts
+# --------------------------------------------------------------------------- #
+
+
+def occupancy_counts_analysis(monkeypatch, saved):
+    from pytweezer.analyses.live import tweezer_occupancy_counts
+    from pytweezer.analyses.live.tweezer_occupancy_counts import TweezerOccupancyCounts
+
+    monkeypatch.setattr(tweezer_occupancy_counts, "get_saved_parameters", lambda: saved)
+    return build(TweezerOccupancyCounts)
+
+
+def test_tweezer_occupancy_counts_sums_raw_counts_of_occupied_and_empty_sites(
+    monkeypatch,
+):
+    analysis = occupancy_counts_analysis(monkeypatch, saved_sites(trap_window_size=3))
+    occupied = SITE_CENTRES[:5]
+    frame = tweezer_frame(occupied)
+
+    analysis.process({"index": 0, "rid": 4, **ROI_ORIGIN}, frame)
+
+    ((head, data, _),) = analysis.dataq.sent
+
+    def box_sum(centres):
+        return sum(
+            int(frame[row - 1 : row + 2, col - 1 : col + 2].sum())
+            for row, col in centres
+        )
+
+    assert data is None
+    assert (head["occupied_sites"], head["empty_sites"]) == (5, len(SITE_CENTRES) - 5)
+    assert head["occupied_counts"] == box_sum(occupied)
+    assert head["empty_counts"] == box_sum(SITE_CENTRES[5:])
+    assert head["mean_occupied_counts"] == pytest.approx(box_sum(occupied) / 5)
+    assert head["mean_empty_counts"] == pytest.approx(
+        box_sum(SITE_CENTRES[5:]) / (len(SITE_CENTRES) - 5)
+    )
+    assert head["mean_atom_counts"] == pytest.approx(
+        head["mean_occupied_counts"] - head["mean_empty_counts"]
+    )
+    assert head["occupancy"] == pytest.approx(5 / len(SITE_CENTRES))
+    assert head["rid"] == 4
+
+
+def test_tweezer_occupancy_counts_mean_of_an_empty_group_is_nan(monkeypatch):
+    analysis = occupancy_counts_analysis(monkeypatch, saved_sites())
+
+    analysis.process({"index": 0, **ROI_ORIGIN}, tweezer_frame([]))
+
+    ((head, _, _),) = analysis.dataq.sent
+    assert head["occupancy"] == 0.0
+    assert head["occupied_counts"] == 0.0
+    assert np.isnan(head["mean_occupied_counts"])
+    assert np.isnan(head["mean_atom_counts"])
+    assert np.isfinite(head["mean_empty_counts"])
+
+
+def test_tweezer_occupancy_counts_skips_all_but_the_first_image(monkeypatch):
+    analysis = occupancy_counts_analysis(monkeypatch, saved_sites())
+
+    analysis.process({"index": 1, **ROI_ORIGIN}, tweezer_frame(SITE_CENTRES))
+
+    assert analysis.dataq.sent == []
+
+
+def test_tweezer_occupancy_counts_publishes_nan_counts_without_saved_sites(
+    monkeypatch,
+):
+    analysis = occupancy_counts_analysis(monkeypatch, {})
+
+    analysis.process({"rid": 4}, np.ones((40, 40)))
+
+    ((head, _, _),) = analysis.dataq.sent
+    assert np.isnan(head["occupied_counts"]) and np.isnan(head["empty_counts"])
+    assert "FindTrapSites" in head["error"]
+
+
+# --------------------------------------------------------------------------- #
 # cloud_fit
 # --------------------------------------------------------------------------- #
 
 
 def test_cloud_fit_analysis_publishes_fit_fields_with_geometry():
-    from pytweezer.analysis.cloud_fit import FIELDS, CloudFitAnalysis
+    from pytweezer.analyses.live.cloud_fit import CloudFitAnalysis
+    from pytweezer.analysis.cloud_fit import FIELDS
 
     resolution, origin = 3e-6, (20.0, 40.0)
     frame = gaussian_frame((80, 100), x0=55.0, y0=30.0, sigma=7.0, amplitude=300.0)
@@ -683,7 +768,8 @@ def test_cloud_fit_analysis_publishes_fit_fields_with_geometry():
 
 
 def test_cloud_fit_analysis_publishes_nan_for_a_frame_with_no_cloud():
-    from pytweezer.analysis.cloud_fit import FIELDS, CloudFitAnalysis
+    from pytweezer.analyses.live.cloud_fit import CloudFitAnalysis
+    from pytweezer.analysis.cloud_fit import FIELDS
 
     frame = np.random.default_rng(3).poisson(100.0, (80, 100)).astype(np.uint16)
     analysis = build(CloudFitAnalysis)
@@ -695,8 +781,8 @@ def test_cloud_fit_analysis_publishes_nan_for_a_frame_with_no_cloud():
 
 
 def test_offset_without_a_scale_places_pixels_from_the_crop_origin():
-    from pytweezer.analysis.cloud_fit import CloudFitAnalysis
-    from pytweezer.analysis.projections import Projections
+    from pytweezer.analyses.live.cloud_fit import CloudFitAnalysis
+    from pytweezer.analyses.live.projections import Projections
 
     frame = gaussian_frame((60, 90), x0=40.0, y0=25.0, sigma=6.0, amplitude=200.0)
     head = {"_offset": [30.0, 10.0]}
@@ -716,7 +802,7 @@ def test_offset_without_a_scale_places_pixels_from_the_crop_origin():
 
 
 def test_cloud_fit_analysis_reports_pixels_without_a_scale():
-    from pytweezer.analysis.cloud_fit import CloudFitAnalysis
+    from pytweezer.analyses.live.cloud_fit import CloudFitAnalysis
 
     analysis = build(CloudFitAnalysis)
     analysis.process(
@@ -738,7 +824,7 @@ def test_cloud_fit_analysis_reports_pixels_without_a_scale():
     ids=["nan", "single-pixel", "empty"],
 )
 def test_cloud_fit_analysis_survives_a_bad_frame(frame):
-    from pytweezer.analysis.cloud_fit import CloudFitAnalysis
+    from pytweezer.analyses.live.cloud_fit import CloudFitAnalysis
 
     analysis = build(CloudFitAnalysis)
     assert analysis.process({"rid": 1, "index": 0}, frame) is None
@@ -749,7 +835,7 @@ def test_cloud_fit_analysis_survives_a_bad_frame(frame):
 
 
 def test_cloud_fit_analysis_ignores_non_2d_data():
-    from pytweezer.analysis.cloud_fit import CloudFitAnalysis
+    from pytweezer.analyses.live.cloud_fit import CloudFitAnalysis
 
     analysis = build(CloudFitAnalysis)
     assert analysis.process({}, np.ones((2, 3, 4))) is None
@@ -762,7 +848,7 @@ def test_cloud_fit_analysis_ignores_non_2d_data():
 
 
 def test_background_frame_is_held_not_published():
-    from pytweezer.analysis.shot_background import ShotBackground
+    from pytweezer.analyses.live.shot_background import ShotBackground
 
     analysis = build(ShotBackground)
     background = np.full((4, 5), 20, dtype=np.uint16)
@@ -772,7 +858,7 @@ def test_background_frame_is_held_not_published():
 
 
 def test_background_subtraction_is_signed_float():
-    from pytweezer.analysis.shot_background import ShotBackground
+    from pytweezer.analyses.live.shot_background import ShotBackground
 
     analysis = build(ShotBackground)
     analysis.process({"rid": 1, "background": True}, np.full((4, 5), 20, np.uint16))
@@ -787,7 +873,7 @@ def test_background_subtraction_is_signed_float():
 
 
 def test_frames_of_one_background_shot_are_averaged():
-    from pytweezer.analysis.shot_background import ShotBackground
+    from pytweezer.analyses.live.shot_background import ShotBackground
 
     analysis = build(ShotBackground)
     for level in (10, 30):
@@ -801,7 +887,7 @@ def test_frames_of_one_background_shot_are_averaged():
 
 
 def test_new_background_replaces_the_one_of_an_earlier_rid():
-    from pytweezer.analysis.shot_background import ShotBackground
+    from pytweezer.analyses.live.shot_background import ShotBackground
 
     analysis = build(ShotBackground)
     analysis.process({"rid": 1, "background": True}, np.full((2, 2), 10, np.uint16))
@@ -813,7 +899,7 @@ def test_new_background_replaces_the_one_of_an_earlier_rid():
 
 
 def test_each_stream_keeps_its_own_background():
-    from pytweezer.analysis.shot_background import ShotBackground
+    from pytweezer.analyses.live.shot_background import ShotBackground
 
     analysis = build(ShotBackground)
     for stream, level in (("CamA", 10), ("CamB", 100)):
@@ -835,7 +921,7 @@ def test_each_stream_keeps_its_own_background():
     ("rid", "shape"), [(2, (4, 5)), (1, (5, 4))], ids=["other-rid", "other-shape"]
 )
 def test_mismatched_background_passes_frame_through(rid, shape):
-    from pytweezer.analysis.shot_background import ShotBackground
+    from pytweezer.analyses.live.shot_background import ShotBackground
 
     analysis = build(ShotBackground)
     analysis.process({"rid": 1, "background": True}, np.full((4, 5), 20, np.uint16))
@@ -845,3 +931,178 @@ def test_mismatched_background_passes_frame_through(rid, shape):
 
     assert data.dtype == np.float64
     np.testing.assert_array_equal(data, frame)
+
+
+# --------------------------------------------------------------------------- #
+# bg_subtract
+# --------------------------------------------------------------------------- #
+
+
+def bg_subtract(props=None):
+    from pytweezer.analyses.live.bg_subtract import BgSubtract
+
+    analysis = build(BgSubtract, props)
+    analysis.current_stream = "HamCam"
+    return analysis
+
+
+def test_bg_subtract_publishes_signal_minus_background_once_both_arrive():
+    analysis = bg_subtract()
+
+    assert (
+        analysis.process({"rid": 1, "index": 0}, np.full((2, 3), 10, np.uint16)) is None
+    )
+    head, data = analysis.process(
+        {"rid": 1, "index": 1}, np.full((2, 3), 25, np.uint16)
+    )
+
+    assert data.dtype == np.float64
+    np.testing.assert_array_equal(data, np.full((2, 3), -15.0))
+
+
+def test_bg_subtract_publishes_every_shot_of_a_run():
+    analysis = bg_subtract()
+
+    analysis.process({"rid": 1, "index": 0}, np.full((2, 2), 10.0))
+    _, first = analysis.process({"rid": 1, "index": 1}, np.full((2, 2), 4.0))
+    analysis.process({"rid": 1, "index": 0}, np.full((2, 2), 20.0))
+    _, second = analysis.process({"rid": 1, "index": 1}, np.full((2, 2), 5.0))
+
+    np.testing.assert_array_equal(first, np.full((2, 2), 6.0))
+    np.testing.assert_array_equal(second, np.full((2, 2), 15.0))
+
+
+def test_bg_subtract_ignores_untagged_live_frames():
+    analysis = bg_subtract()
+
+    assert analysis.process({"index": 0}, np.full((2, 2), 10.0)) is None
+    assert analysis.process({"index": 1}, np.full((2, 2), 4.0)) is None
+
+
+def test_bg_subtract_uses_the_configured_positions():
+    analysis = bg_subtract({"signal_index": 2, "background_index": 0})
+
+    assert analysis.process({"rid": 1, "index": 0}, np.full((2, 2), 5.0)) is None
+    assert analysis.process({"rid": 1, "index": 1}, np.full((2, 2), 99.0)) is None
+    _, data = analysis.process({"rid": 1, "index": 2}, np.full((2, 2), 12.0))
+
+    np.testing.assert_array_equal(data, np.full((2, 2), 7.0))
+    assert analysis.process({"rid": 1, "index": 3}, np.full((2, 2), 1.0)) is None
+
+
+def test_bg_subtract_new_rid_restarts_the_shot():
+    analysis = bg_subtract()
+
+    analysis.process({"rid": 1, "index": 0}, np.full((2, 2), 10.0))
+    assert analysis.process({"rid": 2, "index": 1}, np.full((2, 2), 8.0)) is None
+
+
+def test_bg_subtract_output_stream_is_prefixed_so_input_subscribers_miss_it():
+    from pytweezer.analyses.live.bg_subtract import output_stream
+
+    assert output_stream("HamCam") == "bg_subtract_HamCam"
+    assert not output_stream("HamCam").startswith("HamCam")
+
+
+# --------------------------------------------------------------------------- #
+# recapture_rate
+# --------------------------------------------------------------------------- #
+
+
+def notebook_recapture_rate(images, skip, crop=None):
+    """``get_recapture_rate_three_image`` from the CaF notebooks, for one zip."""
+    bg = images[skip * 3 + 2 :: 3].mean(axis=0)
+    first_im = images[skip * 3 :: 3] - bg
+    second_im = images[skip * 3 + 1 :: 3] - bg
+    if crop is not None:
+        x1, x2, y1, y2 = crop
+        first_im = first_im[:, x1:x2, y1:y2]
+        second_im = second_im[:, x1:x2, y1:y2]
+    rate = second_im.sum(axis=(1, 2)) / first_im.sum(axis=(1, 2))
+    return rate.mean(), rate.std() / np.sqrt(len(rate))
+
+
+def recapture_run(shots, seed=0):
+    rng = np.random.default_rng(seed)
+    frames = []
+    for _ in range(shots):
+        background = rng.poisson(100, (6, 7))
+        cloud = np.zeros((6, 7))
+        cloud[2:4, 3:5] = rng.uniform(200, 400)
+        recaptured = cloud * rng.uniform(0.3, 0.7)
+        frames += [background + cloud, background + recaptured, background]
+    return np.array(frames, dtype=np.uint16)
+
+
+def feed_run(analysis, frames, **tags):
+    for index, frame in enumerate(frames):
+        analysis.process({"index": index, **tags}, frame)
+
+
+@pytest.mark.parametrize(
+    "skip, crop", [(0, []), (2, []), (1, [1, 5, 2, 6])], ids=["all", "skip", "crop"]
+)
+def test_recapture_rate_of_each_shot_is_the_notebooks_for_that_shot_alone(skip, crop):
+    from pytweezer.analyses.live.recapture_rate import RecaptureRate
+
+    frames = recapture_run(5)
+    analysis = build(RecaptureRate, {"skip": skip, "crop": crop})
+    feed_run(analysis, frames, pycaf_run=1.0)
+
+    expected = [
+        notebook_recapture_rate(
+            frames[3 * shot : 3 * shot + 3].astype(float), 0, crop or None
+        )[0]
+        for shot in range(skip, 5)
+    ]
+    heads = [head for head, _, _ in analysis.dataq.sent]
+    assert [head["shot"] for head in heads] == list(range(skip, 5))
+    assert [head["recapture_rate"] for head in heads] == pytest.approx(expected)
+    assert all(head["pycaf_run"] == 1.0 for head in heads)
+
+
+def test_recapture_rate_image_is_the_shots_first_and_second_less_its_background():
+    from pytweezer.analyses.live.recapture_rate import RecaptureRate
+
+    first, second, background = recapture_run(1).astype(float)
+    analysis = build(RecaptureRate)
+    for index, frame in enumerate((first, second, background)):
+        result = analysis.process({"index": index, "pycaf_run": 1.0}, frame)
+
+    _, image = result
+    np.testing.assert_allclose(
+        image, np.hstack([first - background, second - background])
+    )
+
+
+def test_recapture_rate_leaves_out_a_shot_missing_a_frame():
+    from pytweezer.analyses.live.recapture_rate import RecaptureRate
+
+    frames = recapture_run(3)
+    analysis = build(RecaptureRate)
+    for index, frame in enumerate(frames):
+        if index != 4:  # second shot's recaptured frame
+            analysis.process({"index": index, "pycaf_run": 1.0}, frame)
+
+    assert [head["shot"] for head, _, _ in analysis.dataq.sent] == [0, 2]
+
+
+def test_recapture_rate_does_not_pair_frames_of_different_runs():
+    from pytweezer.analyses.live.recapture_rate import RecaptureRate
+
+    first, second, background = recapture_run(1)
+    analysis = build(RecaptureRate)
+    analysis.process({"index": 0, "pycaf_run": 1.0}, first)
+    analysis.process({"index": 1, "pycaf_run": 1.0}, second)
+    analysis.process({"index": 2, "pycaf_run": 2.0}, background)
+
+    assert analysis.dataq.sent == []
+
+
+def test_recapture_rate_ignores_frames_not_tagged_with_a_run():
+    from pytweezer.analyses.live.recapture_rate import RecaptureRate
+
+    analysis = build(RecaptureRate)
+    feed_run(analysis, recapture_run(2))
+
+    assert analysis.dataq.sent == []

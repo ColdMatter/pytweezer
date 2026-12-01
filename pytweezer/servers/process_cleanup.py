@@ -25,9 +25,17 @@ import subprocess
 import time
 
 from pytweezer.configuration.config import get_config
-from pytweezer.configuration.paths import DEVICE_SERVER_SCRIPT, tweezerpath
+from pytweezer.configuration.paths import (
+    CATEGORY_SCRIPTS,
+    DEVICE_SERVER_SCRIPT,
+    tweezerpath,
+)
 
 MANAGED_CATEGORIES = ("Servers", "Devices", "Loggers")
+
+
+class ProcessListingRefused(OSError):
+    """This account may not list processes (non-administrators over SSH on Windows)."""
 
 
 def _managed_scripts():
@@ -42,9 +50,7 @@ def _managed_scripts():
     scripts = {}
     for category in MANAGED_CATEGORIES:
         for name, params in conf.get(category, {}).items():
-            script = params.get("script") or (
-                DEVICE_SERVER_SCRIPT if category == "Devices" else None
-            )
+            script = params.get("script") or CATEGORY_SCRIPTS.get(category)
             if not script:
                 continue
             raw_path = tweezerpath + "/bin/" + script
@@ -53,7 +59,11 @@ def _managed_scripts():
 
 
 def _list_processes_windows():
-    """Yield ``(pid, commandline)`` for every process, via PowerShell CIM."""
+    """Yield ``(pid, commandline)`` for every process, via PowerShell CIM.
+
+    Raises:
+        ProcessListingRefused: PowerShell could not list the processes.
+    """
     result = subprocess.run(
         [
             "powershell",
@@ -70,7 +80,9 @@ def _list_processes_windows():
         timeout=20,
         check=False,
     )
-    if result.returncode != 0 or not result.stdout.strip():
+    if result.returncode != 0:
+        raise ProcessListingRefused(result.stderr.strip())
+    if not result.stdout.strip():
         return
     data = json.loads(result.stdout)
     if isinstance(data, dict):

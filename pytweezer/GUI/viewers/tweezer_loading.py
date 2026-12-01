@@ -20,7 +20,7 @@ Properties:
 from PyQt6 import QtWidgets
 
 from pytweezer.GUI.applet import Applet, run_applet
-from pytweezer.GUI.tweezer_loading_plots import TweezerLoadingPlots
+from pytweezer.GUI.views.tweezer_loading import TweezerLoadingPlots
 from pytweezer.servers import DataClient, PropertyAttribute
 
 
@@ -52,8 +52,6 @@ class TweezerLoadingViewer(Applet):
                 lambda: self.open_subscription_editor()
             )
             menu.addAction("configure").triggered.connect(self.open_config_editor)
-
-        self.update_subscriptions()
 
     def update_subscriptions(self):
         """Re-read the properties and redraw the last message against them."""

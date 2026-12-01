@@ -9,7 +9,7 @@ Lab-book notebooks (`Box\Working folder\cafmot\datasync\ipython_notebooks\...`)
 run on **ph-bonesaw** in the `caftweeznb` uv venv
 (`C:\Users\cafmot\.venvs\caftweeznb`), which installs pytweezer by a git pin to
 `main`. They fire MOTMaster through pycaf's `Experiment`; pytweezer only adds
-cameras. Nothing here goes through the queue (that is `add-experiment`), so the
+cameras. Nothing here goes through the queue (that is `run-experiments`), so the
 Experiment Manager's device reservations don't cover it: don't run a notebook
 scan while a queued task uses the same hardware.
 
@@ -76,9 +76,8 @@ notebook (MOTMaster's own window) get no frames.
   camera, so pycaf's `ThorlabsGrabber` cannot run alongside it.
 - **Rb HamCam** (PH-BEAST, inside `Rb Rearrangement Rig`): starts in external
   exposure mode (`external_exposure` in CONFIG, as do the ORCAs), but keeps
-  whatever the Rb side, the Camera applet or a settings task last set. Set ROI,
-  EM gain and exposure mode from the Camera applet, an `RbHamCamSettings` task
-  or raw calls; DCAM refuses trigger changes while acquiring, so `stop_live()` first
+  whatever the Rb side or the Camera applet last set. Set ROI,
+  EM gain and exposure mode from the Camera applet or raw calls; DCAM refuses trigger changes while acquiring, so `stop_live()` first
   (`get_device("Rb HamCam").set_exposure_mode("level")`, or `"edge"`/`"internal"`). Addressed directly,
   like any composite sub-device; a rearrangement-coordinator shot stalls its
   calls until it ends and leaves the camera out of live mode; `PycafCamera`

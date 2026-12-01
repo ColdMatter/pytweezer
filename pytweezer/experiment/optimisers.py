@@ -47,7 +47,9 @@ class Stage:
     is the value ``save_as`` holds when the run starts unless the run sets it.
     Its best value is proposed for the saved parameter ``save_as``. ``run`` is
     the default of the stage's ``<setting>_run`` argument; a stage switched off
-    is neither scanned nor proposed.
+    is neither scanned nor proposed. ``unit`` and ``scale`` are how the
+    stage's range arguments and its plot show the setting, as an argument's
+    ``unit`` and ``scale``.
     """
 
     setting: str
@@ -58,6 +60,8 @@ class Stage:
     start: float | None = None
     stop: float | None = None
     run: bool = True
+    unit: str = ""
+    scale: float = 1.0
 
 
 @dataclass(frozen=True)
@@ -67,7 +71,8 @@ class Dimension:
     It is searched between ``low`` and ``high`` or, given ``span`` instead,
     within ``span`` of the value ``save_as`` holds when the run starts, never
     outside ``limits`` (the ``(low, high)`` the hardware takes). Its best value
-    is proposed for the saved parameter ``save_as``.
+    is proposed for the saved parameter ``save_as``. With ``whole`` it is
+    only ever asked at whole numbers, for a script parameter that is an integer.
     """
 
     setting: str
@@ -77,6 +82,28 @@ class Dimension:
     high: float | None = None
     span: float | None = None
     limits: tuple[float, float] | None = None
+    whole: bool = False
+
+
+def shortfall(value: float, threshold: float) -> float:
+    """How far ``value`` falls below ``threshold``; zero at or above it."""
+    return max(0.0, threshold - value)
+
+
+def shortness(value: float, bounds: tuple[float, float]) -> float:
+    """Where ``value`` sits in ``bounds``: 1 at the low end, 0 at the high end."""
+    low, high = bounds
+    return 1 - (value - low) / (high - low)
+
+
+def mean_objective_at(shots: Iterable[tuple[Any, float]], setting: Any) -> float | None:
+    """The mean finite objective of the ``shots`` taken at ``setting``; ``None`` if there are none."""
+    finite = [
+        objective
+        for shot_setting, objective in shots
+        if shot_setting == setting and math.isfinite(objective)
+    ]
+    return sum(finite) / len(finite) if finite else None
 
 
 class Optimiser:
@@ -154,8 +181,10 @@ class Optimiser:
         """The optimiser's description, for the catalogue and the Optimisers tab.
 
         ``settings[i]`` is the setting whose best value is proposed for
-        ``proposes[i]``; ``objective`` is ``None`` for a class that names none.
-        ``units`` and ``group`` are what an accepted proposal is created with.
+        ``proposes[i]``, and ``setting_units[i]`` its ``[unit, scale]`` in plots
+        (a :class:`Stage`'s; ``["", 1.0]`` otherwise); ``objective`` is
+        ``None`` for a class that names none. ``units`` and ``group`` are what
+        an accepted proposal is created with.
         ``applies`` is true when the class overrides :meth:`apply`.
         """
         return {
@@ -164,6 +193,10 @@ class Optimiser:
             "objective": getattr(cls, "objective", None),
             "proposes": cls.proposes(),
             "settings": [declared.setting for declared in cls.declarations()],
+            "setting_units": [
+                [getattr(declared, "unit", ""), getattr(declared, "scale", 1.0)]
+                for declared in cls.declarations()
+            ],
             "units": {key: cls.proposal_units.get(key, "") for key in cls.proposes()},
             "group": cls.proposal_group,
             "applies": cls.apply.__func__ is not Optimiser.apply.__func__,
@@ -194,8 +227,15 @@ class Optimiser:
         """How many points the run has, from the argument values."""
         raise NotImplementedError
 
-    def objective_of(self, results: dict[str, float]) -> float:
-        """The objective of one shot, from ``measure()``'s results."""
+    def objective_of(
+        self, results: dict[str, float], settings: dict[str, float]
+    ) -> float:
+        """The objective of one shot, from ``measure()``'s results.
+
+        Args:
+            results: What ``measure()`` returned.
+            settings: The settings the shot was measured at.
+        """
         return results[self.objective]
 
     def best(self, settings: list[Any], objectives: list[float]) -> Any:
@@ -222,11 +262,12 @@ class StagedScan(Optimiser):
     passes to ``measure()``.
 
     Each point records ``stage`` (its index in ``stages``, whether or not the
-    others are enabled), ``setting``, ``objective`` and every result of
-    ``measure()``, so ``measure()`` must not return a result named ``stage``,
-    ``setting`` or ``objective``. :meth:`finish` records ``proposed.<key>`` for
-    each finished stage, and ``stages_done`` and ``stages_total`` counting
-    enabled stages.
+    others are enabled), ``setting``, ``objective``, ``reference`` if
+    :meth:`reference_of` gives one, and every result of ``measure()``, so
+    ``measure()`` must not return a result of any of those names. :meth:`finish` records ``proposed.<key>`` for
+    each finished stage, ``proposed_objective`` (the mean objective at the last
+    finished stage's chosen setting, which has the earlier stages' values
+    applied), and ``stages_done`` and ``stages_total`` counting enabled stages.
 
     While a run is in progress, :attr:`stage` is the :class:`Stage` being
     scanned, so an overridden :meth:`best` can tell which stage it chooses for.
@@ -277,6 +318,8 @@ class StagedScan(Optimiser):
         """
         return f"{stage.setting}_centre", Number(
             saved=stage.save_as,
+            unit=stage.unit,
+            scale=stage.scale,
             group=SEARCH,
             tooltip=f"the saved {stage.save_as} unless set",
         )
@@ -284,6 +327,14 @@ class StagedScan(Optimiser):
     def centre_of(self, stage: Stage) -> float:
         """The centre of a span ``stage``'s sweep; called once the run is prepared."""
         return getattr(self, f"{stage.setting}_centre")
+
+    def reference_of(self, stage: Stage) -> float | None:
+        """The value ``stage``'s plot shows its setting relative to, or ``None`` for none.
+
+        Recorded with each of the stage's points as ``reference``; called once
+        the run is prepared.
+        """
+        return None
 
     @classmethod
     def generated_arguments(cls) -> dict[str, Argument]:
@@ -294,14 +345,21 @@ class StagedScan(Optimiser):
                 arguments[f"{stage.setting}_span"] = Number(
                     stage.span,
                     min=0,
+                    unit=stage.unit,
+                    scale=stage.scale,
                     group=SEARCH,
                     tooltip="scanned within this of the centre",
                 )
                 name, argument = cls.centre_argument(stage)
                 arguments[name] = argument
             else:
-                arguments[f"{stage.setting}_start"] = Number(stage.start, group=SEARCH)
-                arguments[f"{stage.setting}_stop"] = Number(stage.stop, group=SEARCH)
+                for end in ("start", "stop"):
+                    arguments[f"{stage.setting}_{end}"] = Number(
+                        getattr(stage, end),
+                        unit=stage.unit,
+                        scale=stage.scale,
+                        group=SEARCH,
+                    )
             arguments[f"{stage.setting}_points"] = Integer(
                 stage.points, min=1, group=SEARCH
             )
@@ -374,6 +432,7 @@ class StagedScan(Optimiser):
 
     def prepare(self) -> None:
         self._best_values: dict[int, float] = {}
+        self._best_objective: float | None = None
         self._shots: list[tuple[float, float]] = []
         if not self.enabled_stages():
             names = ", ".join(f"{stage.setting}_run" for stage in self.stages)
@@ -390,10 +449,13 @@ class StagedScan(Optimiser):
         }
         settings[stage.setting] = setting
         results = self.measure(**settings)
-        objective = float(self.objective_of(results))
+        objective = float(self.objective_of(results, settings))
         self.record("stage", stage_index)
         self.record("setting", setting)
         self.record("objective", objective)
+        reference = self.reference_of(stage)
+        if reference is not None:
+            self.record("reference", float(reference))
         for name, value in results.items():
             self.record(name, value)
 
@@ -411,12 +473,15 @@ class StagedScan(Optimiser):
                     f"stage {stage_index} ({stage.setting}): {error}"
                 ) from error
             self._best_values[stage_index] = value
+            self._best_objective = mean_objective_at(self._shots, value)
             self._shots = []
 
     def finish(self) -> None:
         try:
             for index, value in self._best_values.items():
                 self.record(f"proposed.{self.stages[index].save_as}", value)
+            if self._best_objective is not None:
+                self.record("proposed_objective", self._best_objective)
             self.record("stages_done", len(self._best_values))
             self.record("stages_total", len(self.enabled_stages()))
         finally:
@@ -440,7 +505,7 @@ class BayesianOptimisation(Optimiser):
     or ``xi``. :meth:`prepare` records each setting's ``search_bounds``.
     :meth:`finish` records ``evaluations_done`` and ``evaluations_total`` and,
     after at least one evaluation, ``proposed.<key>`` for each dimension from
-    :meth:`best`.
+    :meth:`best` and ``proposed_objective``, that evaluation's objective.
     """
 
     kind = "bayesian"
@@ -561,10 +626,10 @@ class BayesianOptimisation(Optimiser):
     def prepare(self) -> None:
         self._evaluations: list[tuple[list[float], float]] = []
         self._told: list[float] = []
-        bounds = self.search_bounds()
+        self.bounds = bounds = self.search_bounds()
         self.record("search_bounds", {s: list(b) for s, b in bounds.items()})
         self._optimizer = skopt.Optimizer(
-            dimensions=[bounds[dimension.setting] for dimension in self.dimensions],
+            dimensions=[self._space(dimension) for dimension in self.dimensions],
             base_estimator="GP",
             acq_func="EI",
             n_initial_points=self.n_initial,
@@ -573,20 +638,36 @@ class BayesianOptimisation(Optimiser):
         )
         super().prepare()
 
+    def _space(self, dimension: Dimension) -> tuple[float, float] | skopt.space.Integer:
+        low, high = self.bounds[dimension.setting]
+        if not dimension.whole:
+            return (low, high)
+        first, last = math.ceil(low), math.floor(high)
+        if not first < last:
+            raise ValueError(
+                f"{dimension.setting} is whole but its range {low} to {high} "
+                "holds fewer than two whole numbers"
+            )
+        return skopt.space.Integer(first, last)
+
     def _xi(self, index: int) -> float:
         fraction = index / max(self.n_calls - 1, 1)
         return self.xi_start * (self.xi_end / self.xi_start) ** fraction
 
     def run_point(self) -> None:
         xi = self._optimizer.acq_func_kwargs["xi"]
-        values = [float(value) for value in self._optimizer.ask()]
-        results = self.measure(
-            **{
-                dimension.setting: value
-                for dimension, value in zip(self.dimensions, values, strict=True)
-            }
-        )
-        objective = float(self.objective_of(results))
+        values = [
+            int(value) if dimension.whole else float(value)
+            for dimension, value in zip(
+                self.dimensions, self._optimizer.ask(), strict=True
+            )
+        ]
+        settings = {
+            dimension.setting: value
+            for dimension, value in zip(self.dimensions, values, strict=True)
+        }
+        results = self.measure(**settings)
+        objective = float(self.objective_of(results, settings))
         for dimension, value in zip(self.dimensions, values, strict=True):
             self.record(dimension.setting, value)
         self.record("objective", objective)
@@ -638,6 +719,11 @@ class BayesianOptimisation(Optimiser):
                 best_values = self.best(list(settings), list(objectives))
                 for dimension, value in zip(self.dimensions, best_values, strict=True):
                     self.record(f"proposed.{dimension.save_as}", value)
+                best_objective = next(
+                    (o for v, o in self._evaluations if v == best_values), None
+                )
+                if best_objective is not None and math.isfinite(best_objective):
+                    self.record("proposed_objective", best_objective)
         finally:
             super().finish()
 
@@ -696,7 +782,9 @@ def accept_proposals(
     rid: int,
     optimiser: dict[str, Any],
     *,
+    objective: float | None = None,
     client: ExperimentManagerClient,
+    submitter: str | None = None,
 ) -> list[SavedParameterChange]:
     """Save ``values``, proposed by run ``rid``, for the whole lab as accepted.
 
@@ -710,7 +798,10 @@ def accept_proposals(
         values: ``{saved key: value}`` accepted.
         rid: The run that proposed them.
         optimiser: The optimiser's :meth:`Optimiser.optimiser_schema`.
+        objective: The run's ``proposed_objective``, if it recorded one; the
+            manager stores it in the database under the optimiser's objective.
         client: The Experiment Manager to save them through.
+        submitter: Who accepted them; this process's user and PC by default.
 
     Returns:
         The change logged for each key.
@@ -722,11 +813,16 @@ def accept_proposals(
     return client.set_saved_parameters(
         values,
         f"accepted from run {rid}",
-        submitter_name(),
+        submitter or submitter_name(),
         create=optimiser["kind"] == "fit",
         group=optimiser.get("group", ""),
         units=optimiser.get("units", {}),
         rid=rid,
+        **(
+            {"objective": {"name": optimiser["objective"], "value": float(objective)}}
+            if objective is not None and optimiser.get("objective")
+            else {}
+        ),
     )
 
 

@@ -1,32 +1,66 @@
+import importlib
 import os
 import socket
 
-HOSTS = {
-    "PH-BEAST": "10.59.3.1",
-    "IC-CZC221CCHS": "10.59.3.2",  # rb pc
-    "ph-bonesaw": "10.59.3.5",
-    "localhost": "127.0.0.1",
+#: The lab's PCs. ``address`` is both the IP that ``"host"`` entries use and the
+#: SSH address; ``repo`` is the pytweezer checkout (None if not managed);
+#: ``launcher`` is the GUI that runs on the PC, if any.
+MACHINES = {
+    "PH-BEAST": {
+        "address": "10.59.3.1",
+        "user": "tweez",
+        "repo": r"C:\Users\tweez\ColdMatter\pytweezer",
+        "os": "windows",
+        "launcher": "server",
+    },
+    "IC-CZC221CCHS": {  # rb pc
+        "address": "10.59.3.2",
+        "user": "cafmot",
+        "repo": r"C:\Users\CaFMOT\ColdMatter\pytweezer",
+        "os": "windows",
+        "launcher": "client",
+    },
+    "ph-bonesaw": {
+        "address": "10.59.3.5",
+        "user": "cafmot",
+        "repo": r"C:\Users\cafmot\pytweezer",
+        "os": "windows",
+        "launcher": "client",
+    },
 }
+LOCALHOST = "127.0.0.1"
+
+
+def machine_name(address):
+    """Return the ``MACHINES`` name with this address, or None if there is none."""
+    return next(
+        (name for name, machine in MACHINES.items() if machine["address"] == address),
+        None,
+    )
+
+
 #: The PC that runs the shared servers (hubs, managers) for real.
 SERVER_PC = "PH-BEAST"
+
+#: Just below the range ``get_next_port()`` hands out, so no CONFIG port takes it.
+GUI_LOCK_PORT = 7277
+#: The web app's port: fixed, since a get_next_port() server would renumber every device port.
+WEB_PORT = 7276
 
 port_iterator = iter(range(7278, 99999))
 get_next_port = lambda: int(next(port_iterator))
 
 
-SIMULATING = False  # set to True to run in simulation mode (no real devices, no real cameras, etc.)
-LOCAL = False
-
-#: Set to "server" by ``pytweezer-server`` and inherited by every process it starts.
-SERVER_ROLE_ENV = "PYTWEEZER_ROLE"
-#: A server session anywhere but SERVER_PC must not bind the lab's addresses or
-#: drive real hardware, so it simulates whatever SIMULATING says.
-SIMULATION_FORCED = (
-    os.environ.get(SERVER_ROLE_ENV) == "server"
-    and socket.gethostname().lower() != SERVER_PC.lower()
+#: A simulating process has simulated devices, hubs on this PC and "sim."-prefixed
+#: stream names, so nothing it does reaches the lab. It simulates if
+#: ``PYTWEEZER_SIMULATION=1`` (the tests set it; set it to simulate on the server
+#: PC), or if it is part of a ``pytweezer-server`` session (``PYTWEEZER_ROLE=server``)
+#: on any PC but SERVER_PC. Processes inherit both from whoever started them.
+ON_SERVER_PC = socket.gethostname().lower() == SERVER_PC.lower()
+SIMULATING = os.environ.get("PYTWEEZER_SIMULATION") == "1" or (
+    os.environ.get("PYTWEEZER_ROLE") == "server" and not ON_SERVER_PC
 )
-SIMULATING = SIMULATING or SIMULATION_FORCED
-SERVER_HOST = HOSTS[SERVER_PC] if (not SIMULATING and not LOCAL) else HOSTS["localhost"]
+SERVER_HOST = LOCALHOST if SIMULATING else MACHINES[SERVER_PC]["address"]
 
 # Postgres + TimescaleDB holding monitor readings and experiment runs. Set
 # PYTWEEZER_DB_DSN to keep a real password out of the repository.
@@ -128,6 +162,15 @@ CONFIG = {
             # Seconds a worker keeps running without reaching the manager.
             "orphan_timeout": 30.0,
         },
+        # The phone web app. It listens on this PC's loopback only and is reached
+        # through `tailscale serve`; its key is "http_port", not "port", so GUIs
+        # on other PCs don't probe a port they can never reach.
+        "Web": {
+            "run_at_startup": True,
+            "script": "../pytweezer/web/server.py",
+            "host": SERVER_HOST,
+            "http_port": WEB_PORT,
+        },
     },
     # Each entry names
     # its backend class directly as "class" (a "module.path:ClassName" string), plus
@@ -144,7 +187,7 @@ CONFIG = {
             "sim_class": "pytweezer.drivers.motmaster:SimulatedMotMasterInterface",
             "teardown": "disconnect",
             "config_file": "rb_mm_config.json",
-            "host": HOSTS["IC-CZC221CCHS"],
+            "host": MACHINES["IC-CZC221CCHS"]["address"],
             "port": get_next_port(),
             "simulate": SIMULATING,
         },
@@ -155,15 +198,15 @@ CONFIG = {
             "teardown": "disconnect",
             "config_file": "caf_mm_config.json",
             "linked_partner": "Rb MotMaster",
-            "host": HOSTS["ph-bonesaw"],
+            "host": MACHINES["ph-bonesaw"]["address"],
             "port": get_next_port(),
             "simulate": SIMULATING,
         },
         "ORCA": {
             "run_at_startup": False,
-            "class": "pytweezer.drivers.orca:ORCACamera",
-            "sim_class": "pytweezer.drivers.orca:SimulatedORCACamera",
-            "host": HOSTS["ph-bonesaw"],
+            "class": "pytweezer.drivers.orca_r2:ORCAR2Camera",
+            "sim_class": "pytweezer.drivers.orca_r2:SimulatedORCAR2Camera",
+            "host": MACHINES["ph-bonesaw"]["address"],
             "port": get_next_port(),
             "simulate": SIMULATING,
             "serial_number": "280187",
@@ -177,7 +220,7 @@ CONFIG = {
             "run_at_startup": False,
             "class": "pytweezer.drivers.thorcam:ThorCam",
             "sim_class": "pytweezer.drivers.thorcam:SimulatedThorLabsCamera",
-            "host": HOSTS["PH-BEAST"],
+            "host": MACHINES["PH-BEAST"]["address"],
             "port": get_next_port(),
             "simulate": SIMULATING,
             "stream_name": "rb_thorcam",
@@ -189,9 +232,11 @@ CONFIG = {
             "run_at_startup": False,
             "class": "pytweezer.drivers.tweezermonitorcam:ThorCam",
             "sim_class": "pytweezer.drivers.tweezermonitorcam:SimulatedThorLabsCamera",
-            "host": HOSTS["PH-BEAST"],
+            "host": MACHINES["PH-BEAST"]["address"],
             "port": get_next_port(),
             "simulate": SIMULATING,
+            # A Zelux CS165MU whose firmware (v0.9.6) has no external trigger.
+            "has_external_trigger": False,
             "stream_name": "rb_thorcam2",
             "timeout": 5.0,
             "image_dir": "C:\\Users\\cafmot\\Documents\\TempCameraImages\\Driver",
@@ -207,7 +252,7 @@ CONFIG = {
         # device process exists (docs/superpowers/specs/2026-11-16-shared-device-process-design.md).
         "Rb Rearrangement Rig": {
             "run_at_startup": True,
-            "host": HOSTS["PH-BEAST"],
+            "host": MACHINES["PH-BEAST"]["address"],
             "port": get_next_port(),
             "simulate": SIMULATING,
             "devices": {
@@ -220,6 +265,11 @@ CONFIG = {
                     "stream_name": "rb_hamcam",
                     "object_pixel_m": None,
                     "external_exposure": True,
+                    # FIXME: remove once the HamCam has a 1394b card and 9-pin cable.
+                    # Its cable is 6-pin (1394a) at the PC end, and at the fastest
+                    # readout (3) a full frame is more than that link carries: DCAM
+                    # loses frames (DCAMERR_LOSTFRAME). Speed 2 does not.
+                    "readout_speed": 2,
                     "timeout": 20.0,
                     "temperature_measurement": "rb_hamcam_temperature",
                     "temperature_interval_s": 30.0,
@@ -233,15 +283,16 @@ CONFIG = {
                     # sdk_dll / lut_file / board_number default to the lab's Blink Plus
                     # install (see pytweezer/drivers/slm.py); override here if needed.
                 },
-                # ORCA-Fusion BT (C15440-20UP); the ORCA-R2 driver runs it unchanged.
+                # ORCA-Fusion BT (C15440-20UP).
                 "CaFMOT Cam": {
-                    "class": "pytweezer.drivers.orca:ORCACamera",
-                    "sim_class": "pytweezer.drivers.orca:SimulatedORCACamera",
+                    "class": "pytweezer.drivers.orca_fusion:ORCAFusionCamera",
+                    "sim_class": "pytweezer.drivers.orca_fusion:SimulatedORCAFusionCamera",
                     "teardown": "close",
                     "serial_number": "503326",
                     "stream_name": "cafmot_cam",
                     "object_pixel_m": None,
                     "external_exposure": True,
+                    "global_reset": True,
                     "timeout": 5.0,
                     "temperature_measurement": "cafmot_cam_temperature",
                     "temperature_interval_s": 30.0,
@@ -258,7 +309,7 @@ CONFIG = {
             "sim_class": "pytweezer.drivers.ids1054b:SimulatedIDS1054B",
             "teardown": "close",
             "address": "TCPIP::10.59.3.50::3000::SOCKET",
-            "host": HOSTS["PH-BEAST"],
+            "host": MACHINES["PH-BEAST"]["address"],
             "port": get_next_port(),
             "simulate": SIMULATING,
         },
@@ -267,7 +318,7 @@ CONFIG = {
             "class": "pytweezer.drivers.thorcam:ThorCam",
             "sim_class": "pytweezer.drivers.thorcam:SimulatedThorLabsCamera",
             "teardown": "close",
-            "host": HOSTS["ph-bonesaw"],
+            "host": MACHINES["ph-bonesaw"]["address"],
             "port": get_next_port(),
             "simulate": SIMULATING,
             "serial_number": None,
@@ -285,7 +336,7 @@ CONFIG = {
             "run_at_startup": False,
             "class": "pytweezer.drivers.ni_cards:NICards",
             "sim_class": "pytweezer.drivers.ni_cards:SimulatedNICards",
-            "host": HOSTS["ph-bonesaw"],
+            "host": MACHINES["ph-bonesaw"]["address"],
             "port": get_next_port(),
             "simulate": SIMULATING,
             "hardware_file": r"C:\ControlPrograms\EDMSuite\DAQ\MoleculeMOTHardware.cs",
@@ -311,7 +362,7 @@ CONFIG = {
             "run_at_startup": False,
             "class": "pytweezer.drivers.ni_cards:NICards",
             "sim_class": "pytweezer.drivers.ni_cards:SimulatedNICards",
-            "host": HOSTS["IC-CZC221CCHS"],
+            "host": MACHINES["IC-CZC221CCHS"]["address"],
             "port": get_next_port(),
             "simulate": SIMULATING,
             "hardware_file": r"C:\ControlPrograms\EDMSuite\DAQ\RbTweezerHardware.cs",
@@ -322,15 +373,16 @@ CONFIG = {
             "teardown": "close",
         },
     },
-    # Background database loggers. Each entry runs pytweezer/servers/logger_server.py,
-    # which builds the Logger subclass named by "logger" and polls it on "interval".
+    # Background database loggers. Like devices, each entry names its Logger
+    # subclass as "class" (a "module.path:ClassName" string); every entry runs
+    # pytweezer/servers/logger_server.py, which builds that class and polls it on
+    # "interval".
     # This is opt-in: nothing reaches the database unless a logger (or explicit
     # DBWriter/log() call) writes it.
     "Loggers": {
         "NI ADC Logger": {
             "run_at_startup": False,
-            "script": "../pytweezer/servers/logger_server.py",
-            "logger": "ni_adc",
+            "class": "pytweezer.loggers.ni_adc_logger:NIADCLogger",
             "host": SERVER_HOST,
             "interval": 1.0,
             "simulate": SIMULATING,
@@ -372,6 +424,14 @@ CONFIG = {
 }
 
 
+def load_class(path):
+    """Import and return the object named by a ``"module.path:ClassName"`` string."""
+    module_name, _, attr = path.partition(":")
+    if not attr:
+        raise ValueError(f"Class path {path!r} must be 'module.path:ClassName'")
+    return getattr(importlib.import_module(module_name), attr)
+
+
 def get_config():
     """Return the configuration dict.
 
@@ -382,12 +442,16 @@ def get_config():
 
 
 def this_pc_address():
-    """Return this PC's ``HOSTS`` address, or None if it is not listed.
+    """Return this PC's ``MACHINES`` address, or None if it is not listed.
 
     Windows reports hostnames in whatever case it likes, so the match ignores case.
     """
     hostname = socket.gethostname().lower()
     return next(
-        (address for name, address in HOSTS.items() if name.lower() == hostname),
+        (
+            machine["address"]
+            for name, machine in MACHINES.items()
+            if name.lower() == hostname
+        ),
         None,
     )

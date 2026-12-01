@@ -198,7 +198,12 @@ def build_gui(server: bool) -> TabbedGUI:
             experiments.load_request(request)
 
     def make_results():
-        results = ResultsPanel(feed=feed)
+        results = ResultsPanel(
+            feed=feed,
+            optimiser_schema=optimisers.schema_of
+            if isinstance(optimisers, OptimisersPanel)
+            else None,
+        )
         results.resubmit_requested.connect(resubmit)
         return results
 
@@ -274,6 +279,12 @@ def _run(build, role):
     lock.raise_requested.connect(lambda: _bring_to_front(win))
     win.show()
 
+    def close_gui():
+        win.close()
+        app.quit()
+
+    lock.quit_requested.connect(close_gui)
+
     def on_exit(signo, _frame):
         # Registering SIGINT here too matters: without it, Python's default
         # handler raises a bare KeyboardInterrupt wherever the interpreter next
@@ -281,8 +292,7 @@ def _run(build, role):
         # blocking zmq poll() call), which just gets dumped as a traceback by
         # Qt's default unhandled-exception hook instead of closing the window.
         logger.info("Received %s, closing GUI", signal.Signals(signo).name)
-        win.close()
-        app.quit()
+        close_gui()
 
     signal.signal(signal.SIGTERM, on_exit)
     signal.signal(signal.SIGINT, on_exit)
@@ -307,7 +317,7 @@ def _bring_to_front(win):
 def server_main():
     """Run the server GUI; use ``bin.launch.server_main`` as the entry point so
     that a session off the server PC simulates."""
-    if config.SIMULATION_FORCED:
+    if config.SIMULATING and not config.ON_SERVER_PC:
         logger.warning(
             "Not on the server PC (%s): this session runs in SIMULATION mode",
             config.SERVER_PC,

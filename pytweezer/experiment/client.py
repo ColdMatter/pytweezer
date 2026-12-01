@@ -248,6 +248,7 @@ class ExperimentManagerClient:
         unit: str = "",
         units: dict[str, str] | None = None,
         rid: int | None = None,
+        objective: dict[str, Any] | None = None,
     ) -> list[SavedParameterChange]:
         reply = self.call(
             "set_saved_parameters",
@@ -264,6 +265,7 @@ class ExperimentManagerClient:
             unit=unit,
             units=units,
             rid=rid,
+            objective=objective,
         )
         return [SavedParameterChange.model_validate(c) for c in reply["changes"]]
 
@@ -545,6 +547,7 @@ def set_saved_parameters(
     unit: str = "",
     units: dict[str, str] | None = None,
     rid: int | None = None,
+    objective: dict[str, Any] | None = None,
     client: ExperimentManagerClient | None = None,
 ) -> list[SavedParameterChange]:
     """Set saved parameters for every PC, recording ``reason`` and who set them.
@@ -555,7 +558,9 @@ def set_saved_parameters(
     ``numpy`` arrays.
     Returns a change for each value that differs from the stored one or, when
     accepting from run ``rid``, for every key named, so the run is recorded as
-    accepted even where its values match those saved.
+    accepted even where its values match those saved. ``objective``
+    (``{"name": ..., "value": ...}``), from an accepted optimiser run, is
+    recorded in the database beside the values.
     """
     return (client or ExperimentManagerClient()).set_saved_parameters(
         values,
@@ -566,6 +571,7 @@ def set_saved_parameters(
         unit=unit,
         units=units,
         rid=rid,
+        objective=objective,
     )
 
 

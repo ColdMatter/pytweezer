@@ -661,6 +661,56 @@ def test_a_written_value_is_read_back_after_a_restart_and_bumps_the_version(
     assert entry["new"] == 131.5
 
 
+def test_saved_parameter_changes_are_written_to_readings_for_grafana(
+    make_manager, recording_db
+):
+    manager = make_manager()
+    manager.handle(
+        {
+            "command": "set_saved_parameters",
+            "values": {"detuning": -4.5},
+            "reason": "accepted from run 7",
+            "who": "me",
+            "create": True,
+            "rid": 7,
+        }
+    )
+
+    [(measurement, fields, tags, time)] = recording_db.writes
+    assert fields == {"detuning": -4.5}
+    assert measurement == "saved_parameters"
+    assert tags == {
+        "who": "me",
+        "reason": "accepted from run 7",
+        "rid": 7,
+        "simulated": manager.simulate,
+    }
+    assert time is not None
+
+
+def test_accepting_an_optimiser_run_writes_its_objective_for_grafana(
+    make_manager, recording_db
+):
+    manager = make_manager()
+    manager.handle(
+        {
+            "command": "set_saved_parameters",
+            "values": {"detuning": -4.5},
+            "reason": "accepted from run 7",
+            "who": "me",
+            "create": True,
+            "rid": 7,
+            "objective": {"name": "fidelity", "value": 0.97},
+        }
+    )
+
+    [(_, fields, tags, _)] = [
+        w for w in recording_db.writes if w[0] == "optimiser_objective"
+    ]
+    assert fields == {"fidelity": 0.97}
+    assert (tags["rid"], tags["who"]) == (7, "me")
+
+
 @pytest.mark.parametrize("failing", ["save", "append"])
 def test_a_saved_parameter_write_that_fails_to_persist_changes_nothing(
     make_manager, tmp_path, monkeypatch, failing
