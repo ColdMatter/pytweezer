@@ -2,7 +2,8 @@
 
 The live counterpart of ``analysis.get_array_loading_statistics`` as run in
 the optimisation notebooks: each frame is top-hat filtered, a box is summed at
-every trap site and converted to photons, and a two-Gaussian fit to all the
+every trap site and converted to photons (at the ``readout_speed`` in the frame's
+header), and a two-Gaussian fit to all the
 sites' photon counts gives the occupancy threshold and detection fidelity.
 
 The trap sites, box and top-hat sizes are the saved parameters accepted from
@@ -89,9 +90,10 @@ class LoadingStatistics:
         while len(self.frames) > shots:
             self.frame_sum -= self.frames.popleft()
 
-    def summary(self, *, sites, window_size, fallback_threshold):
-        """``(header, photons)`` for the window at ``sites`` (``{index: (row, col)}``)."""
-        photons = photons_at_sites(self.frames, sites, window_size)
+    def summary(self, *, sites, window_size, fallback_threshold, readout_speed=None):
+        """``(header, photons)`` for the window at ``sites`` (``{index: (row, col)}``),
+        converting counts as for frames read out at ``readout_speed``."""
+        photons = photons_at_sites(self.frames, sites, window_size, readout_speed)
         head = {"shots": len(self.frames), "sites": len(sites)}
         return head | loading_statistics(photons, sites, fallback_threshold), photons
 
@@ -190,6 +192,7 @@ class TweezerLoading(ImageAnalysis):
             sites=sites,
             window_size=int(saved["trap_window_size"]),
             fallback_threshold=float(self._threshold),
+            readout_speed=head.get("readout_speed"),
         )
         array = self._array_on_rig()
         out_head["sites_match"] = not array or (

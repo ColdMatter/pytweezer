@@ -54,13 +54,20 @@ def site_counts(
 
 
 def photons_at_sites(
-    frames: Iterable[np.ndarray], sites: dict[int, tuple[int, int]], window_size: int
+    frames: Iterable[np.ndarray],
+    sites: dict[int, tuple[int, int]],
+    window_size: int,
+    readout_speed: int | None = None,
 ) -> np.ndarray:
-    """Photons in a ``window_size`` box at every site of every top-hat filtered frame, ``(shots, sites)``."""
+    """Photons in a ``window_size`` box at every site of every top-hat filtered frame, ``(shots, sites)``.
+
+    ``readout_speed`` is the HamCam readout speed the frames were taken at; see
+    :func:`~pytweezer.analysis.analysis.hamcam_conversion`.
+    """
     counts = np.array(
         [an.sum_pixel_values(frame, sites, window_size=window_size) for frame in frames]
     )
-    return an.convert_counts_to_photons(counts).astype(np.float64)
+    return an.convert_counts_to_photons(counts, readout_speed).astype(np.float64)
 
 
 def loading_statistics(
@@ -159,12 +166,15 @@ class TrapSites:
         window_size: Side of the box summed at each site, in pixels.
         feature_size: Largest bright feature kept by the top-hat filter, in pixels.
         threshold: Photons above which a site counts as occupied.
+        readout_speed: HamCam readout speed of the frames, which picks the
+            counts-to-photons conversion; None for the default.
     """
 
     positions: dict[int, tuple[int, int]]
     window_size: int
     feature_size: int
     threshold: float
+    readout_speed: int | None = None
 
     def counts(self, frames: Iterable[np.ndarray]) -> np.ndarray:
         """Raw pixel sums at every site of every frame, ``(frames, sites)``."""
@@ -173,7 +183,10 @@ class TrapSites:
     def photons(self, frames: Iterable[np.ndarray]) -> np.ndarray:
         """Photons at every site of every frame after the top-hat filter, ``(frames, sites)``."""
         return photons_at_sites(
-            top_hat(frames, self.feature_size), self.positions, self.window_size
+            top_hat(frames, self.feature_size),
+            self.positions,
+            self.window_size,
+            self.readout_speed,
         )
 
     def occupied(self, frames: Iterable[np.ndarray]) -> np.ndarray:
@@ -191,6 +204,7 @@ class TrapSites:
             show_histogram=False,
             threshold_detection=True,
             verbose=False,
+            readout_speed=self.readout_speed,
         )
         return BatchLoading(
             np.asarray(photons),

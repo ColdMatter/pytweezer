@@ -11,7 +11,7 @@ FEATURE_SIZE = 7
 
 class FakeParameters:
     def get_parameter(self, name):
-        return {"conversion_factor": 0.7, "conversion_offset": 0.0}[name]
+        return {"conversion_factor_speed3": 0.7, "conversion_offset_speed3": 0.0}[name]
 
 
 @pytest.fixture(autouse=True)

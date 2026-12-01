@@ -301,10 +301,26 @@ class HamamatsuCamera(Camera):
         self._apply_readout_speed()
 
     def _apply_readout_speed(self) -> None:
-        """Set :attr:`readout_speed`, if given. DCAM refuses a new readout speed
-        (DCAMERR_NOTSTABLE) while a frame buffer is allocated."""
+        """Set :attr:`readout_speed`, if given, and keep the speed the camera reports.
+        DCAM refuses a new readout speed (DCAMERR_NOTSTABLE) while a frame buffer is
+        allocated."""
         if self.readout_speed is not None:
             self._backend.set_attribute_value("readout_speed", self.readout_speed)
+        self._keep_readout_speed()
+
+    def _keep_readout_speed(self) -> None:
+        speed = self._backend.get_attribute_value(
+            "readout_speed", error_on_missing=False
+        )
+        self._keep(readout_speed=None if speed is None else int(speed))
+
+    def get_readout_speed(self) -> int | None:
+        """The DCAM readout speed the camera reads out at; None if it has none."""
+        return self._kept.get("readout_speed")
+
+    def _frame_header(self) -> dict:
+        speed = self.get_readout_speed()
+        return {} if speed is None else {"readout_speed": speed}
 
     def _disconnect(self) -> None:
         if self._temperature_monitor is not None:

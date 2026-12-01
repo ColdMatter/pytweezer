@@ -118,6 +118,9 @@ class MergeCaFTweezer(SlmArray, MotMasterExperiment):
         self.record("hamcam_roi_origin", np.array(roi_origin), unit="px")
         binning, _ = self.hamcam.frame_geometry()
         self.record("hamcam_binning", int(binning))
+        readout_speed = self.hamcam.get_readout_speed()
+        if readout_speed is not None:
+            self.record("hamcam_readout_speed", int(readout_speed))
         self.set_up_cafmot_cam()
 
     def run_point(self) -> None:

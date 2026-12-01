@@ -65,6 +65,8 @@ class ImagEMX2Camera(HamamatsuCamera):
         its own speed."""
         if int(self._read_attribute("ccd_mode")) == 2:
             super()._apply_readout_speed()
+        else:
+            self._keep_readout_speed()
 
     def set_ccd_mode(self, mode: int):
         with self._lock, self._backend.pausing_acquisition(clear=True):
