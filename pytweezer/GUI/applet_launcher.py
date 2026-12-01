@@ -36,7 +36,7 @@ DEFAULT_APPLETS = [
     {
         "name": "Live Plot",
         "script": "pytweezer/GUI/viewers/live_plot.py",
-        "description": "Grid of live plots of data streams, header fields and experiment results",
+        "description": "Grid of live plots of data streams, data fields and experiment results",
     },
     {
         "name": "Stacked Plotter",

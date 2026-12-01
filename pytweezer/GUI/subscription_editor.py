@@ -5,6 +5,7 @@ from PyQt6.QtWidgets import *
 from pyqtgraph.Qt import QtCore, QtGui
 
 from pytweezer.servers import Properties
+from pytweezer.servers.active_streams import active_path, active_streams
 
 ## test subclassing parameters
 
@@ -81,7 +82,7 @@ class SubscriptionEditor(QWidget):
             for name in self.fullList:
                 self.streamlist.addItem(name)
         else:
-            di = self.props.get("/Servers/" + self.category + "Stream/active", {})
+            di = active_streams(self.props.get(active_path(self.category), {}))
             for name, value in sorted(di.items()):
                 timedelta = time.time() - value["timestamp"]
                 self.streamlist.addItem(name + "[%i s]" % timedelta)

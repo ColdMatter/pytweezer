@@ -6,13 +6,13 @@ The window is a grid of plots, filled row by row (context menu → *add plot*,
 
 Data streams: one curve per stream named in ``<plot>/datastreams`` that sends
 an array, redrawn from each message's array (a 1-D array is drawn against its
-index, a 2xN one as ``[coords, values]``). A plot with header fields chosen
+index, a 2xN one as ``[coords, values]``). A plot with data fields chosen
 draws no arrays: a stream such as ``tweezer_loading.py``'s sends a
 ``(shots, sites)`` array that is not a curve, and its scalars are plotted as
-header fields instead.
+data fields instead.
 
-Header fields: one curve per subscribed stream and field named in
-``<plot>/fields`` (context menu → *header fields*, which offers the numeric
+Data fields: one curve per subscribed stream and field named in
+``<plot>/fields`` (context menu → *data fields*, which offers the numeric
 fields the plot's streams have sent so far), keeping the newest ``history``
 values against the number of messages received. This is how scalars an
 analysis publishes in a header (``tweezer_counts.py``'s ``atom_counts`` and
@@ -36,9 +36,9 @@ Properties:
     *   plots: ([str]) keys of the plots, in grid order.
     *   columns: (int) plots per row; 0 arranges them in a near-square grid.
     *   <plot>/datastreams: ([str]) input data streams of that plot.
-    *   <plot>/fields: ([str]) header fields of those streams to plot.
+    *   <plot>/fields: ([str]) data fields of those streams to plot.
     *   <plot>/experimentresults: ([str]) experiment results to plot.
-    *   history: (int) points kept per header field, and experiment points kept.
+    *   history: (int) points kept per data field, and experiment points kept.
     *   rotated: (bool) swap a data stream's axes.
 """
 
@@ -47,7 +47,7 @@ from pytweezer.GUI.live_plot_applet import LivePlotApplet
 
 
 class LivePlot(LivePlotApplet):
-    """Grid of plots, each with curves from data streams, header fields and experiment results."""
+    """Grid of plots, each with curves from data streams, data fields and experiment results."""
 
 
 def main(name):

@@ -33,7 +33,7 @@ PLOT_MARGIN = 9
 
 
 class ScalarHistory(Applet):
-    """Strip chart of one header field, one curve per subscribed data stream."""
+    """Strip chart of one data field, one curve per subscribed data stream."""
 
     stream_category = "Data"
     poll_interval = 50
