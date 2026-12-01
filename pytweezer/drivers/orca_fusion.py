@@ -68,6 +68,7 @@ class ORCAFusionCamera(HamamatsuCamera):
         temperature_measurement: str | None = None,
         temperature_interval_s: float = 30.0,
         max_temperature_c: float | None = None,
+        readout_speed: int | None = None,
     ):
         super().__init__(
             image_dir=image_dir,
@@ -79,6 +80,7 @@ class ORCAFusionCamera(HamamatsuCamera):
             temperature_measurement=temperature_measurement,
             temperature_interval_s=temperature_interval_s,
             max_temperature_c=max_temperature_c,
+            readout_speed=readout_speed,
         )
         self.set_global_reset(global_reset)
 

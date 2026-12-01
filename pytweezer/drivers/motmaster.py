@@ -9,6 +9,7 @@ the `.cs` script root, and the DLLs to load; constructing one starts
 interface is a connected one.
 """
 
+import difflib
 import json
 import numbers
 import pathlib
@@ -146,31 +147,6 @@ def motmaster_controller(config_file: str) -> Any:
     return Activator.GetObject(MOTMaster.Controller, motmaster["remote_path"])
 
 
-def script_names(config_file: str) -> list[str]:
-    """The scripts in the script root of the MOTMaster ``config_file`` names, sorted.
-
-    Read from this PC's disk, without MOTMaster. Where the script root is not
-    on this PC, the folder of the same name in an EDMSuite clone beside this
-    repository is read instead.
-
-    Raises:
-        FileNotFoundError: If neither folder exists.
-    """
-    with open(CONFIG_DIR / config_file) as f:
-        script_root = json.load(f)["script_root_path"]
-    repository = pathlib.Path(__file__).resolve().parents[2]
-    folders = [
-        pathlib.Path(script_root),
-        repository.parent / "EDMSuite" / pathlib.PureWindowsPath(script_root).name,
-    ]
-    for folder in folders:
-        if folder.is_dir():
-            return sorted(path.stem for path in folder.glob("*.cs"))
-    raise FileNotFoundError(
-        f"no MOTMaster script folder at {' or '.join(map(str, folders))}"
-    )
-
-
 class MotMasterInterface:
     def __init__(self, config_file: str, interval: float = 0.1) -> None:
         # ``config_file`` names a JSON file in the package ``configuration/`` dir; an
@@ -291,7 +267,6 @@ class MotMasterInterface:
                         print("Too many PicoMotor device detected!")
                 except Exception as e:
                     print(f"Error: {e} encountered")
-        print(self.hardware_controller)
 
     def disconnect(self) -> None:
         self.motmaster = None
@@ -299,11 +274,20 @@ class MotMasterInterface:
         if hasattr(self, "stage"):
             self.stage.close()
 
+    def script_names(self) -> list[str]:
+        """The scripts in this MOTMaster's script folder, sorted."""
+        return sorted(path.stem for path in self.script_root.glob("*.cs"))
+
     def set_motmaster_experiment(
         self,
         script: str,
     ):
-        script_path = str(self.script_root.joinpath(f"{script}.cs"))
+        script_path = self.script_root.joinpath(f"{script}.cs")
+        if not script_path.is_file():
+            close = difflib.get_close_matches(script, self.script_names(), n=3)
+            hint = f"; did you mean {close}?" if close else ""
+            raise FileNotFoundError(f"no script {script!r} in {self.script_root}{hint}")
+        script_path = str(script_path)
         self.motmaster.SetScriptPath(script_path)
         self.script = script
         self.script_path = script_path
@@ -783,7 +767,7 @@ class MotMasterInterface:
 SIMULATED_SCRIPT_PARAMETERS: dict[str, dict[str, Any]] = {
     "RbTweezerBasic": {"tDelay1": 5, "tPulse": 20e-6, "coil_current": 1.5, "nShots": 1},
     "CaFTweezerLoad": {"tLoad": 100, "bTop": 0.5, "tHold": 10e-3},
-    "0. DDSFourSidebands5W_noDDS": {"MOTCoilsCurrentValue": 1.0},
+    "0. MOT": {"MOTCoilsCurrentValue": 1.0},
     "LinkedScopeTest": {
         "PatternLength": 20000,
         "PulseStart": 1000,
@@ -823,6 +807,10 @@ SIMULATED_SCRIPT_PARAMETERS: dict[str, dict[str, Any]] = {
         "BackgroundDrop": 0,
         "tDelay2": 100,
         "tDropDuration": 4,
+        "tMOTLoadingDuration": 10000,
+        "tMolassesDuration": 1,
+        "TweezerModulation": 0,
+        "tTweezerModulationVCF": 0.0,
     },
 }
 _SIMULATED_FALLBACK = {"tDelay1": 5, "tPulse": 20e-6, "coil_current": 1.5}
@@ -870,6 +858,9 @@ class SimulatedMotMasterInterface:
 
     def script_parameters(self, script: str) -> dict[str, Any]:
         return dict(SIMULATED_SCRIPT_PARAMETERS.get(script, _SIMULATED_FALLBACK))
+
+    def script_names(self) -> list[str]:
+        return sorted(SIMULATED_SCRIPT_PARAMETERS)
 
     def set_motmaster_experiment(self, script: str):
         self.script = script

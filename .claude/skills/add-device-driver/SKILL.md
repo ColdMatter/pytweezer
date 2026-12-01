@@ -88,6 +88,17 @@ into sensor pixels.
 `NotImplementedError`); only experiments written for a camera that has them
 call them.
 
+Every camera has a `"software"` trigger source and implements `trigger()`,
+which sends one software trigger. While live on that source the base sends one
+every 1/rate seconds, at the `SOFTWARE_TRIGGER_RATE` control's rate, from a
+sleeping thread, and `snap()` sends one. There is no frame-rate control: the
+internal trigger runs free. A camera whose SDK has no software trigger mode
+builds it from its internal trigger taking one frame per trigger, as the
+ThorCam does. A camera never starts free-running, which would flood the image
+server: `Camera.__init__` puts it on `"ext"`, or on `"software"` when the class
+or CONFIG entry sets `has_external_trigger = False` (the Tweezer Monitor
+ThorCam).
+
 A camera declares the settings it offers in `CONTROLS`, a tuple of `Control`
 (`camera_base.py`; shared ones `EXPOSURE`, `BINNING`, `ROI`, `TRIGGER_POLARITY`,
 and the `trigger_source()` and `gain()` factories). `controls()`,
@@ -107,13 +118,6 @@ gets `{"choices": [1, 2, 4]}` for a camera that takes only those bin factors
 drop-down) or `{"maximum": n}` (ThorCam). `None` marks a control the camera
 lacks (the ORCA-Fusion without `defect_correct_mode`): `controls()` leaves it
 out and `apply_controls()` refuses it.
-
-No camera has a frame-rate control: the internal trigger runs free. Every
-camera offers a `"software"` trigger source and `SOFTWARE_TRIGGER_RATE`; while
-live on that source the base sends `trigger()` every 1/rate seconds from a
-sleeping thread, so a driver implements only `trigger()` (one software
-trigger). A camera whose SDK has no software trigger mode builds it from
-its internal trigger taking one frame per trigger, as the ThorCam does.
 
 A driver that can read each frame's camera-clock time overrides `_read_range_timed`; the live
 broadcast then adds it as `camera_timestamp`. `snap()` takes one frame from a
@@ -231,7 +235,7 @@ uv run python .claude/skills/add-device-driver/scripts/check_device.py "ORCA"
 `write-tests` skill. Run:
 
 ```bash
-uv run pytest tests/ -q
+uv run pytest tests/test_simulate_decorator.py -q   # plus any test file you added
 ```
 
 Static checks are the goal here; don't launch real servers or hardware to prove

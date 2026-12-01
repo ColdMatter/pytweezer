@@ -21,6 +21,9 @@ from pytweezer.drivers.camera_base import (
 THORLABS_DLL_PATH = "C:\\Program Files\\Thorlabs\\Scientific Imaging\\Scientific Camera Support\\Scientific Camera Interfaces\\SDK\\Python Toolkit\\dlls\\64_lib"
 pll.par["devices/dlls/thorlabs_tlcam"] = THORLABS_DLL_PATH
 
+TRIGGER_SOURCES = ("int", "ext", "bulb", "software")
+INTERNAL_TRIGGER_SOURCES = ("int", "software")
+
 
 class ThorCam(Camera):
     """ThorLabs shim: translates the generic :class:`Camera` interface to the
@@ -30,7 +33,7 @@ class ThorCam(Camera):
 
     CONTROLS = (
         EXPOSURE,
-        trigger_source(("int", "ext", "bulb", "software")),
+        trigger_source(TRIGGER_SOURCES),
         TRIGGER_POLARITY,
         SOFTWARE_TRIGGER_RATE,
         gain("Gain", "number", unit="dB", minimum=0),
@@ -42,7 +45,7 @@ class ThorCam(Camera):
     _timestamp_clock_hz: float | None = None
     #: The SDK has no software trigger mode: ``"software"`` is its internal
     #: trigger taking one frame per software trigger.
-    _software_triggered: bool = False
+    _sdk_software_mode: bool = False
 
     def __init__(
         self,
@@ -55,21 +58,26 @@ class ThorCam(Camera):
         binning: int | None = None,
         gain_db: float | None = None,
         object_pixel_m: float | None = None,
+        has_external_trigger: bool = True,
     ):
         """Open the camera and apply whichever settings are given.
 
         Args:
             serial_number: Camera to open; ``None`` opens the first one found.
-            trigger_mode: pylablib's ``"int"``, ``"ext"`` or ``"bulb"`` (the trigger
-                pulse sets each exposure), or ``"software"`` (see :meth:`trigger`);
-                ``None`` leaves the camera's own.
+            trigger_mode: ``"int"``, ``"ext"``, ``"bulb"`` (the trigger pulse sets
+                each exposure) or ``"software"`` (see :meth:`trigger`); ``None``
+                keeps the trigger the camera starts on (see :class:`Camera`).
             trigger_polarity: ``"rise"`` (active high) or ``"fall"``; applied only
-                with a ``trigger_mode``.
+                on a camera with an external trigger.
             binning: Square binning, keeping the camera's ROI.
             gain_db: Analogue gain in dB.
             object_pixel_m: Metres per unbinned sensor pixel at the atoms.
+            has_external_trigger: ``False`` for a camera without an external
+                trigger input, which then offers only the internal and software
+                triggers and starts on software triggers.
         """
         self.serial_number = serial_number
+        self.has_external_trigger = has_external_trigger
         super().__init__(
             image_dir=image_dir,
             timeout=timeout,
@@ -78,6 +86,7 @@ class ThorCam(Camera):
         )
         if trigger_mode is not None:
             self.set_trigger_source(trigger_mode)
+        if self.has_external_trigger:
             self.set_trigger_polarity(trigger_polarity)
         if binning is not None:
             self.set_binning(binning)
@@ -111,10 +120,11 @@ class ThorCam(Camera):
         values = {
             "exposure": float(backend.get_exposure()),
             "trigger_source": self._trigger_mode(),
-            "trigger_polarity": backend.get_ext_trigger_parameters(),
             "gain": float(backend.get_gain()),
             **roi_controls(backend.get_roi()),
         }
+        if self.has_external_trigger:
+            values["trigger_polarity"] = backend.get_ext_trigger_parameters()
         self.roi_origin = (values["roi_x0"], values["roi_y0"])
         self.binning = values["binning"]
         return values
@@ -133,7 +143,7 @@ class ThorCam(Camera):
 
     def _trigger_mode(self) -> str:
         mode = self._backend.get_trigger_mode()
-        return "software" if self._software_triggered and mode == "int" else mode
+        return "software" if self._sdk_software_mode and mode == "int" else mode
 
     def set_roi(self, x0: int, width: int, y0: int, height: int):
         with self._lock, self._acquisition_paused():
@@ -144,10 +154,8 @@ class ThorCam(Camera):
     def set_trigger_source(self, source: str):
         """pylablib's ``"int"``, ``"ext"`` or ``"bulb"``, or ``"software"``."""
         with self._lock, self._acquisition_paused():
-            self._software_triggered = source == "software"
-            self._backend.set_trigger_mode(
-                "int" if self._software_triggered else source
-            )
+            self._sdk_software_mode = source == "software"
+            self._backend.set_trigger_mode("int" if self._sdk_software_mode else source)
             self._keep(trigger_source=self._trigger_mode())
 
     def set_trigger_polarity(self, polarity: str):
@@ -171,7 +179,17 @@ class ThorCam(Camera):
     def _control_limits(self) -> dict[str, dict[str, Any] | None]:
         with self._lock:
             horizontal, _ = self._backend.get_roi_limits()
-        return {"binning": {"maximum": int(horizontal.maxbin)}}
+        return {
+            "binning": {"maximum": int(horizontal.maxbin)},
+            "trigger_source": {
+                "choices": list(
+                    TRIGGER_SOURCES
+                    if self.has_external_trigger
+                    else INTERNAL_TRIGGER_SOURCES
+                )
+            },
+            "trigger_polarity": {} if self.has_external_trigger else None,
+        }
 
     def set_gain(self, gain: float):
         """Set the analogue gain in dB, truncated to the range the camera allows.
@@ -185,7 +203,7 @@ class ThorCam(Camera):
         self._backend.setup_acquisition(int(nframes))
 
     def start_acquisition(self):
-        if self._software_triggered:
+        if self._sdk_software_mode:
             self._backend.start_acquisition(frames_per_trigger=1, auto_start=False)
         else:
             self._backend.start_acquisition()
@@ -196,15 +214,17 @@ class ThorCam(Camera):
     def settings(self) -> dict:
         backend = self._backend
         with self._lock:
-            return {
+            settings = {
                 "serial_number": self.serial_number,
                 "trigger_mode": self._trigger_mode(),
-                "trigger_polarity": backend.get_ext_trigger_parameters(),
                 "binning": list(backend.get_roi()[4:6]),
                 "gain_db": backend.get_gain(),
                 "exposure_s": backend.get_exposure(),
                 "roi": list(backend.get_roi()[:4]),
             }
+            if self.has_external_trigger:
+                settings["trigger_polarity"] = backend.get_ext_trigger_parameters()
+            return settings
 
     def _read_frames(self, nframes: int, start_frame: int):
         self._backend.wait_for_frame(nframes=int(nframes), timeout=self.timeout)

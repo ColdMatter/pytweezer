@@ -259,6 +259,12 @@ class Camera(ABC):
     #: Pixel value at which a live frame counts as saturated (see
     #: :meth:`saturated_frames_since`); ``None`` leaves saturation unwatched.
     saturation_level: int | None = None
+    #: A simulated camera's frames never reach the lab's image streams
+    #: (see :class:`~pytweezer.servers.clients.GenericClient`).
+    simulated = False
+    #: Whether the camera has an external trigger input. It starts on that
+    #: trigger, or on software triggers without one.
+    has_external_trigger: bool = True
 
     def __init__(
         self,
@@ -268,6 +274,9 @@ class Camera(ABC):
         object_pixel_m: float | None = None,
     ):
         """Set up broadcasting and autosave, then connect.
+
+        The camera starts on its external trigger, or on software triggers if it
+        has none, never free-running: a free-running camera floods the image server.
 
         Args:
             image_dir: Directory :meth:`save_tiff` writes to.
@@ -281,7 +290,9 @@ class Camera(ABC):
         self.object_pixel_m = object_pixel_m
         self.timeout = timeout
         self.stream_name = stream_name
-        self.image_client = ImageClient(stream_name) if stream_name else None
+        self.image_client = (
+            ImageClient(stream_name, simulated=self.simulated) if stream_name else None
+        )
         self._stream_clients: dict[str, ImageClient] = {}
         # The live broadcast thread and RPC calls share the backend.
         self._lock = threading.RLock()
@@ -299,6 +310,7 @@ class Camera(ABC):
         self._kept: dict[str, Any] = {}
         self._connect()
         self._keep_hardware_limits()
+        self.set_trigger_source("ext" if self.has_external_trigger else "software")
 
     # ------------------------------------------------------------------ #
     # Hardware-specific hooks -- implemented by each concrete shim.
@@ -490,6 +502,8 @@ class Camera(ABC):
         self.setup_acquisition(1, mode="snap")
         try:
             self.start_acquisition()
+            if self._software_triggered():
+                self.trigger()
             return self.acquire_n_frames(1, broadcast=broadcast)[0]
         finally:
             self.stop_acquisition()
@@ -873,17 +887,23 @@ class Camera(ABC):
             self._pacer_thread.join(timeout=2.0)
             self._pacer_thread = None
 
+    def _software_triggered(self) -> bool:
+        return self._kept.get("trigger_source") == "software"
+
     def _pace_software_triggers(self) -> None:
         stop = self._live_stop
         while not stop.wait(1.0 / self._software_trigger_rate):
-            if self._kept.get("trigger_source") != "software":
-                continue
-            try:
-                self.trigger()
-            except Exception:
-                LOGGER.warning(
-                    "%s: software trigger failed", type(self).__name__, exc_info=True
-                )
+            with self._lock:
+                if not (self._software_triggered() and self._acquisition_in_progress()):
+                    continue
+                try:
+                    self.trigger()
+                except Exception:
+                    LOGGER.warning(
+                        "%s: software trigger failed",
+                        type(self).__name__,
+                        exc_info=True,
+                    )
 
     def saturated_frames_since(self, start: int) -> list[tuple[int, int]]:
         """``(frame number, peak value)`` of each live frame from number ``start``
@@ -985,7 +1005,7 @@ class Camera(ABC):
 
     def _client_for(self, stream: str) -> ImageClient:
         if stream not in self._stream_clients:
-            self._stream_clients[stream] = ImageClient(stream)
+            self._stream_clients[stream] = ImageClient(stream, simulated=self.simulated)
         return self._stream_clients[stream]
 
     @classmethod
@@ -1014,6 +1034,7 @@ class SimulatedCamera(Camera):
     per :meth:`trigger` with the trigger source on ``"software"``.
     """
 
+    simulated = True
     sim_frame_rate: float = 5.0
     #: Sensor ``(width, height)`` the simulated camera reports.
     sim_sensor_size: tuple[int, int] = (512, 512)
@@ -1059,9 +1080,6 @@ class SimulatedCamera(Camera):
     def trigger(self) -> None:
         if self._running:
             self._trigger_times.append(time.monotonic())
-
-    def _software_triggered(self) -> bool:
-        return self._kept.get("trigger_source") == "software"
 
     def _remember(self, **values: Any) -> None:
         """Keep ``values`` and hold them as what the simulated hardware reports."""

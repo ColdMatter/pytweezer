@@ -1,6 +1,6 @@
 ---
 name: add-optimiser
-description: Write, run and accept pytweezer optimisers — StagedScan, BayesianOptimisation and Fit classes in pytweezer/optimisers/ (mixins in pytweezer/experiment/optimisers.py) that run a measurement experiment and propose new saved-parameter values, accepted by hand in the Optimisers tab. Use whenever the user wants to write, add or change an optimiser or calibration search, find the best value of something ("find the best imaging detuning", "optimise the molasses shims", "fit the trap sites"), work on FindTrapSites, OptimiseTweezerImaging or OptimiseMolassesShims, accept or discard an optimiser run's proposals, or work on the Optimisers tab (pytweezer/GUI/optimisers.py) — even if they only describe the search without saying "optimiser". For the measurement experiment it runs, and for saved parameters themselves, use add-experiment.
+description: Write, run and accept pytweezer optimisers — StagedScan, BayesianOptimisation and Fit classes in pytweezer/optimisers/ (mixins in pytweezer/experiment/optimisers.py) that run a measurement experiment and propose new saved-parameter values, accepted by hand in the Optimisers tab. Use whenever the user wants to write, add or change an optimiser or calibration search, find the best value of something ("find the best imaging detuning", "scan the resonance and keep the best"), accept or discard an optimiser run's proposals, or work on the Optimisers tab (pytweezer/GUI/optimisers.py) — even if they only describe the search without saying "optimiser". For the measurement experiment it runs use add-experiment, and for saved parameters themselves run-experiments; for the tweezer optimisers (FindTrapSites, OptimiseTweezerImaging, the molasses and MOT ones) also use tweezer-array.
 ---
 
 # Optimisers
@@ -9,19 +9,20 @@ An optimiser is a class in a module under `pytweezer/optimisers/`, built on a
 mixin from `pytweezer/experiment/optimisers.py`; it runs a *measurement
 experiment* to propose saved-parameter values; nothing is saved until someone
 accepts them in the **Optimisers** tab. It is an `Experiment` subclass, so
-everything in the add-experiment skill (arguments, devices, recording, the
-queue, files, saved parameters) applies; this skill covers what an optimiser
+everything in the add-experiment skill (arguments, devices, recording, files)
+and run-experiments (the queue, saved parameters) applies; this skill covers what an optimiser
 adds. Device-free examples: `DemoStagedScan`/`DemoBayesian` in
 `optimisers/demo_staged_scan.py`/`demo_bayesian.py` (over
-`experiments/demo_resonance.py`); real ones `optimisers/find_trap_sites.py`,
-`optimise_tweezer_imaging.py`, `optimise_molasses_shims.py`.
+`experiments/demo_resonance.py`); the real ones are tweezer-array's and
+`OptimiseCaFMOT` (`optimisers/optimise_caf_mot.py`, on the CaFMOT Cam: a span stage per CaF
+wavemeter-lock laser, centred on the lock's set point, with an `apply` that
+ramps the accepted lasers).
 
 ## Search optimisers
 
 The measurement provides `measure(**settings) -> dict[str, float]`, every
 setting a keyword with a default (an early `StagedScan` stage passes only the
-settings scanned so far; the tweezer ones take `None` as "keep the saved
-value"); put the mixin first:
+settings scanned so far); put the mixin first:
 
 ```python
 class FindResonance(StagedScan, Resonance):  # or BayesianOptimisation
@@ -37,12 +38,17 @@ class FindResonance(StagedScan, Resonance):  # or BayesianOptimisation
   `Dimension` `<setting>_low/_high`); declare one of those names yourself to
   override it. `Dimension(..., span=0.5, save_as=...)` instead searches its
   `save_as` value at the start of the run ± `<setting>_span`; every Bayesian run
-  records its `search_bounds`. `Dimension(..., limits=(low, high))` clips
-  either kind of range to what the hardware takes (an analog output's ±10 V);
-  a range wholly outside them raises `ValueError` at `prepare()`. Duplicate settings or `save_as`, a bad `goal`,
-  `low >= high`, neither bounds nor span, a non-positive span, or a span with
-  bounds raise `TypeError` when the class is defined (a `Stage` likewise:
-  `start`/`stop` or `span`, not both).
+  records its `search_bounds`. `Dimension(..., whole=True)` asks only whole
+  numbers (for an Int32 script parameter; a range holding fewer than two raises
+  `ValueError` at `prepare()`). `Dimension(..., limits=(low, high))` clips
+  either kind of range to what the hardware takes - the channel's range in
+  EDMSuite's `RbTweezerHardware.cs`, e.g. 0-5 V for the Rb cooling/repump
+  VCOs and VVAs; a value outside it fails the whole run in MOTMaster with
+  DAQmx -200561;
+  a range wholly outside them raises `ValueError` at `prepare()`. Duplicate
+  settings or `save_as`, a bad `goal`, `low >= high`, neither bounds nor span,
+  a non-positive span, or a span with bounds raise `TypeError` when the class
+  is defined (a `Stage` likewise: `start`/`stop` or `span`, not both).
 - `Stage(..., span=s, save_as=...)` is the alternative to `start`/`stop`: it
   generates `<setting>_span` and `<setting>_centre` instead of
   `_start/_stop`, and sweeps `centre - span` to `centre + span`. The centre is
@@ -53,6 +59,12 @@ class FindResonance(StagedScan, Resonance):  # or BayesianOptimisation
   overriding `centre_argument(stage)` (the argument's name and declaration) and
   `centre_of(stage)` (its value, read after `prepare()`, so it may use what
   `prepare()` measured).
+- `Stage(..., unit="MHz", scale=1e-6)` shows the stage's range arguments and
+  its plot axis in that unit (as an argument's `unit`/`scale`; the schema's
+  `setting_units`). Overriding `reference_of(stage)` records `reference` with
+  each of the stage's points, and the plot then shows the setting relative to
+  it, with the reference in the title (`OptimiseCaFMOT`: MHz from the lock's
+  starting set point).
 - `Stage(..., run=False)` makes `<setting>_run` default to false; a stage whose
   `_run` is false is not scanned, passes nothing to later stages and proposes nothing
   (`enabled_stages()` lists `(index in stages, stage)` for those that run).
@@ -65,9 +77,12 @@ class FindResonance(StagedScan, Resonance):  # or BayesianOptimisation
   evaluations, the first `n_initial` random, with `xi` falling geometrically
   from `xi_start` to `xi_end`; a non-finite objective is told as the worst so
   far.
-- Override `objective_of(results)` for an objective computed from several
-  results, and `best(settings, objectives)` to choose differently; in a
-  `StagedScan`, `self.stage` is the `Stage` being chosen for.
+- Override `objective_of(results, settings)` for an objective computed from
+  several results or the settings measured at, and `best(settings, objectives)`
+  to choose differently; in a `StagedScan`, `self.stage` is the `Stage` being
+  chosen for. `shortfall(value, threshold)` and `shortness(value, bounds)` in
+  `experiment/optimisers.py` help build penalties; a Bayesian run's
+  `self.bounds` holds its search bounds.
 - The mixins record their own results — `stage`, `setting`, `objective`
   (staged); each setting name, `objective`, `xi` (Bayesian) — so `measure()`
   must not return those names. Progress constants: `stages_done/_total`,
@@ -107,8 +122,12 @@ fit view draws the results `calibration_image` and `roi_sites`
   mixin's own arguments (group `SEARCH`) first, starts from the last run's
   arguments, and saves presets as recipes. A running optimiser is plotted from
   the feed's published points; a finished one from its file. **Terminate**
-  under the plots stops the running or paused run after its current point. `analyses` is
-  `()`: optimiser runs are not analysed in the Results tab.
+  under the plots stops the running or paused run after its current point. The
+  plots are `OptimiserPlots` (`GUI/views/optimiser_plots.py`), which the Results
+  tab also shows, as its default "Optimisation" analysis, for any file recording
+  the root attr `optimiser` (the schema's `optimiser` part, written by the
+  runner); older files fall back to the Optimisers tab's catalogue. `analyses`
+  is `()`.
 - Only a `completed` or `terminated` run can be accepted (a terminated staged
   scan proposes the stages it finished). **Accept** saves the ticked values
   with reason `accepted from run <rid>` and that `rid`, all or none; the log
@@ -123,31 +142,10 @@ fit view draws the results `calibration_image` and `roi_sites`
   `proposals`, `accept_proposals`, `changed_summary`, `live_task_using`; keep
   accept behaviour there, not in the tab, so any other caller shares it.
 
-## The Rb tweezer optimisers
+## Tweezer optimisers
 
-The measurements they run (`SlmTweezerArray`, `LoadTweezers`,
-`TweezerArrayMeasurement`) are described under "Tweezer array measurements" in
-add-experiment.
+`FindTrapSites`, `TweezerOptimisation` and the tweezer-scored optimisers
+(imaging, molasses shims and light, MOT light, their `…MinTime` variants) are
+in the tweezer-array skill.
 
-- `FindTrapSites` (`Fit`) takes `calibration_shots` with the tweezers off
-  during the background drop, fits the rig's array geometry (or a
-  `default_rows` × `default_columns` grid) to their mean filtered image
-  (`analysis/trap_sites.py`), fits the occupancy threshold, and proposes
-  `TRAP_SITE_KEYS`: `trap_sites` (sensor pixels, `(y, x)`), `trap_threshold`,
-  `trap_window_size`, `trap_feature_size`, `trap_geometry`. Tweezer
-  measurements refuse to run when the saved `trap_geometry` is not the rig's
-  current array, so rerun it after changing the array.
-- `OptimiseTweezerImaging` and `OptimiseMolassesShims` are Bayesian with span
-  dimensions around the saved `tImgCoolVCO`/`tImgCoolVVA` and
-  `tMolassesShim{X,Y,Z}ccValue` (limited to the card's ±10 V), scored by `objective_of` with a fidelity or
-  loading floor. Their `measure()` passes plain script parameter names
-  (`BackgroundDrop=1`, `tMolassesShimXccValue=...`) to `score_batch()`.
-- `OptimiseMOTLight` searches the MOT-loading cooling and repump VCOs and VVAs
-  (`tMOTLoad{Cool,Rep}{VCO,VVA}`) for the most loading, with no drop;
-  `OptimiseMolassesLight` searches both molasses stages' (`tMol{Cool,Rep}{VCO,VVA}{1,2}`,
-  eight dimensions), scored like `OptimiseMolassesShims`. All are limited to
-  0–10 V.
-
-Tests: `tests/test_optimisers.py`,
-`tests/test_tweezer_array.py`, `tests/test_trap_sites.py`,
-`tests/test_saved_parameters.py`; the tab in `tests/test_experiment_gui.py`.
+Tests: `tests/test_optimisers.py`, `tests/test_saved_parameters.py`; the tab in `tests/test_experiment_gui.py`.

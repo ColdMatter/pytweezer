@@ -14,6 +14,7 @@ from PyQt6.QtWidgets import (
     QComboBox,
     QDateTimeEdit,
     QFormLayout,
+    QFrame,
     QGridLayout,
     QGroupBox,
     QHBoxLayout,
@@ -21,6 +22,7 @@ from PyQt6.QtWidgets import (
     QLineEdit,
     QMenu,
     QPushButton,
+    QScrollArea,
     QSpinBox,
     QStackedWidget,
     QToolButton,
@@ -33,9 +35,11 @@ from pytweezer.experiment.task import TaskRequest
 from pytweezer.GUI.components import CompactDoubleSpinBox, set_state
 from pytweezer.GUI.experiments.catalogue_view import doc_summary
 from pytweezer.GUI.experiments.motmaster_params import (
+    DeviceFetcher,
     DeviceParameterSource,
     MotMasterBox,
-    ParameterFetcher,
+    search_completer,
+    set_completions,
 )
 
 _INT_LIMIT = 2**31 - 1
@@ -92,6 +96,15 @@ class ValueField(QWidget):
             widget = QComboBox()
             widget.addItems(schema["options"])
             widget.currentTextChanged.connect(self.changed)
+        elif self.kind == "motmaster_script":
+            # Typed names count once committed, so a half-typed one is never
+            # sent to the MOTMaster for its parameters.
+            widget = QLineEdit()
+            widget.setPlaceholderText("Search for a script")
+            search_completer(widget).activated.connect(
+                lambda _text: self.changed.emit()
+            )
+            widget.editingFinished.connect(self.changed)
         else:
             widget = QLineEdit()
             widget.textChanged.connect(self.changed)
@@ -122,6 +135,8 @@ class ValueField(QWidget):
             return self.widget.isChecked()
         if self.kind == "choice":
             return self.widget.currentText()
+        if self.kind == "motmaster_script":
+            return self.widget.text().strip()
         return self.widget.text()
 
     def set_value(self, value):
@@ -135,8 +150,15 @@ class ValueField(QWidget):
             self.widget.setChecked(bool(value))
         elif self.kind == "choice":
             self.widget.setCurrentText(value)
+        elif self.kind == "motmaster_script":
+            self.widget.setText(value)
+            self.changed.emit()
         else:
             self.widget.setText(value)
+
+    def set_options(self, options):
+        """Offer ``options`` as a script field's search results."""
+        set_completions(self.widget.completer(), options)
 
     def is_default(self):
         default = self.schema["default"]
@@ -390,7 +412,11 @@ class ArgumentRow(QtCore.QObject):
 
 
 class ArgumentEditor(QWidget):
-    """Edit and submit one experiment."""
+    """Edit and submit one experiment.
+
+    The title and the Submit row stay put; the arguments and settings scroll
+    between them.
+    """
 
     submit_requested = QtCore.pyqtSignal(object)
     last_requested = QtCore.pyqtSignal(str, str)
@@ -406,10 +432,16 @@ class ArgumentEditor(QWidget):
         self.recipes = []
         self.rows = {}
         self._saved_values = {}
-        self.fetcher = ParameterFetcher(DeviceParameterSource())
+        self.fetcher = DeviceFetcher(DeviceParameterSource())
         self.fetcher.fetched.connect(self._parameters_fetched)
         self.fetcher.failed.connect(self._parameters_failed)
+        self.script_fetcher = DeviceFetcher(
+            lambda device: self.fetcher.source.scripts(device)
+        )
+        self.script_fetcher.fetched.connect(self._scripts_fetched)
+        self.script_fetcher.failed.connect(self._scripts_failed)
         self.motmaster_box = None
+        self._script_row = None
         self._searched = set()
         self.setObjectName("ArgumentEditor")
         layout = QVBoxLayout(self)
@@ -434,10 +466,22 @@ class ArgumentEditor(QWidget):
         layout.addLayout(title_row)
         layout.addWidget(self.doc)
 
+        body = QWidget()
+        body.setObjectName("EditorBody")
+        body_layout = QVBoxLayout(body)
+        body_layout.setContentsMargins(0, 0, 0, 0)
+        body_layout.setSpacing(10)
+        self.scroll = QScrollArea()
+        self.scroll.setObjectName("EditorScroll")
+        self.scroll.setWidgetResizable(True)
+        self.scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.scroll.setWidget(body)
+        layout.addWidget(self.scroll, 1)
+
         self.arguments_box = QWidget()
         self.arguments_layout = QVBoxLayout(self.arguments_box)
         self.arguments_layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(self.arguments_box)
+        body_layout.addWidget(self.arguments_box)
 
         settings = QHBoxLayout()
         settings.setSpacing(10)
@@ -499,7 +543,8 @@ class ArgumentEditor(QWidget):
         queue_form.addRow("Label", self.label)
         queue_form.addRow(self.start_at_enabled, self.start_at)
         settings.addWidget(queue_box, 1)
-        layout.addLayout(settings)
+        body_layout.addLayout(settings)
+        body_layout.addStretch(1)
 
         buttons = QHBoxLayout()
         self.defaults_button = QPushButton("Defaults")
@@ -544,7 +589,6 @@ class ArgumentEditor(QWidget):
         self.error.setObjectName("StatusLabel")
         self.error.setWordWrap(True)
         layout.addWidget(self.error)
-        layout.addStretch(1)
         self._set_enabled(False)
 
     def _set_enabled(self, enabled):
@@ -671,6 +715,7 @@ class ArgumentEditor(QWidget):
 
     def _add_motmaster_box(self, schema):
         self.motmaster_box = None
+        self._script_row = None
         self._searched = set()
         sequencer = next(
             (
@@ -688,23 +733,32 @@ class ArgumentEditor(QWidget):
             if "motmaster_parameter" in argument
         }
         script_row = self.rows.get(sequencer["motmaster"].get("script_from"))
+        linked_row = self.rows.get(sequencer["motmaster"].get("linked_from"))
         box = MotMasterBox(
             sequencer["device"],
             script_row.value.value()
             if script_row
             else sequencer["motmaster"]["script"],
             declared=declared | set(schema["arguments"]),
-            linked=sequencer["motmaster"].get("linked", False),
+            linked=linked_row.value.value()
+            if linked_row
+            else sequencer["motmaster"].get("linked", False),
         )
         box.parameter_chosen.connect(self.add_motmaster_row)
         box.retry.clicked.connect(lambda _=False: self._retry(box))
         self.motmaster_box = box
+        self._script_row = script_row
         self.arguments_layout.addWidget(box)
         self.fetcher.request(box.device, box.script)
         if script_row:
+            # Asked afresh each time, so scripts added since show up.
+            self.script_fetcher.forget(box.device)
+            self.script_fetcher.request(box.device)
             script_row.changed.connect(
                 lambda: self._script_chosen(box, script_row.value.value())
             )
+        if linked_row:
+            linked_row.changed.connect(lambda: box.set_linked(linked_row.value.value()))
 
     def _script_chosen(self, box, script):
         if box is not self.motmaster_box or script == box.script:
@@ -715,6 +769,8 @@ class ArgumentEditor(QWidget):
     def _retry(self, box):
         box.set_loading()
         self.fetcher.request(box.device, box.script)
+        if self._script_row:
+            self.script_fetcher.request(box.device)
 
     def add_motmaster_row(self, name, value=None):
         """Add (or return) the row for script parameter ``name``.
@@ -814,10 +870,11 @@ class ArgumentEditor(QWidget):
         row.label.setText(row.name)
         row.label.setToolTip(f"{row.name} in script {script}")
 
-    def _parameters_fetched(self, device, script, parameters):
+    def _parameters_fetched(self, key, parameters):
         box = self.motmaster_box
-        if box is None or (box.device, box.script) != (device, script):
+        if box is None or (box.device, box.script) != key:
             return
+        script = box.script
         box.set_parameters(parameters)
         for name in list(self._searched):
             if name in box.defaults:
@@ -826,10 +883,25 @@ class ArgumentEditor(QWidget):
             else:
                 self._flag_missing(self.rows[name], script)
 
-    def _parameters_failed(self, device, script, error):
+    def _parameters_failed(self, key, error):
         box = self.motmaster_box
-        if box is not None and (box.device, box.script) == (device, script):
+        if box is not None and (box.device, box.script) == key:
             box.set_error(error)
+
+    def _scripts_fetched(self, key, scripts):
+        box = self.motmaster_box
+        if box is not None and self._script_row and (box.device,) == key:
+            self._script_row.value.set_options(scripts)
+            self._script_row.value.widget.setToolTip(
+                f"{len(scripts)} scripts in {box.device}'s script folder"
+            )
+
+    def _scripts_failed(self, key, error):
+        box = self.motmaster_box
+        if box is not None and self._script_row and (box.device,) == key:
+            self._script_row.value.widget.setToolTip(
+                f"Could not list {box.device}'s scripts ({error}); type a name"
+            )
 
     # -- reading ---------------------------------------------------------
 

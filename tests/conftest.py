@@ -9,10 +9,18 @@ import os
 import tempfile
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+# The suite's linear algebra is all small matrices, where a BLAS thread pool per
+# process only spins: one thread is faster, and keeps xdist workers off each other.
+for _blas_threads in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
+    os.environ.setdefault(_blas_threads, "1")
 # Set before any pytweezer import, and inherited by the subprocesses tests start,
 # so test log records stay out of the lab's log stream and log files.
 os.environ["PYTWEEZER_LOG_PUBLISH"] = "0"
 os.environ["PYTWEEZER_LOG_DIR"] = tempfile.mkdtemp(prefix="pytweezer-test-logs-")
+# Every test process simulates (config.SIMULATING): simulated devices, and stream
+# clients that reach only a hub on loopback under "sim."-prefixed names, so no
+# test can publish on the lab's streams.
+os.environ["PYTWEEZER_SIMULATION"] = "1"
 
 import pytest
 

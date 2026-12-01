@@ -33,13 +33,14 @@ host to do it (see the `pytweezer-gui-internals` skill).
 - `MACHINES` — hostname → `{"address", "user", "repo", "os", "launcher"}`, one
   per lab PC; a `"host"` entry is `MACHINES[name]["address"]`. `machine_name(address)`
   is the reverse lookup, `this_pc_address()` this PC's address, `LOCALHOST` the
-  loopback. `SERVER_PC` names the server PC. `SERVER_HOST`
-  resolves from the `SIMULATING`/`LOCAL` flags at the top of the file (both
-  `False` → the real `PH-BEAST`; either `True` binds everything to localhost).
+  loopback. `SERVER_PC` names the server PC. `SERVER_HOST` is the real
+  `PH-BEAST` unless `SIMULATING`, which binds everything to localhost.
+  `SIMULATING` is set by `PYTWEEZER_SIMULATION=1` (the tests set it; set it to
+  simulate on `PH-BEAST`) or by the server role below.
 - **`pytweezer-server` simulates anywhere but `SERVER_PC`.** Its entry point
   (`bin/launch.py`) sets `PYTWEEZER_ROLE=server` before anything imports the
-  config; `config.py` then forces `SIMULATING` (`SIMULATION_FORCED`) when the
-  hostname isn't `SERVER_PC`. Every process the GUI starts inherits the
+  config; `config.py` then sets `SIMULATING` when the hostname isn't
+  `SERVER_PC` (`ON_SERVER_PC`). Every process the GUI starts inherits the
   variable, so hubs, device servers and the Experiment Manager all simulate
   together. Clients and standalone device servers on lab PCs are unaffected.
   Because `pytweezer/__init__` imports `pytweezer.servers` (and so the config),
@@ -66,11 +67,11 @@ host to do it (see the `pytweezer-gui-internals` skill).
   PC; connection string in `DATABASE["dsn"]`).
 - `CONFIG["GUI"]` — standalone GUI tools (StreamMonitor, Applet Launcher, …).
 
-Every category names its `"script"` explicitly **except Devices**: they all run
-`device_server.py`, differentiated by `"class"`, so the launcher path lives once
-in `DEVICE_SERVER_SCRIPT` (`pytweezer/configuration/paths.py`) and spawn sites
-(`DevicesPanel`, `process_cleanup`) reference that constant rather than
-`params["script"]`.
+Every category names its `"script"` explicitly **except Devices and Loggers**:
+every device runs `device_server.py` and every logger `logger_server.py`,
+differentiated by `"class"`, so each launcher path lives once in
+`CATEGORY_SCRIPTS` (`pytweezer/configuration/paths.py`) and spawn sites
+(`DevicesPanel`, `ControlPanel`, `process_cleanup`) look it up there.
 
 **Adding a port-owning entry renumbers every port after it.** Ports come from
 `get_next_port()` in declaration order across the whole literal, and `Servers`
@@ -181,6 +182,17 @@ auto-forwarded to the database. The Experiment Manager does write a `runs` row
 per run and a `points` row per scan point there, so readings can be joined to
 runs; see `docs/notes/database.md`.
 
+## Singular is framework, plural is what you edit
+
+In the package tree a singular folder is framework and shared maths, and a
+plural one is what people edit day to day. `experiment/` (framework) and
+`experiments/`; `analysis/` (framework, shared maths, no Qt) and `analyses/`
+(`live/` Analysis Manager scripts, `default/` Results-tab calculations);
+`optimisers/`; and in the GUI, `viewers/` (applets) and `default_analyses/`
+(Results-tab views). `GUI/views/` is the exception: it is framework, the shared
+base drawings those applets and views are built on. The Analysis Manager reads
+`paths.live_analyses_path`, i.e. `pytweezer/analyses/live/`.
+
 ## Where to go next
 
 | Task | Go to |
@@ -189,9 +201,10 @@ runs; see `docs/notes/database.md`.
 | GUI shell, panels, tabs, teardown | `pytweezer-gui-internals` skill |
 | Add a driver for new hardware | `add-device-driver` skill |
 | Add a live viewer window | `add-applet` skill |
-| Add a streaming analysis | `add-analysis-script` skill |
+| Add a streaming (live) or Results-tab (default) analysis | `add-analysis-script` skill |
 | Record a value in the database | `add-logger` skill |
-| Experiments, the Experiment Manager, its queue and results | `add-experiment` skill |
+| Writing experiments, the Experiment Manager's internals | `add-experiment` skill |
+| Running and queuing experiments, reading results, saved parameters | `run-experiments` skill |
 | Run/screenshot the GUI | `run-pytweezer` skill |
 
 Each of those skills is self-contained — the conventions and constraints that

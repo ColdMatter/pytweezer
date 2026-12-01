@@ -4,8 +4,8 @@ The Image Monitor, plus the trap sites accepted from ``FindTrapSites``: each is
 drawn as a square the summing window across (``trap_window_size``), so it is
 plain at a glance whether the sites sit on the atoms. Subscribe it to the
 tweezer camera's image stream. The sites are kept in full-sensor pixels and
-placed in each frame by the ROI origin in its header (``roi_x0``/``roi_y0``; 0
-when missing). They are read from the saved parameters when the viewer starts
+placed in each frame by the ROI origin and binning in its header
+(``roi_x0``/``roi_y0``, 0 when missing; ``binning``, 1 when missing). They are read from the saved parameters when the viewer starts
 and again whenever the Experiment Manager says they changed; until some are
 accepted, a line on the image says so.
 
@@ -25,8 +25,8 @@ from pytweezer.experiment.client import (
 )
 from pytweezer.GUI.applet import run_applet
 from pytweezer.GUI.experiments.feed import ExperimentFeed
+from pytweezer.GUI.image_applet import ImageApplet
 from pytweezer.GUI.theme import CURVE_COLORS
-from pytweezer.GUI.viewers.image_monitor import ImageDisplay
 from pytweezer.logging_utils import get_logger
 from pytweezer.servers import PropertyAttribute
 
@@ -48,12 +48,12 @@ def sites_from_saved(saved: dict) -> tuple[np.ndarray | None, int, str]:
 
 
 class SiteOverlay:
-    """Squares, optional index labels and a message, drawn over an image in ``plot``."""
+    """Markers ``size`` pixels across (``symbol``: ``"s"`` squares, ``"o"`` circles), optional index labels and a message, drawn over an image in ``plot``."""
 
-    def __init__(self, plot):
+    def __init__(self, plot, symbol: str = "s"):
         self.plot = plot
         self.squares = pg.ScatterPlotItem(
-            symbol="s", pxMode=False, brush=None, pen=pg.mkPen(SITE_COLOUR, width=1)
+            symbol=symbol, pxMode=False, brush=None, pen=pg.mkPen(SITE_COLOUR, width=1)
         )
         plot.addItem(self.squares)
         self.labels: list[pg.TextItem] = []
@@ -74,7 +74,12 @@ class SiteOverlay:
         if self.sites is None:
             self.squares.clear()
             return
-        sites = to_roi(self.sites, head.get("roi_y0", 0), head.get("roi_x0", 0))
+        sites = to_roi(
+            self.sites,
+            head.get("roi_y0", 0),
+            head.get("roi_x0", 0),
+            head.get("binning", 1),
+        )
         # Through the image's own transform, so squares follow however the
         # frame is placed and scaled: row-major puts data[row, col] at local
         # (col, row), and pixel centres are at +0.5.
@@ -98,14 +103,17 @@ class SiteOverlay:
                 self.labels.append(label)
 
 
-class TweezerDisplay(ImageDisplay):
+class TweezerDisplay(ImageApplet):
     """The Image Monitor with the accepted trap sites drawn over each frame."""
+
+    #: The marker drawn at each site, as :class:`SiteOverlay` takes it.
+    site_symbol = "s"
 
     _show_site_labels = PropertyAttribute("show_site_labels", False)
 
     def init_gui(self):
         super().init_gui()
-        self.overlay = SiteOverlay(self.plot)
+        self.overlay = SiteOverlay(self.view.plot, self.site_symbol)
         self._saved_version = None
         self._placed = None
         self.feed = ExperimentFeed()
@@ -129,10 +137,10 @@ class TweezerDisplay(ImageDisplay):
 
     def poll(self):
         super().poll()
-        head = getattr(self, "image_head", None)
+        head = self.view.frame()[1]
         labels = bool(self._show_site_labels)
         if head is not None and self._placed != (id(head), labels):
-            self.overlay.place(self.image_item, head, labels=labels)
+            self.overlay.place(self.view.image_item, head, labels=labels)
             self._placed = (id(head), labels)
 
     def closeEvent(self, event):

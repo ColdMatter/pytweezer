@@ -9,6 +9,7 @@ import tifffile
 
 from pytweezer.drivers import thorcam, tweezermonitorcam
 from pytweezer.drivers.camera_base import Camera, SimulatedCamera
+from pytweezer.drivers.camera_catalogue import camera_driver
 from pytweezer.drivers.imagemX2 import ImagEMX2Camera
 from pytweezer.drivers.orca_fusion import ORCAFusionCamera
 from pytweezer.drivers.orca_r2 import ORCAR2Camera
@@ -33,7 +34,7 @@ class BufferCamera(Camera):
     set_roi = set_trigger_source = set_exposure_time = setup_acquisition = (
         lambda self, *args: None
     )
-    start_acquisition = stop_acquisition = lambda self: None
+    start_acquisition = stop_acquisition = trigger = lambda self: None
 
 
 class RecordingImageClient:
@@ -289,3 +290,22 @@ def test_a_software_triggered_thorcam_restarts_one_frame_per_trigger():
         "auto_start": False,
     }
     assert driver._kept["trigger_source"] == "software"
+
+
+def test_catalogue_loads_the_hamcam_driver():
+    assert camera_driver("Rb HamCam") is ImagEMX2Camera
+
+
+@pytest.mark.parametrize(
+    ("has_external_trigger", "source"), [(True, "ext"), (False, "software")]
+)
+def test_a_camera_never_starts_free_running(has_external_trigger, source):
+    # A free-running camera floods the image server.
+    cls = type(
+        "Camera",
+        (thorcam.SimulatedThorLabsCamera,),
+        {"has_external_trigger": has_external_trigger},
+    )
+    camera = cls()
+    values = {control["name"]: control["value"] for control in camera.controls()}
+    assert values["trigger_source"] == source

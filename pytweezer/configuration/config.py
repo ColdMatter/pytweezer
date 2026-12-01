@@ -1,3 +1,4 @@
+import importlib
 import os
 import socket
 
@@ -62,21 +63,16 @@ port_iterator = iter(range(7278, 99999))
 get_next_port = lambda: int(next(port_iterator))
 
 
-SIMULATING = False  # set to True to run in simulation mode (no real devices, no real cameras, etc.)
-LOCAL = False
-
-#: Set to "server" by ``pytweezer-server`` and inherited by every process it starts.
-SERVER_ROLE_ENV = "PYTWEEZER_ROLE"
-#: A server session anywhere but SERVER_PC must not bind the lab's addresses or
-#: drive real hardware, so it simulates whatever SIMULATING says.
-SIMULATION_FORCED = (
-    os.environ.get(SERVER_ROLE_ENV) == "server"
-    and socket.gethostname().lower() != SERVER_PC.lower()
+#: A simulating process has simulated devices, hubs on this PC and "sim."-prefixed
+#: stream names, so nothing it does reaches the lab. It simulates if
+#: ``PYTWEEZER_SIMULATION=1`` (the tests set it; set it to simulate on the server
+#: PC), or if it is part of a ``pytweezer-server`` session (``PYTWEEZER_ROLE=server``)
+#: on any PC but SERVER_PC. Processes inherit both from whoever started them.
+ON_SERVER_PC = socket.gethostname().lower() == SERVER_PC.lower()
+SIMULATING = os.environ.get("PYTWEEZER_SIMULATION") == "1" or (
+    os.environ.get("PYTWEEZER_ROLE") == "server" and not ON_SERVER_PC
 )
-SIMULATING = SIMULATING or SIMULATION_FORCED
-SERVER_HOST = (
-    MACHINES[SERVER_PC]["address"] if (not SIMULATING and not LOCAL) else LOCALHOST
-)
+SERVER_HOST = LOCALHOST if SIMULATING else MACHINES[SERVER_PC]["address"]
 
 # Postgres + TimescaleDB holding monitor readings and experiment runs. Set
 # PYTWEEZER_DB_DSN to keep a real password out of the repository.
@@ -242,6 +238,8 @@ CONFIG = {
             "host": MACHINES["PH-BEAST"]["address"],
             "port": get_next_port(),
             "simulate": SIMULATING,
+            # A Zelux CS165MU whose firmware (v0.9.6) has no external trigger.
+            "has_external_trigger": False,
             "stream_name": "rb_thorcam2",
             "timeout": 5.0,
             "image_dir": "C:\\Users\\cafmot\\Documents\\TempCameraImages\\Driver",
@@ -270,6 +268,11 @@ CONFIG = {
                     "stream_name": "rb_hamcam",
                     "object_pixel_m": None,
                     "external_exposure": True,
+                    # FIXME: remove once the HamCam has a 1394b card and 9-pin cable.
+                    # Its cable is 6-pin (1394a) at the PC end, and at the fastest
+                    # readout (3) a full frame is more than that link carries: DCAM
+                    # loses frames (DCAMERR_LOSTFRAME). Speed 2 does not.
+                    "readout_speed": 2,
                     "timeout": 20.0,
                     "temperature_measurement": "rb_hamcam_temperature",
                     "temperature_interval_s": 30.0,
@@ -373,15 +376,16 @@ CONFIG = {
             "teardown": "close",
         },
     },
-    # Background database loggers. Each entry runs pytweezer/servers/logger_server.py,
-    # which builds the Logger subclass named by "logger" and polls it on "interval".
+    # Background database loggers. Like devices, each entry names its Logger
+    # subclass as "class" (a "module.path:ClassName" string); every entry runs
+    # pytweezer/servers/logger_server.py, which builds that class and polls it on
+    # "interval".
     # This is opt-in: nothing reaches the database unless a logger (or explicit
     # DBWriter/log() call) writes it.
     "Loggers": {
         "NI ADC Logger": {
             "run_at_startup": False,
-            "script": "../pytweezer/servers/logger_server.py",
-            "logger": "ni_adc",
+            "class": "pytweezer.loggers.ni_adc_logger:NIADCLogger",
             "host": SERVER_HOST,
             "interval": 1.0,
             "simulate": SIMULATING,
@@ -421,6 +425,14 @@ CONFIG = {
         },
     },
 }
+
+
+def load_class(path):
+    """Import and return the object named by a ``"module.path:ClassName"`` string."""
+    module_name, _, attr = path.partition(":")
+    if not attr:
+        raise ValueError(f"Class path {path!r} must be 'module.path:ClassName'")
+    return getattr(importlib.import_module(module_name), attr)
 
 
 def get_config():
