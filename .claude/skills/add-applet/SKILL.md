@@ -185,7 +185,9 @@ rules. For an applet:
 - **Let the display fill the window**: `setContentsMargins(0, 0, 0, 0)` on the
   outer layout.
 - **Put `subscriptions` and `configure` in the view-box context menu** with
-  the view's `add_menu_action(text, slot)`.
+  the view's `add_menu_action(text, slot)`. The views drop pyqtgraph's "X axis", "Y
+  axis" and "Plot Options" entries; a plot built outside `GUI/views/` calls
+  `trim_context_menu(plot_item)` (`GUI/views/context_menu.py`) to match.
 - **Colour curves with `self.stream_color(stream, index)`**: it cycles the
   shared palette and honours a per-stream colour the user set.
 - **Label axes with units**; `plot.addLegend()` once there are several curves.

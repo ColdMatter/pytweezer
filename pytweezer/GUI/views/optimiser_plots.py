@@ -14,6 +14,7 @@ from PyQt6 import QtCore
 from PyQt6.QtWidgets import QGridLayout, QLabel, QVBoxLayout, QWidget
 
 from pytweezer.GUI.theme import PLOT_BACKGROUND, plot_title_style, style_plot
+from pytweezer.GUI.views.context_menu import trim_context_menu
 
 _ACCENT = "#5b8def"
 _POINTS = "#9aa0b4"
@@ -333,6 +334,7 @@ def _plot(title, x_label, objective):
     plot.setMinimumSize(280, 200)
     plot.setTitle(title, **plot_title_style())
     style_plot(plot)
+    trim_context_menu(plot.getPlotItem())
     for axis in ("left", "bottom"):
         plot.getAxis(axis).enableAutoSIPrefix(False)
     plot.setLabel("bottom", x_label)

@@ -68,6 +68,7 @@ from pytweezer.GUI.theme import (
     PLOT_SYMBOL_SIZE,
     style_plot,
 )
+from pytweezer.GUI.views.context_menu import trim_context_menu
 from pytweezer.GUI.views.optimiser_plots import (
     OptimiserPlots,
     live_results,
@@ -230,6 +231,7 @@ class ResultsPanel(QWidget):
         controls.addStretch(1)
         self.plot = pg.PlotWidget(background=PLOT_BACKGROUND)
         style_plot(self.plot)
+        trim_context_menu(self.plot.getPlotItem())
         for axis in ("left", "bottom"):
             # Values are already in their display units.
             self.plot.getAxis(axis).enableAutoSIPrefix(False)

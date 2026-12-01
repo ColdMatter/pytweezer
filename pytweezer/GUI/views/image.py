@@ -7,6 +7,7 @@ from PyQt6 import QtCore, QtWidgets
 from PyQt6.QtGui import QAction
 
 from pytweezer.analysis.cloud_fit import frame_geometry
+from pytweezer.GUI.views.context_menu import trim_context_menu
 
 PATH_PEN = pg.mkPen("w", width=1)
 PATH_Z_VALUE = 10
@@ -94,6 +95,7 @@ class ImageView(QtWidgets.QWidget):
         self.graphics.scene().sigMouseMoved.connect(self.sig_mouse_moved)
 
         self.plot: pg.PlotItem = self.graphics.addPlot(row=1, col=1)
+        trim_context_menu(self.plot)
         self.set_units(units)
         if title is not None:
             self.plot.setTitle(title)
@@ -248,6 +250,7 @@ class ImageView(QtWidgets.QWidget):
         """
         if side == "top":
             side_plot = self.graphics.addPlot(row=0, col=1)
+            trim_context_menu(side_plot)
             side_plot.setFixedHeight(size)
             side_plot.setXLink(self.plot)
             side_plot.hideAxis("bottom")
@@ -257,6 +260,7 @@ class ImageView(QtWidgets.QWidget):
             self.graphics.ci.layout.setRowStretchFactor(1, 4)
         elif side == "left":
             side_plot = self.graphics.addPlot(row=1, col=0)
+            trim_context_menu(side_plot)
             side_plot.setFixedWidth(size)
             side_plot.setYLink(self.plot)
             side_plot.hideAxis("left")

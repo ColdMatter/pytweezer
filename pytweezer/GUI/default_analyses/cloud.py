@@ -35,6 +35,7 @@ from pytweezer.GUI.theme import (
     PLOT_SYMBOL_SIZE,
     style_plot,
 )
+from pytweezer.GUI.views.context_menu import trim_context_menu
 
 POINT_INDEX = "index"
 OUTLINE_PEN = pg.mkPen("w", width=1)
@@ -48,6 +49,7 @@ TIME_UNITS = ("s", "ms", "us", "µs", "ns")
 def themed_plot() -> pg.PlotWidget:
     plot = pg.PlotWidget(background=PLOT_BACKGROUND)
     style_plot(plot)
+    trim_context_menu(plot.getPlotItem())
     return plot
 
 

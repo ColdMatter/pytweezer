@@ -13,6 +13,7 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QFont
 
 from pytweezer.GUI.theme import CURVE_COLORS, plot_title_style, style_plot
+from pytweezer.GUI.views.context_menu import trim_context_menu
 from pytweezer.GUI.views.histogram import HistogramPlot
 
 TEXT_COLOUR = "#e6e6e6"
@@ -59,6 +60,7 @@ class TweezerLoadingPlots(QtWidgets.QWidget):
         self.site_plot = HistogramPlot("Each site", "photons")
         self.total_plot = HistogramPlot("All sites", "photons")
         self.map_plot = pg.PlotItem()
+        trim_context_menu(self.map_plot)
         self.plot_items = (self.site_plot, self.total_plot, self.map_plot)
         for plot in self.plot_items:
             win.addItem(plot)
