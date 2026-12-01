@@ -105,17 +105,18 @@ TRIGGER_POLARITY = Control(
     choices=("rise", "fall"),
 )
 BINNING = Control("binning", "Binning", "Binning & ROI", "integer", 1, minimum=1)
-#: Frames per second in internal trigger, so short exposures do not flood the
-#: ring buffer and the stream; external triggers ignore it.
-FRAME_RATE = Control(
-    "frame_rate",
-    "Frame rate (int.)",
+#: Rate live mode sends software triggers at, with the trigger source on
+#: ``"software"``; the camera's own internal trigger runs free.
+SOFTWARE_TRIGGER_RATE = Control(
+    "software_trigger_rate",
+    "Software trigger rate",
     "Exposure & trigger",
     "number",
     10.0,
-    unit="fps",
+    unit="Hz",
     si_unit="Hz",
-    minimum=0.0,
+    minimum=0.01,
+    maximum=1000.0,
 )
 ROI = (
     Control(
@@ -213,6 +214,7 @@ _SETTER_NAMES = {
     "trigger_polarity": "set_trigger_polarity",
     "gain": "set_gain",
     "binning": "set_binning",
+    "software_trigger_rate": "set_software_trigger_rate",
 }
 _ROI_NAMES = tuple(control.name for control in ROI)
 
@@ -250,9 +252,6 @@ class Camera(ABC):
     binning: int = 1
     #: Metres per unbinned sensor pixel at the atoms (sensor pitch over magnification); ``None`` if unknown.
     object_pixel_m: float | None = None
-    #: Whether the camera has an external trigger input. It starts on that
-    #: trigger, or on software triggers without one.
-    has_external_trigger: bool = True
     #: Sensor ``(width, height)`` in pixels, as :meth:`_sensor_shape` last read it; ``None`` if unknown.
     _sensor_size: tuple[int, int] | None = None
     #: The hardware's limits on the controls, as :meth:`_control_limits` last read them.
@@ -263,6 +262,9 @@ class Camera(ABC):
     #: A simulated camera's frames never reach the lab's image streams
     #: (see :class:`~pytweezer.servers.clients.GenericClient`).
     simulated = False
+    #: Whether the camera has an external trigger input. It starts on that
+    #: trigger, or on software triggers without one.
+    has_external_trigger: bool = True
 
     def __init__(
         self,
@@ -297,6 +299,7 @@ class Camera(ABC):
         self._live_thread: threading.Thread | None = None
         self._pacer_thread: threading.Thread | None = None
         self._live_stop = threading.Event()
+        self._software_trigger_rate = float(SOFTWARE_TRIGGER_RATE.default)
         self._live_args: tuple[int, float] = (1000, 0.05)
         # (frame number, peak value) of the saturated live frames of this acquisition.
         self._saturated: deque[tuple[int, int]] = deque(maxlen=1000)
@@ -365,11 +368,21 @@ class Camera(ABC):
         """
         raise NotImplementedError(f"{type(self).__name__} has no trigger polarity")
 
-    @abstractmethod
     def trigger(self) -> None:
-        """Send one software trigger: with the trigger source on ``"software"``,
-        the acquiring camera takes one frame. Live mode sends them at the
-        ``frame_rate`` control's rate."""
+        """Send the camera one software trigger."""
+        raise NotImplementedError(f"{type(self).__name__} has no software trigger")
+
+    def set_software_trigger_rate(self, rate: float) -> None:
+        """Set how many software triggers per second live mode sends while the
+        trigger source is ``"software"``.
+
+        Raises:
+            ValueError: If ``rate`` is not positive.
+        """
+        if not rate > 0:
+            raise ValueError(f"software trigger rate must be positive, not {rate!r}")
+        self._software_trigger_rate = float(rate)
+        self._keep(software_trigger_rate=self._software_trigger_rate)
 
     @abstractmethod
     def setup_acquisition(self, nframes: int, mode: str = "sequence") -> None:
@@ -832,8 +845,9 @@ class Camera(ABC):
     def start_live(self, buffer_frames: int = 1000, poll_s: float = 0.05) -> None:
         """Run free (see :meth:`arm`) and broadcast every new frame on the image stream.
 
-        With the trigger source on ``"software"``, live mode triggers the camera at
-        the ``frame_rate`` control's rate. A camera already live stays as it is.
+        While the trigger source is ``"software"``, a software trigger is sent
+        every 1 / ``software_trigger_rate`` seconds. A camera already live stays
+        as it is.
         """
         self.arm(buffer_frames)
         if self.is_live():
@@ -878,7 +892,7 @@ class Camera(ABC):
 
     def _pace_software_triggers(self) -> None:
         stop = self._live_stop
-        while not stop.wait(1.0 / self._software_trigger_rate()):
+        while not stop.wait(1.0 / self._software_trigger_rate):
             with self._lock:
                 if not (self._software_triggered() and self._acquisition_in_progress()):
                     continue
@@ -890,11 +904,6 @@ class Camera(ABC):
                         type(self).__name__,
                         exc_info=True,
                     )
-
-    def _software_trigger_rate(self) -> float:
-        """Live mode's software triggers per second: the ``frame_rate`` control's value."""
-        rate = self._kept.get("frame_rate")
-        return float(rate) if rate else FRAME_RATE.default
 
     def saturated_frames_since(self, start: int) -> list[tuple[int, int]]:
         """``(frame number, peak value)`` of each live frame from number ``start``
@@ -1021,8 +1030,8 @@ class SimulatedCamera(Camera):
     methods (beyond the :class:`Camera` interface) are not defined here; use
     :func:`simulated_camera_for` to auto-stub those for a particular driver.
 
-    While acquiring, frames "arrive" at :attr:`sim_frame_rate` per second, or one per
-    :meth:`trigger` with the trigger source on ``"software"``.
+    While acquiring, frames "arrive" at :attr:`sim_frame_rate` per second, or one
+    per :meth:`trigger` with the trigger source on ``"software"``.
     """
 
     simulated = True
@@ -1038,15 +1047,11 @@ class SimulatedCamera(Camera):
         object_pixel_m: float | None = None,
     ):
         self._shape = (256, 256)
-        self._sim_values: dict[str, Any] = {
-            "roi_height": 256,
-            "roi_width": 256,
-            "frame_rate": self.sim_frame_rate,
-        }
+        self._sim_values: dict[str, Any] = {"roi_height": 256, "roi_width": 256}
         self._nframes = 1
         self._running = False
-        self._triggers = 0
         self._started = 0.0
+        self._trigger_times: list[float] = []
         self._rng = np.random.default_rng()
         super().__init__(
             image_dir=image_dir,
@@ -1066,16 +1071,15 @@ class SimulatedCamera(Camera):
         return self.sim_sensor_size
 
     def _control_limits(self) -> dict[str, dict[str, Any] | None]:
-        return {
-            "binning": {"choices": [1, 2, 4]},
-            "frame_rate": {"minimum": 0.1, "maximum": 100.0},
-        }
+        return {"binning": {"choices": [1, 2, 4]}}
 
-    def set_frame_rate(self, rate: float) -> None:
-        """Frames per second while acquiring, as an internal trigger would give them."""
-        with self._lock:
-            self.sim_frame_rate = float(rate)
-            self._remember(frame_rate=self.sim_frame_rate)
+    def set_software_trigger_rate(self, rate: float) -> None:
+        super().set_software_trigger_rate(rate)
+        self._sim_values["software_trigger_rate"] = self._software_trigger_rate
+
+    def trigger(self) -> None:
+        if self._running:
+            self._trigger_times.append(time.monotonic())
 
     def _remember(self, **values: Any) -> None:
         """Keep ``values`` and hold them as what the simulated hardware reports."""
@@ -1114,11 +1118,6 @@ class SimulatedCamera(Camera):
         with self._lock:
             self._remember(trigger_polarity=polarity)
 
-    def trigger(self) -> None:
-        with self._lock:
-            if self._running:
-                self._triggers += 1
-
     def set_exposure_time(self, exposure: float) -> None:
         with self._lock:
             self._exposure = float(exposure)
@@ -1140,7 +1139,7 @@ class SimulatedCamera(Camera):
     def start_acquisition(self) -> None:
         self._running = True
         self._started = time.monotonic()
-        self._triggers = 0
+        self._trigger_times = []
 
     def stop_acquisition(self) -> None:
         self._running = False
@@ -1152,7 +1151,7 @@ class SimulatedCamera(Camera):
         if not self._running:
             return 0
         if self._software_triggered():
-            return self._triggers
+            return len(self._trigger_times)
         return int((time.monotonic() - self._started) * self.sim_frame_rate)
 
     def _read_range(self, start: int, stop: int) -> np.ndarray:
@@ -1161,7 +1160,12 @@ class SimulatedCamera(Camera):
     def _read_range_timed(
         self, start: int, stop: int
     ) -> tuple[np.ndarray, list[float]]:
-        times = [self._started + i / self.sim_frame_rate for i in range(start, stop)]
+        if self._software_triggered():
+            times = self._trigger_times[start:stop]
+        else:
+            times = [
+                self._started + i / self.sim_frame_rate for i in range(start, stop)
+            ]
         return self._read_range(start, stop), times
 
     def settings(self) -> dict:

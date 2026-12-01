@@ -40,12 +40,7 @@ EXPOSURE_MODE = Control(
 )
 
 #: DCAM ``trigger_active`` for each external exposure mode.
-#: DCAM attribute of the internal trigger's frame period, in seconds.
-FRAME_INTERVAL = "internal_frame_interval"
-
 _TRIGGER_ACTIVE = {"edge": 1, "level": 2}
-#: DCAM ``trigger_global_exposure`` value for global reset.
-_GLOBAL_RESET = 5
 
 
 def set_dcam_exposure_mode(camera: DCAMCamera, mode: str) -> None:
@@ -249,10 +244,6 @@ class HamamatsuCamera(Camera):
         external_exposure: Start in :meth:`set_external_exposure_mode` (the
             trigger pulse sets each exposure); otherwise the camera starts on the
             external trigger with DCAM's own trigger activation.
-        global_reset: Put a rolling-shutter sensor (the ORCA-Fusion) in global
-            reset: every row starts exposing together on the trigger, but rows still
-            end in turn as they are read out, so the light must be off by then for
-            an even exposure. A camera without the setting fails to start with it.
         object_pixel_m: Metres per unbinned sensor pixel at the atoms.
         temperature_measurement: Database measurement the sensor temperature is
             written to every ``temperature_interval_s``; None to not monitor it.
@@ -263,9 +254,6 @@ class HamamatsuCamera(Camera):
 
     model_prefix: str
     default_timeout: float
-    #: The frame rate of a camera without DCAM's internal frame interval (the
-    #: ORCA-R2), which it can reach only through live mode's software triggers.
-    _paced_rate: float = 10.0
 
     def __init__(
         self,
@@ -274,7 +262,6 @@ class HamamatsuCamera(Camera):
         stream_name: str | None = None,
         serial_number: str | None = None,
         external_exposure: bool = False,
-        global_reset: bool = False,
         object_pixel_m: float | None = None,
         temperature_measurement: str | None = None,
         temperature_interval_s: float = 30.0,
@@ -291,11 +278,6 @@ class HamamatsuCamera(Camera):
         )
         if external_exposure:
             self.set_external_exposure_mode()
-        if global_reset:
-            with self._lock, self._backend.pausing_acquisition():
-                self._backend.set_attribute_value(
-                    "trigger_global_exposure", _GLOBAL_RESET
-                )
         self.read_controls()
         if temperature_measurement is not None:
             self._temperature_monitor = TemperatureMonitor(
@@ -343,10 +325,6 @@ class HamamatsuCamera(Camera):
         values = read_dcam_controls(self._backend)
         self.roi_origin = (values["roi_x0"], values["roi_y0"])
         self.binning = values["binning"]
-        if self._hardware_interval():
-            values["frame_rate"] = 1.0 / float(self._read_attribute(FRAME_INTERVAL))
-        else:
-            values["frame_rate"] = self._paced_rate
         return values
 
     def set_roi(self, x0: int, width: int, y0: int, height: int):
@@ -367,32 +345,7 @@ class HamamatsuCamera(Camera):
         valid = getattr(self._backend, "_valid_binnings", None)
         if valid:
             limits["binning"] = {"choices": [int(b) for b in valid]}
-        interval = self._backend.get_attribute(FRAME_INTERVAL, error_on_missing=False)
-        if interval is None or not interval.writable or interval.min <= 0:
-            limits["frame_rate"] = {"minimum": 0.01, "maximum": 1000.0}
-        else:
-            limits["frame_rate"] = {
-                "minimum": 1.0 / float(interval.max),
-                "maximum": 1.0 / float(interval.min),
-            }
         return limits
-
-    def _hardware_interval(self) -> bool:
-        interval = self._backend.get_attribute(FRAME_INTERVAL, error_on_missing=False)
-        return interval is not None and interval.writable and interval.min > 0
-
-    def set_frame_rate(self, rate: float):
-        """Set the frame rate: DCAM's internal frame interval where the camera has
-        one, otherwise the rate live mode sends software triggers at (with the
-        trigger source on ``"software"``)."""
-        if not self._hardware_interval():
-            self._paced_rate = float(rate)
-            self._keep(frame_rate=self._paced_rate)
-            return
-        with self._lock, self._backend.pausing_acquisition(clear=True):
-            self._backend.set_attribute_value(FRAME_INTERVAL, 1.0 / float(rate))
-            interval = self._read_attribute(FRAME_INTERVAL)
-            self._keep(frame_rate=1.0 / float(interval))
 
     def set_trigger_source(self, source: str):
         with self._lock:
@@ -444,3 +397,9 @@ class HamamatsuCamera(Camera):
 
     def trigger(self):
         self._backend.send_software_trigger()
+
+    def get_all_attribute_values(self) -> dict:
+        """Every readable DCAM attribute's current value, enums as their text labels."""
+        with self._lock:
+            values = self._backend.get_all_attribute_values(enum_as_str=True)
+        return values.as_dict(style="flat")

@@ -1,15 +1,15 @@
+import contextlib
 from typing import Any
 
 import numpy as np
 import pylablib as pll
 import pylablib.devices.Thorlabs as thorcam
-from pylablib.devices.Thorlabs.TLCamera import lib as tl_lib
 
 from pytweezer.drivers.camera_base import (
     BINNING,
     EXPOSURE,
-    FRAME_RATE,
     ROI,
+    SOFTWARE_TRIGGER_RATE,
     TRIGGER_POLARITY,
     Camera,
     gain,
@@ -25,23 +25,6 @@ TRIGGER_SOURCES = ("int", "ext", "bulb", "software")
 INTERNAL_TRIGGER_SOURCES = ("int", "software")
 
 
-class _TLCamera(thorcam.ThorlabsTLCamera):
-    """pylablib's Thorlabs camera, taking one frame per :meth:`send_software_trigger`
-    while :attr:`software_triggered` is set.
-
-    pylablib's ``"int"`` is the SDK's software-triggered mode started free-running;
-    this starts it with one frame per trigger instead, including when pylablib
-    restarts the acquisition after changing a setting.
-    """
-
-    software_triggered = False
-
-    def start_acquisition(self, **kwargs):
-        if self.software_triggered:
-            kwargs.update(frames_per_trigger=1, auto_start=False)
-        super().start_acquisition(**kwargs)
-
-
 class ThorCam(Camera):
     """ThorLabs shim: translates the generic :class:`Camera` interface to the
     ThorLabs camera's pylablib driver, plus any camera-specific controls."""
@@ -50,9 +33,9 @@ class ThorCam(Camera):
 
     CONTROLS = (
         EXPOSURE,
-        FRAME_RATE,
         trigger_source(TRIGGER_SOURCES),
         TRIGGER_POLARITY,
+        SOFTWARE_TRIGGER_RATE,
         gain("Gain", "number", unit="dB", minimum=0),
         BINNING,
         *ROI,
@@ -60,6 +43,9 @@ class ThorCam(Camera):
 
     #: Frequency of the camera's frame timestamp clock in Hz; ``None`` if it reports none.
     _timestamp_clock_hz: float | None = None
+    #: The SDK has no software trigger mode: ``"software"`` is its internal
+    #: trigger taking one frame per software trigger.
+    _sdk_software_mode: bool = False
 
     def __init__(
         self,
@@ -79,8 +65,8 @@ class ThorCam(Camera):
         Args:
             serial_number: Camera to open; ``None`` opens the first one found.
             trigger_mode: ``"int"``, ``"ext"``, ``"bulb"`` (the trigger pulse sets
-                each exposure) or ``"software"``; ``None`` keeps the trigger the
-                camera starts on (see :class:`Camera`).
+                each exposure) or ``"software"`` (see :meth:`trigger`); ``None``
+                keeps the trigger the camera starts on (see :class:`Camera`).
             trigger_polarity: ``"rise"`` (active high) or ``"fall"``; applied only
                 on a camera with an external trigger.
             binning: Square binning, keeping the camera's ROI.
@@ -117,7 +103,7 @@ class ThorCam(Camera):
             serial = self.serial_number
             if serial is None:
                 serial = thorcam.list_cameras_tlcam()[0]
-            camera = _TLCamera(serial=serial)
+            camera = thorcam.ThorlabsTLCamera(serial=serial)
             camera.open()
         except Exception as exc:
             self._backend = None
@@ -133,9 +119,8 @@ class ThorCam(Camera):
         backend = self._backend
         values = {
             "exposure": float(backend.get_exposure()),
-            "trigger_source": self._trigger_source(),
+            "trigger_source": self._trigger_mode(),
             "gain": float(backend.get_gain()),
-            "frame_rate": self._frame_rate(),
             **roi_controls(backend.get_roi()),
         }
         if self.has_external_trigger:
@@ -144,34 +129,42 @@ class ThorCam(Camera):
         self.binning = values["binning"]
         return values
 
-    # pylablib itself pauses the acquisition for the trigger, ROI and binning
-    # settings.
+    @contextlib.contextmanager
+    def _acquisition_paused(self):
+        """Stop a running acquisition for the block, then restart it as
+        :meth:`start_acquisition` would. pylablib pauses for the trigger, ROI and
+        binning settings itself, but restarts free-running, which would end
+        software triggering."""
+        running = self._backend.acquisition_in_progress()
+        with self._backend.pausing_acquisition(start_after=False):
+            yield
+        if running:
+            self.start_acquisition()
+
+    def _trigger_mode(self) -> str:
+        mode = self._backend.get_trigger_mode()
+        return "software" if self._sdk_software_mode and mode == "int" else mode
 
     def set_roi(self, x0: int, width: int, y0: int, height: int):
-        with self._lock:
+        with self._lock, self._acquisition_paused():
             *_, hbin, vbin = self._backend.get_roi()
             roi = self._backend.set_roi(x0, x0 + width, y0, y0 + height, hbin, vbin)
             return self._keep_roi(roi)
 
     def set_trigger_source(self, source: str):
-        with self._lock:
-            software = source == "software"
-            self._backend.software_triggered = software
-            self._backend.set_trigger_mode("int" if software else source)
-            self._keep(trigger_source=self._trigger_source())
-
-    def _trigger_source(self) -> str:
-        if self._backend.software_triggered:
-            return "software"
-        return self._backend.get_trigger_mode()
-
-    def trigger(self):
-        self._backend.send_software_trigger()
+        """pylablib's ``"int"``, ``"ext"`` or ``"bulb"``, or ``"software"``."""
+        with self._lock, self._acquisition_paused():
+            self._sdk_software_mode = source == "software"
+            self._backend.set_trigger_mode("int" if self._sdk_software_mode else source)
+            self._keep(trigger_source=self._trigger_mode())
 
     def set_trigger_polarity(self, polarity: str):
         """``"rise"`` (active high) or ``"fall"`` (active low)."""
-        with self._lock:
+        with self._lock, self._acquisition_paused():
             self._keep(trigger_polarity=self._backend.setup_ext_trigger(polarity))
+
+    def trigger(self):
+        self._backend.send_software_trigger()
 
     def set_exposure_time(self, exposure: float):
         # pylablib does not pause the acquisition for this.
@@ -180,17 +173,14 @@ class ThorCam(Camera):
 
     def set_binning(self, binning: int):
         """Bin ``binning`` x ``binning`` pixels together, keeping the ROI."""
-        self._rebin_keeping_roi(binning)
+        with self._lock, self._acquisition_paused():
+            self._rebin_keeping_roi(binning)
 
     def _control_limits(self) -> dict[str, dict[str, Any] | None]:
         with self._lock:
             horizontal, _ = self._backend.get_roi_limits()
-            slowest, fastest = tl_lib.tl_camera_get_frame_rate_control_value_range(
-                self._backend.handle
-            )
         return {
             "binning": {"maximum": int(horizontal.maxbin)},
-            "frame_rate": {"minimum": float(slowest), "maximum": float(fastest)},
             "trigger_source": {
                 "choices": list(
                     TRIGGER_SOURCES
@@ -200,17 +190,6 @@ class ThorCam(Camera):
             },
             "trigger_polarity": {} if self.has_external_trigger else None,
         }
-
-    def _frame_rate(self) -> float:
-        """The frame rate, from the camera's frame period."""
-        return 1.0 / float(self._backend.get_frame_timings().frame_period)
-
-    def set_frame_rate(self, rate: float):
-        """Set the frame rate of the internal trigger, and of live mode's software
-        triggers, clamped to what the camera allows."""
-        with self._lock:
-            self._backend.set_frame_period(1.0 / float(rate))
-            self._keep(frame_rate=self._frame_rate())
 
     def set_gain(self, gain: float):
         """Set the analogue gain in dB, truncated to the range the camera allows.
@@ -224,7 +203,10 @@ class ThorCam(Camera):
         self._backend.setup_acquisition(int(nframes))
 
     def start_acquisition(self):
-        self._backend.start_acquisition()
+        if self._sdk_software_mode:
+            self._backend.start_acquisition(frames_per_trigger=1, auto_start=False)
+        else:
+            self._backend.start_acquisition()
 
     def stop_acquisition(self):
         self._backend.stop_acquisition()
@@ -234,7 +216,7 @@ class ThorCam(Camera):
         with self._lock:
             settings = {
                 "serial_number": self.serial_number,
-                "trigger_mode": self._trigger_source(),
+                "trigger_mode": self._trigger_mode(),
                 "binning": list(backend.get_roi()[4:6]),
                 "gain_db": backend.get_gain(),
                 "exposure_s": backend.get_exposure(),

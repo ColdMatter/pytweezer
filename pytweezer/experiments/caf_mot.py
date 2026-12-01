@@ -7,7 +7,7 @@ import time
 import numpy as np
 
 from pytweezer.analysis.cloud_fit import SPECIES_MASS_AMU, fit_frames, frame_counts
-from pytweezer.drivers.orca import ORCACamera
+from pytweezer.drivers.orca_fusion import ORCAFusionCamera
 from pytweezer.experiment import Bool, Device, Integer, Number
 from pytweezer.experiment.motmaster import MotMaster, MotMasterExperiment
 from pytweezer.logging_utils import get_logger
@@ -37,7 +37,7 @@ class CaFMOT(MotMasterExperiment):
     analyses = ("cloud_fit", "cloud_temperature")
 
     caf = MotMaster("CaF MotMaster", script="0. MOT")
-    cafmot_cam: ORCACamera = Device("CaFMOT Cam")
+    cafmot_cam: ORCAFusionCamera = Device("CaFMOT Cam")
 
     iterations = Integer(
         1,

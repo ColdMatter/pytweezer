@@ -7,7 +7,7 @@ import math
 import numpy as np
 
 from pytweezer.drivers.imagemX2 import ImagEMX2Camera
-from pytweezer.drivers.orca import ORCACamera
+from pytweezer.drivers.orca_fusion import ORCAFusionCamera
 from pytweezer.experiment import Choice, Device, Number
 from pytweezer.experiment.motmaster import MotMaster, MotMasterExperiment
 from pytweezer.experiments.load_tweezers import (
@@ -47,7 +47,7 @@ class MergeCaFTweezer(SlmArray, MotMasterExperiment):
     caf = MotMaster("CaF MotMaster", script="MERGE.CaFTweezer", linked=True)
 
     hamcam: ImagEMX2Camera = Device("Rb HamCam")
-    cafmot_cam: ORCACamera = Device("CaFMOT Cam")
+    cafmot_cam: ORCAFusionCamera = Device("CaFMOT Cam")
 
     slm_settle_time = Number(1, unit="s", min=0, group="Array")
     hamcam_gain = Number(

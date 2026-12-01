@@ -5,7 +5,6 @@ import pytest
 
 from pytweezer.drivers import camera_base
 from pytweezer.drivers.camera_base import SimulatedCamera
-from tests.helpers import until
 
 
 class Clock:
@@ -140,18 +139,18 @@ def test_live_mode_can_be_left_and_entered_again(camera):
     assert camera._acquisition_in_progress()
 
 
-@pytest.fixture
-def software_triggered_camera():
-    camera = SimulatedCamera(timeout=1.0)
-    camera.set_trigger_source("software")
-    yield camera
-    camera.close()
-
-
-def test_live_mode_triggers_a_software_triggered_camera_at_its_frame_rate(
-    software_triggered_camera,
+@pytest.mark.parametrize(("source", "triggered"), [("software", True), ("int", False)])
+def test_live_mode_sends_software_triggers_only_on_the_software_source(
+    camera, monkeypatch, source, triggered
 ):
-    camera = software_triggered_camera
-    camera.set_frame_rate(50.0)
+    triggers = []
+    monkeypatch.setattr(camera, "trigger", lambda: triggers.append(1))
+    camera.set_trigger_source(source)
+    camera.set_software_trigger_rate(200.0)
     camera.start_live()
-    assert until(lambda: camera.frames_acquired() >= 3)
+    for _ in range(100):
+        if len(triggers) >= 3:
+            break
+        time.sleep(0.01)
+    camera.stop_live()
+    assert (len(triggers) >= 3) is triggered
