@@ -1,0 +1,237 @@
+{
+  "uid": "pytweezer-saved-parameters",
+  "title": "pytweezer saved parameters",
+  "tags": [
+    "pytweezer"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "1m",
+  "time": {
+    "from": "now-30d",
+    "to": "now"
+  },
+  "links": [
+    {
+      "title": "pytweezer",
+      "type": "dashboards",
+      "tags": [
+        "pytweezer"
+      ],
+      "asDropdown": false,
+      "includeVars": false,
+      "keepTime": true
+    }
+  ],
+  "annotations": {
+    "list": []
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "key",
+        "label": "Parameter",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "pytweezer"
+        },
+        "query": "SELECT DISTINCT field FROM readings WHERE $__timeFilter(time) AND measurement = 'saved_parameters' ORDER BY 1",
+        "definition": "SELECT DISTINCT field FROM readings WHERE $__timeFilter(time) AND measurement = 'saved_parameters' ORDER BY 1",
+        "refresh": 2,
+        "multi": true,
+        "includeAll": false,
+        "sort": 1,
+        "current": {},
+        "options": [],
+        "hide": 0
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Objective at accepted values",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pytweezer"
+      },
+      "description": "What each accepted optimiser run reached (its objective, e.g. fidelity or score), when its values were accepted. One line per objective and optimiser.",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "pytweezer"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT time, field || ' (' || coalesce(tags->>'optimiser', 'run ' || (tags->>'rid')) || ')' AS metric, value FROM readings WHERE $__timeFilter(time) AND measurement = 'optimiser_objective' ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "lineInterpolation": "linear",
+            "showPoints": "always",
+            "pointSize": 7,
+            "spanNulls": true,
+            "lineWidth": 2
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Saved value",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pytweezer"
+      },
+      "description": "The value in effect over time, one step per change. Accepted optimiser values and hand edits alike; the table below says which.",
+      "gridPos": {
+        "x": 0,
+        "y": 9,
+        "w": 24,
+        "h": 12
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "pytweezer"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "WITH r AS (SELECT time, field, value FROM readings WHERE measurement = 'saved_parameters' AND field IN ($key)) SELECT time, field AS metric, value FROM r WHERE $__timeFilter(time) UNION ALL SELECT $__timeFrom()::timestamptz, field, value FROM (SELECT DISTINCT ON (field) field, value FROM r WHERE time < $__timeFrom() ORDER BY field, time DESC) before UNION ALL SELECT $__timeTo()::timestamptz, field, value FROM (SELECT DISTINCT ON (field) field, value FROM r WHERE time <= $__timeTo() ORDER BY field, time DESC) latest ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "lineInterpolation": "stepAfter",
+            "showPoints": "always",
+            "pointSize": 6,
+            "spanNulls": true,
+            "lineWidth": 2
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 3,
+      "type": "table",
+      "title": "Changes",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pytweezer"
+      },
+      "description": "Every change in the range, newest first. rid links to the run that made it.",
+      "gridPos": {
+        "x": 0,
+        "y": 21,
+        "w": 24,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "pytweezer"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT c.time, c.field AS parameter, c.old, c.new, c.tags->>'who' AS who, c.tags->>'reason' AS reason, r.rid, (extract(epoch FROM r.t_start - w.margin) * 1000)::bigint AS from_ms, CASE WHEN r.rid IS NOT NULL THEN (extract(epoch FROM coalesce(r.t_end, now()) + w.margin) * 1000)::bigint END AS to_ms FROM (SELECT time, field, value AS new, lag(value) OVER (PARTITION BY field ORDER BY time) AS old, tags FROM readings WHERE measurement = 'saved_parameters' AND field IN ($key)) c LEFT JOIN runs r ON r.rid = nullif(c.tags->>'rid', '')::int LEFT JOIN LATERAL (SELECT greatest((coalesce(r.t_end, now()) - r.t_start) * 0.1, interval '30 seconds') AS margin) w ON true WHERE $__timeFilter(c.time) ORDER BY c.time DESC"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "rid"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Open run ${__data.fields.rid}",
+                    "url": "/d/pytweezer-run?var-rid=${__data.fields.rid}&from=${__data.fields.from_ms}&to=${__data.fields.to_ms}"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "from_ms"
+            },
+            "properties": [
+              {
+                "id": "custom.hidden",
+                "value": true
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "to_ms"
+            },
+            "properties": [
+              {
+                "id": "custom.hidden",
+                "value": true
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

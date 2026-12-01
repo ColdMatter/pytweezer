@@ -35,6 +35,12 @@ logger = get_logger(__name__)
 
 Value = float | int | bool | str | list[Any]
 
+#: The ``readings`` measurement that Grafana plots saved-parameter changes from.
+READINGS_MEASUREMENT = "saved_parameters"
+#: Where an accepted optimiser run's objective goes: one field per objective name.
+OBJECTIVE_MEASUREMENT = "optimiser_objective"
+LOG_FILENAME = "saved_parameters_log.jsonl"
+
 
 class SavedParameterError(ValueError):
     """A saved-parameter request that can't be carried out."""
@@ -62,6 +68,18 @@ class SavedParameterChange(BaseModel):
     new: Value
     reason: str
     rid: int | None = None
+
+    def reading(self, simulated: bool = False) -> tuple[str, dict, dict, datetime]:
+        """The ``DBWriter.write`` arguments that put this change in ``readings``.
+
+        An array value is not a numeric field, so the writer drops it.
+        """
+        tags: dict[str, Any] = {"who": self.who, "reason": self.reason}
+        if self.rid is not None:
+            tags["rid"] = self.rid
+        if simulated:
+            tags["simulated"] = True
+        return READINGS_MEASUREMENT, {self.key: self.new}, tags, self.time
 
 
 class SavedParameterState(BaseModel):

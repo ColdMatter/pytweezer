@@ -213,6 +213,19 @@ To log a value a device driver already has (e.g. a camera temperature), give
 the driver its own `DBWriter` and write from inside the driver. Don't write a
 Logger for it.
 
+The Experiment Manager writes every scalar saved-parameter change (an accepted
+optimiser result included) to measurement `saved_parameters`, one field per key,
+tagged with `who`, `reason` and, when a run made it, `rid`. Pick it in the
+overview dashboard's **Measurement** menu to see how a value moved over time.
+Accepting an optimiser run also writes the objective it reached (the run's
+`proposed_objective`) to measurement `optimiser_objective`, one field per
+objective name (`score`, `fidelity`, ...), tagged with `optimiser`, `rid` and
+`who`. The *pytweezer saved parameters* dashboard plots both. Runs accepted
+before this was added have no objective there; their per-point objectives are
+in `points.scalars`.
+Array and text parameters are not written. Changes from before this was added
+are loaded by `pytweezer-db-backfill` (section 5).
+
 ## 4. Writing a Logger
 
 A **Logger owns its own data source**, such as an NI DAQ, a serial sensor or a
@@ -258,6 +271,9 @@ rerun:
 uv run pytweezer-db-backfill            # the configured data root
 uv run pytweezer-db-backfill --root D:/data
 ```
+
+The same command also loads the saved-parameter changes from the data root's
+`saved_parameters_log.jsonl` into `readings`, skipping any already there.
 
 ## 6. Reading it back
 
