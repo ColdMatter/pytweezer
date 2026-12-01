@@ -16,7 +16,7 @@ APPLET_SETTINGS = {
     "exposure": 20e-3,
     "exposure_mode": "level",
     "trigger_source": "ext",
-    "trigger_polarity": "fall",
+    "trigger_polarity": "rise",
 }
 
 
