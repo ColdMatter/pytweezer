@@ -27,13 +27,6 @@ MACHINES = {
         "os": "windows",
         "launcher": "client",
     },
-    "twalker-laptop": {
-        "address": "100.101.42.103",
-        "user": "twalker",
-        "repo": "/home/twalker/RbCaF/pytweezer",
-        "os": "linux",
-        "launcher": None,
-    },
 }
 LOCALHOST = "127.0.0.1"
 
