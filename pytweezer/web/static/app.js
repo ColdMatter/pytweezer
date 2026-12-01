@@ -2,6 +2,7 @@
 import { devicesPage } from "./devices.js";
 import { imagePage } from "./image.js";
 import { livePlotPage } from "./liveplot.js";
+import { optimisersPage } from "./optimisers.js";
 import { queuePage } from "./queue.js";
 import { resultsPage } from "./results.js";
 import { streamsPage } from "./streams.js";
@@ -9,6 +10,7 @@ import { streamsPage } from "./streams.js";
 const pages = {
   queue: queuePage,
   results: resultsPage,
+  optimisers: optimisersPage,
   devices: devicesPage,
   image: imagePage,
   liveplot: livePlotPage,

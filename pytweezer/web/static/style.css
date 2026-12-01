@@ -300,7 +300,6 @@ svg.plot { display: block; width: 100%; height: auto; font-size: 10px; }
 .plot-empty { fill: var(--muted); font-size: 12px; }
 pre.description { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; color: var(--text); }
 a.grafana { display: inline-block; margin-top: 8px; color: var(--accent); }
-nav button { font-size: 14px; }
 .recipe-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 0 6px; }
 .recipe-heading h3 { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .recipe-heading button { flex: none; }
@@ -320,7 +319,6 @@ label.choice { display: flex; align-items: center; gap: 10px; padding: 6px 0; ov
 label.choice input[type="checkbox"] { width: 20px; height: 20px; flex: none; }
 label.choice input[type="number"] { margin-left: auto; width: 8em; }
 button.primary.wide { width: 100%; margin-top: 12px; padding: 12px; }
-nav button { font-size: 13px; }
 
 /* Review before queuing */
 #review-dialog { display: none; flex-direction: column; }
@@ -336,3 +334,16 @@ nav button { font-size: 13px; }
 .dialog-foot button { flex: 1; padding: 12px; }
 .review-facts, .review-args { grid-template-columns: max-content 1fr; font-size: 14px; }
 #review-body h3 { margin: 12px 0 4px; font-size: 13px; color: var(--muted); }
+
+/* Optimisers */
+#optimisers-back { margin-bottom: 12px; }
+#optimisers-detail .task { margin-bottom: 10px; }
+.section-title { margin: 0 0 8px; font-size: 13px; color: var(--muted); font-weight: 600; }
+.proposals { display: flex; flex-direction: column; gap: 4px; }
+label.proposal { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--bg); }
+label.proposal input { width: 20px; height: 20px; grid-row: span 2; }
+.proposal-key { font-family: ui-monospace, monospace; font-size: 13px; overflow-wrap: anywhere; }
+.proposal-values { font-size: 14px; }
+#optimisers-detail button.recipe { margin-top: 8px; }
+/* Seven tabs fit a 360 px phone: widths follow the labels, text shrinking with the screen. */
+nav button { flex: 1 1 auto; min-width: 0; padding: 0 1px; font-size: min(12.5px, 3vw); letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; }

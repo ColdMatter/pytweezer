@@ -13,24 +13,16 @@ import pyqtgraph as pg
 from PyQt6 import QtCore
 from PyQt6.QtWidgets import QGridLayout, QLabel, QVBoxLayout, QWidget
 
+from pytweezer.experiment.optimiser_curves import (
+    evaluation_curves,
+    stage_titles,
+    staged_curves,
+)
 from pytweezer.GUI.theme import PLOT_BACKGROUND, plot_title_style, style_plot
 
 _ACCENT = "#5b8def"
 _POINTS = "#9aa0b4"
 _PLOT_COLUMNS = 2
-#: Results plotted; per-setting results are added for Bayesian runs.
-PLOTTED = ["stage", "setting", "objective", "reference"]
-
-
-def live_results(points: list[dict], names: list[str]) -> dict[str, np.ndarray]:
-    """``{name: one value per point}`` from the feed's points, in point order; NaN where missing."""
-    ordered = sorted(points, key=lambda point: point["index"])
-    return {
-        name: np.array(
-            [float(point.get("scalars", {}).get(name, np.nan)) for point in ordered]
-        )
-        for name in names
-    }
 
 
 class OptimiserPlots(QWidget):
@@ -59,7 +51,8 @@ class OptimiserPlots(QWidget):
         Args:
             key: Identifies the run drawn; ``None`` clears the plots.
             schema: The optimiser's schema, as ``Experiment.schema()`` gives it.
-            results: ``{name: one value per point}``, at least :func:`plotted_names`.
+            results: ``{name: one value per point}``, at least
+                :func:`~pytweezer.experiment.optimiser_curves.plotted_names`.
             constants: The run's constants, for its ``proposed.*`` values.
             error: Why the run's file could not be read, shown instead of plots.
         """
@@ -116,20 +109,12 @@ class _StagedPlots:
 
     def __init__(self, key, schema):
         self.key = key
-        optimiser = schema["optimiser"]
-        setting_units = optimiser.get("setting_units") or [["", 1.0]] * len(
-            optimiser["settings"]
-        )
+        self.optimiser = schema["optimiser"]
         self.stages = []
         self.widgets = []
-        for index, (setting, saved, (unit, scale)) in enumerate(
-            zip(
-                optimiser["settings"], optimiser["proposes"], setting_units, strict=True
-            )
-        ):
-            title = f"Stage {index + 1}: {setting} → {saved}"
-            plot = _plot(title, setting, optimiser["objective"])
-            plot.setLabel("bottom", setting, units=unit or None)
+        for stage in stage_titles(self.optimiser):
+            plot = _plot(stage["title"], stage["setting"], self.optimiser["objective"])
+            plot.setLabel("bottom", stage["setting"], units=stage["unit"] or None)
             shots = plot.plot(
                 [], [], pen=None, symbol="o", symbolSize=6, symbolBrush=_POINTS
             )
@@ -147,12 +132,12 @@ class _StagedPlots:
             plot.addItem(line)
             self.stages.append(
                 _StagePlot(
-                    title,
-                    setting,
-                    saved,
-                    unit,
-                    float(scale),
-                    optimiser.get("units", {}).get(saved, ""),
+                    stage["title"],
+                    stage["setting"],
+                    stage["saved"],
+                    stage["unit"],
+                    stage["scale"],
+                    stage["saved_unit"],
                     plot,
                     shots,
                     means,
@@ -163,34 +148,20 @@ class _StagedPlots:
             self.widgets.append(plot)
 
     def update(self, results, constants) -> bool:
-        stages = np.asarray(results.get("stage", []))
-        settings = np.asarray(results.get("setting", []), dtype=float)
-        objectives = np.asarray(results.get("objective", []), dtype=float)
-        references = np.asarray(
-            results.get("reference", np.full(len(settings), np.nan)), dtype=float
-        )
-        for index, stage in enumerate(self.stages):
-            here = stages == index
-            reference = _first_finite(references[here])
-            self._show_reference(stage, reference)
-            origin = 0.0 if reference is None else reference
-            x = (settings[here] - origin) / stage.scale
-            y = objectives[here]
-            stage.shots.setData(x, y)
-            means_x = np.unique(x)
-            means_y = np.array([np.nanmean(y[x == value]) for value in means_x])
-            stage.means.setData(means_x, means_y)
-            value = constants.get(f"proposed.{stage.saved}")
-            if value is None:
+        curves = staged_curves(self.optimiser, results, constants)
+        for stage, curve in zip(self.stages, curves, strict=True):
+            self._show_reference(stage, curve["reference"])
+            stage.shots.setData(curve["x"], curve["y"])
+            stage.means.setData(curve["means_x"], curve["means_y"])
+            if curve["chosen"] is None:
                 stage.chosen.setData([], [])
                 stage.line.setVisible(False)
                 continue
-            value = (float(value) - origin) / stage.scale
-            at_value = np.isclose(means_x, value)
-            stage.chosen.setData(means_x[at_value], means_y[at_value])
-            stage.line.setValue(value)
+            at_value = np.isclose(curve["means_x"], curve["chosen"])
+            stage.chosen.setData(curve["means_x"][at_value], curve["means_y"][at_value])
+            stage.line.setValue(curve["chosen"])
             stage.line.setVisible(True)
-        return len(objectives) > 0
+        return len(results.get("objective", [])) > 0
 
     @staticmethod
     def _show_reference(stage, reference):
@@ -205,22 +176,15 @@ class _StagedPlots:
         stage.plot.setLabel("bottom", f"Δ{stage.setting}", units=stage.unit or None)
 
 
-def _first_finite(values: np.ndarray) -> float | None:
-    finite = values[np.isfinite(values)]
-    return float(finite[0]) if len(finite) else None
-
-
 class _EvaluationPlots:
     """The objective per evaluation with the best so far, and against each setting."""
 
     def __init__(self, key, schema):
         self.key = key
-        optimiser = schema["optimiser"]
-        self.goal = optimiser["goal"]
-        self.settings = optimiser["settings"]
+        optimiser = self.optimiser = schema["optimiser"]
         objective = optimiser["objective"]
         progress = _plot(
-            f"Objective per evaluation; best so far ({self.goal})",
+            f"Objective per evaluation; best so far ({optimiser['goal']})",
             "evaluation",
             objective,
         )
@@ -250,30 +214,27 @@ class _EvaluationPlots:
             self.widgets.append(plot)
 
     def update(self, results, constants) -> bool:
-        objective = np.asarray(results.get("objective", []), dtype=float)
-        number = np.arange(1, len(objective) + 1)
-        self.shots.setData(number, objective)
-        finite = np.where(np.isfinite(objective), objective, np.nan)
-        best_index = None
-        if np.isfinite(finite).any():
-            accumulate = (
-                np.fmax.accumulate if self.goal == "max" else np.fmin.accumulate
-            )
-            self.best.setData(
-                np.append(number, number[-1] + 1), accumulate(finite), stepMode="center"
-            )
-            choose = np.nanargmax if self.goal == "max" else np.nanargmin
-            best_index = int(choose(finite))
-        else:
+        curves = evaluation_curves(self.optimiser, results)
+        self.shots.setData(curves["number"], curves["objective"])
+        if curves["best_so_far"] is None:
             self.best.setData([], [])
-        for setting, shots, best in self.per_setting:
-            values = np.asarray(results.get(setting, []), dtype=float)
-            shots.setData(values, objective[: len(values)])
-            if best_index is None or best_index >= len(values):
+        else:
+            number = curves["number"]
+            self.best.setData(
+                np.append(number, number[-1] + 1),
+                curves["best_so_far"],
+                stepMode="center",
+            )
+        for (_setting, shots, best), curve in zip(
+            self.per_setting, curves["settings"], strict=True
+        ):
+            shots.setData(curve["x"], curve["y"])
+            index = curve["best_index"]
+            if index is None:
                 best.setData([], [])
             else:
-                best.setData([values[best_index]], [objective[best_index]])
-        return len(objective) > 0
+                best.setData([curve["x"][index]], [curve["y"][index]])
+        return len(curves["objective"]) > 0
 
 
 class _FitPlots:
@@ -316,16 +277,6 @@ class _FitPlots:
         rows, columns = np.asarray(sites[-1], dtype=float).T
         self.squares.setData(x=columns, y=rows, size=size)
         return True
-
-
-def plotted_names(schema: dict) -> list[str]:
-    """The results an optimiser run's plots need, for an optimiser of ``schema``."""
-    optimiser = schema["optimiser"]
-    if optimiser.get("kind") == "fit":
-        return ["calibration_image", "roi_sites"]
-    if optimiser.get("kind") == "bayesian":
-        return [*PLOTTED, *optimiser["settings"]]
-    return list(PLOTTED)
 
 
 def _plot(title, x_label, objective):

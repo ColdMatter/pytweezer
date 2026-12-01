@@ -47,6 +47,7 @@ from pytweezer.web.feeds import (
 )
 from pytweezer.web.images import COLOUR_MAPS, frame_summary, render_jpeg
 from pytweezer.web.liveplot import LivePlot, LivePlotSettings
+from pytweezer.web.optimisers import Optimisers
 from pytweezer.web.results import Results
 
 logger = get_logger("Web")
@@ -105,6 +106,13 @@ class ExperimentChoice(BaseModel):
     class_name: str
 
 
+class Acceptance(BaseModel):
+    module: str
+    class_name: str
+    rid: int
+    keys: list[str]
+
+
 def create_app(allowed_logins: list[str]) -> FastAPI:
     device_feed = DeviceStatusFeed()
     server_feed = ServerStatusFeed(SERVER_NAME)
@@ -116,6 +124,7 @@ def create_app(allowed_logins: list[str]) -> FastAPI:
     active_feed = ActiveStreamsFeed()
     manager = ManagerCommands()
     results = Results()
+    optimisers = Optimisers(manager, queue_feed)
 
     @asynccontextmanager
     async def lifespan(_app):
@@ -195,6 +204,46 @@ def create_app(allowed_logins: list[str]) -> FastAPI:
                 await asyncio.sleep(STREAMS_INTERVAL_S)
         except WebSocketDisconnect:
             pass
+
+    @app.get("/api/optimisers")
+    async def optimiser_list():
+        async with _optimiser_errors():
+            return await optimisers.overview()
+
+    @app.get("/api/optimisers/detail")
+    async def optimiser_detail(module: str, class_name: str):
+        async with _optimiser_errors():
+            return await optimisers.detail(module, class_name)
+
+    @app.post("/api/optimisers/accept")
+    async def accept_optimiser(acceptance: Acceptance, request: Request):
+        async with _optimiser_errors():
+            return await optimisers.accept(
+                acceptance.module,
+                acceptance.class_name,
+                acceptance.rid,
+                acceptance.keys,
+                _submitter(request),
+            )
+
+    @app.get("/api/last-request")
+    async def last_request(experiment: str, class_name: str, request: Request):
+        """What "run again with the last settings" would queue, or 404 if never run."""
+        async with _manager_errors():
+            last = await manager.last_request(experiment, class_name)
+            if last is None:
+                raise HTTPException(404, f"{class_name} has never been run.")
+            schemas = await manager.argument_schemas()
+        return request_summary(last, schemas.get((experiment, class_name)))
+
+    @app.post("/api/last-request/submit")
+    async def submit_last_request(choice: ExperimentChoice, request: Request):
+        async with _manager_errors():
+            last = await manager.last_request(choice.experiment, choice.class_name)
+            if last is None:
+                raise HTTPException(404, f"{choice.class_name} has never been run.")
+            again = last.model_copy(update={"submitter": _submitter(request)})
+            return {"rid": await manager.submit(again)}
 
     @app.websocket("/ws/live-plot")
     async def live_plot_view(websocket: WebSocket):
@@ -363,6 +412,16 @@ async def _archive_errors():
         raise HTTPException(404, "No such measurement or result.") from None
     except OSError:
         raise HTTPException(409, "Can't read this measurement yet.") from None
+
+
+@asynccontextmanager
+async def _optimiser_errors():
+    """The manager's or archive's failures, or an unknown optimiser, as HTTP errors."""
+    async with _manager_errors(), _archive_errors():
+        try:
+            yield
+        except KeyError as error:
+            raise HTTPException(404, str(error).strip("'")) from None
 
 
 @asynccontextmanager

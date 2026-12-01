@@ -76,14 +76,23 @@ class ManagerCommands:
 
         return await asyncio.to_thread(call)
 
+    async def with_client(self, fn):
+        """``fn(client)`` on a worker thread, holding the client."""
+
+        def call():
+            with self._lock:
+                return fn(self._client)
+
+        return await asyncio.to_thread(call)
+
     async def task_action(self, rid: int, action: str) -> None:
         if action not in TASK_ACTIONS:
             raise ValueError(f"unknown action {action!r}")
         await self._call(action, rid)
 
     async def argument_schemas(self) -> dict[tuple[str, str], dict]:
-        """Each experiment class's argument schemas, by ``(module, class_name)``."""
-        modules = await self._call("experiments")
+        """Each experiment and optimiser class's argument schemas, by ``(module, class_name)``."""
+        modules = await self._call("experiments") + await self._call("optimisers")
         return {
             (cls["module"], cls["class_name"]): cls.get("arguments") or {}
             for module in modules
@@ -134,6 +143,11 @@ class ManagerCommands:
                 experiment=experiment, class_name=class_name, submitter=submitter
             )
         )
+
+    async def last_request(
+        self, experiment: str, class_name: str
+    ) -> TaskRequest | None:
+        return await self._call("last_request", experiment, class_name)
 
     async def history(self, before_rid: int | None, limit: int) -> list[dict]:
         tasks = await self._call("history", before_rid, limit)

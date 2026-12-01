@@ -55,6 +55,7 @@ from pytweezer.experiment.archive import (
     ResultsArchive,
     default_archive,
 )
+from pytweezer.experiment.optimiser_curves import live_results, plotted_names
 from pytweezer.experiment.summary import (
     aggregate,
     describe,
@@ -73,11 +74,7 @@ from pytweezer.GUI.theme import (
     PLOT_SYMBOL_SIZE,
     style_plot,
 )
-from pytweezer.GUI.views.optimiser_plots import (
-    OptimiserPlots,
-    live_results,
-    plotted_names,
-)
+from pytweezer.GUI.views.optimiser_plots import OptimiserPlots
 from pytweezer.logging_utils import get_logger
 
 logger = get_logger("pytweezer.GUI.experiments.results")

@@ -31,16 +31,18 @@ function finitePoints(curve) {
   return curve.x.map((x, i) => [x, curve.y[i], curve.error?.[i] ?? 0]).filter(([x, y]) => x !== null && y !== null);
 }
 
-// Each curve: {x, y, error?, colour, markers (draw points), line (join them)}.
-// A null y breaks the line, as a NaN does on the desktop.
-export function plot({ curves, xLabel = "", yLabel = "", xLabels = null, empty = "No finite values" }) {
+// Each curve: {x, y, error?, colour, markers (draw points), line (join them), radius?}.
+// A null y breaks the line, as a NaN does on the desktop. `vline` draws a dashed
+// vertical line at that x (an optimiser's chosen value).
+export function plot({ curves, xLabel = "", yLabel = "", xLabels = null, vline = null, empty = "No finite values" }) {
   const svg = node("svg", { viewBox: `0 0 ${WIDTH} ${HEIGHT}`, class: "plot", role: "img" });
   const all = curves.flatMap(finitePoints);
   if (!all.length) {
     svg.append(node("text", { x: WIDTH / 2, y: HEIGHT / 2, "text-anchor": "middle", class: "plot-empty" }, empty));
     return svg;
   }
-  let [xMin, xMax] = [Math.min(...all.map((p) => p[0])), Math.max(...all.map((p) => p[0]))];
+  const xs = all.map((p) => p[0]).concat(vline === null ? [] : [vline]);
+  let [xMin, xMax] = [Math.min(...xs), Math.max(...xs)];
   let [yMin, yMax] = [Math.min(...all.map((p) => p[1] - p[2])), Math.max(...all.map((p) => p[1] + p[2]))];
   if (xMin === xMax) { xMin -= 1; xMax += 1; }
   if (yMin === yMax) { yMin -= Math.abs(yMin) || 1; yMax += Math.abs(yMax) || 1; }
@@ -67,6 +69,10 @@ export function plot({ curves, xLabel = "", yLabel = "", xLabels = null, empty =
   axes.append(node("text", { x: 12, y: MARGIN.top + plotHeight / 2, "text-anchor": "middle", class: "plot-label",
     transform: `rotate(-90 12 ${MARGIN.top + plotHeight / 2})` }, yLabel));
   svg.append(axes);
+  if (vline !== null) {
+    svg.append(node("line", { x1: sx(vline), x2: sx(vline), y1: MARGIN.top, y2: MARGIN.top + plotHeight,
+      stroke: PALETTE[0], "stroke-width": 1.2, "stroke-dasharray": "4 3" }));
+  }
 
   for (const curve of curves) {
     const group = node("g", { stroke: curve.colour, fill: curve.colour });
@@ -85,7 +91,7 @@ export function plot({ curves, xLabel = "", yLabel = "", xLabels = null, empty =
     }
     for (const [x, y, e] of finitePoints(curve)) {
       if (e > 0) group.append(node("line", { x1: sx(x), x2: sx(x), y1: sy(y - e), y2: sy(y + e), "stroke-width": 1.5 }));
-      if (curve.markers) group.append(node("circle", { cx: sx(x), cy: sy(y), r: 3 }));
+      if (curve.markers) group.append(node("circle", { cx: sx(x), cy: sy(y), r: curve.radius ?? 3 }));
     }
     svg.append(group);
   }
