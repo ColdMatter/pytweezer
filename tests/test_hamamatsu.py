@@ -3,6 +3,8 @@ import subprocess
 from typing import ClassVar
 
 import pytest
+from pylablib.devices.DCAM.DCAM import DCAMCamera
+from pylablib.devices.DCAM.dcamprop_defs import DCAMPROPMODEVALUE
 
 from pytweezer.drivers import hamamatsu
 
@@ -128,3 +130,55 @@ def test_dcam_exposure_mode_sets_the_trigger_activation(mode, calls):
     backend = RecordingDCAM()
     hamamatsu.set_dcam_exposure_mode(backend, mode)
     assert backend.calls == calls
+
+
+class TriggerRegisters:
+    """DCAM's trigger polarity register, written and read by pylablib's own methods."""
+
+    setup_ext_trigger = DCAMCamera.setup_ext_trigger
+    get_ext_trigger_parameters = DCAMCamera.get_ext_trigger_parameters
+
+    def __init__(self):
+        self.cav = {"TRIGGER POLARITY": None}
+
+    def pausing_acquisition(self, **kwargs):
+        return contextlib.nullcontext()
+
+    def set_attribute_value(self, name, value, error_on_missing=True):
+        pass
+
+    def get_attribute_value(self, name, default=None):
+        return {"trigger_active": 2}.get(name, default)
+
+    def set_trigger_mode(self, mode):
+        pass
+
+    def get_trigger_mode(self):
+        return "ext"
+
+
+DCAM_POLARITY = {
+    "rise": DCAMPROPMODEVALUE.DCAMPROP_TRIGGERPOLARITY__POSITIVE,
+    "fall": DCAMPROPMODEVALUE.DCAMPROP_TRIGGERPOLARITY__NEGATIVE,
+}
+
+
+@pytest.mark.parametrize("polarity", ["rise", "fall"])
+def test_trigger_polarity_sets_dcams_polarity_of_that_name(polarity):
+    registers = TriggerRegisters()
+    hamamatsu.set_dcam_trigger_polarity(registers, polarity)
+    assert registers.cav["TRIGGER POLARITY"] == DCAM_POLARITY[polarity]
+
+
+@pytest.mark.parametrize("polarity", ["rise", "fall"])
+def test_trigger_polarity_reads_back_dcams_polarity(polarity):
+    registers = TriggerRegisters()
+    registers.cav["TRIGGER POLARITY"] = DCAM_POLARITY[polarity]
+    assert hamamatsu.dcam_trigger_controls(registers)["trigger_polarity"] == polarity
+
+
+@pytest.mark.parametrize("mode", ["edge", "level"])
+def test_external_exposure_modes_trigger_on_the_rising_edge(mode):
+    registers = TriggerRegisters()
+    hamamatsu.set_dcam_exposure_mode(registers, mode)
+    assert registers.cav["TRIGGER POLARITY"] == DCAM_POLARITY["rise"]
