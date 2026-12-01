@@ -87,7 +87,7 @@ function renderSettings() {
     section.append(
       heading,
       checkboxGroup("Data streams", choices.datastreams, p.datastreams, (name, on) => { toggle(p.datastreams, name, on); renderSettings(); }),
-      checkboxGroup("Header fields (plotted over time, instead of arrays)", fieldsSeen, p.fields, (name, on) => toggle(p.fields, name, on)),
+      checkboxGroup("Data fields (plotted over time, instead of arrays)", fieldsSeen, p.fields, (name, on) => toggle(p.fields, name, on)),
       checkboxGroup("Experiment results", choices.experimentresults, p.experimentresults, (name, on) => toggle(p.experimentresults, name, on)),
     );
     return section;

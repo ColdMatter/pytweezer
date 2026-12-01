@@ -45,7 +45,7 @@ class LivePlotSettings(BaseModel):
 class LivePlot:
     """The settings, the data they ask for, and the curves to draw.
 
-    Keeps a history only for the stream and header-field pairs the settings
+    Keeps a history only for the stream and data-field pairs the settings
     plot, and each plotted stream's newest array. Settings are saved to
     ``path`` whenever they change.
     """

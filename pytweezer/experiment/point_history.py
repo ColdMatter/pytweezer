@@ -1,4 +1,4 @@
-"""Experiment points and header fields as live plots draw them, without the drawing.
+"""Experiment points and data fields as live plots draw them, without the drawing.
 
 Shared by the Live Plot applet and the web app's Live Plot page.
 """

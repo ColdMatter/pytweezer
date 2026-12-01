@@ -9,7 +9,7 @@ Everything else, from the context menu to the properties, is as in
 :mod:`pytweezer.GUI.viewers.live_plot`, except that there is no ``columns``.
 
 Linking matches the x *values*, so plot the same kind of x in every plot:
-header fields against messages received, or experiment results against the
+data fields against messages received, or experiment results against the
 same scanned argument.
 """
 

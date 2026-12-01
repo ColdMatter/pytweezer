@@ -1,4 +1,4 @@
-"""An applet drawing data streams, header fields and experiment results on a grid of :class:`~pytweezer.GUI.views.line_plot.LinePlot`.
+"""An applet drawing data streams, data fields and experiment results on a grid of :class:`~pytweezer.GUI.views.line_plot.LinePlot`.
 
 :class:`LivePlotApplet` holds the wiring every plot-grid applet shares: one
 :class:`PlotPanel` per key in ``plots``, each with its own subscriptions, the
@@ -6,7 +6,7 @@ experiment feed and the result history. A subclass places the panels by
 overriding :meth:`LivePlotApplet.arrange`.
 
 Each panel draws a curve per data stream sending an array, per subscribed
-stream and header field (its newest ``history`` values against messages
+stream and data field (its newest ``history`` values against messages
 received), and per experiment result (markers, against the argument the newest
 point carrying it scanned first, or in arrival order). The RIDs drawn are the
 plot title. :mod:`pytweezer.GUI.viewers.live_plot` describes them as the user
@@ -16,9 +16,9 @@ Properties:
     *   plots: ([str]) keys of the plots, in order.
     *   columns: (int) plots per row; 0 arranges them in a near-square grid.
     *   <plot>/datastreams: ([str]) input data streams of that plot.
-    *   <plot>/fields: ([str]) header fields of those streams to plot.
+    *   <plot>/fields: ([str]) data fields of those streams to plot.
     *   <plot>/experimentresults: ([str]) experiment results to plot.
-    *   history: (int) points kept per header field, and experiment points kept.
+    *   history: (int) points kept per data field, and experiment points kept.
     *   rotated: (bool) swap a data stream's axes.
 """
 
@@ -82,7 +82,7 @@ class PlotPanel:
             "subscriptions",
             lambda: applet.open_subscription_editor(streamkey=f"{key}/datastreams"),
         )
-        self.view.add_menu_action("header fields", self._edit_fields)
+        self.view.add_menu_action("data fields", self._edit_fields)
         self.view.add_menu_action(
             "experiment results", lambda: applet.edit_experiment_results(key)
         )
