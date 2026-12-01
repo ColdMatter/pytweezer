@@ -1,5 +1,5 @@
 // The newest frame of one image stream, pushed by the server at most twice a second.
-import { liveSocket } from "./socket.js";
+import { liveSocket } from "./net.js";
 
 const streamSelect = document.getElementById("image-stream");
 const colourSelect = document.getElementById("image-colour-map");

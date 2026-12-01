@@ -17,8 +17,9 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import uvicorn
-from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
 
 from pytweezer.configuration import config
 from pytweezer.configuration.config import LOCALHOST, get_config, machine_name
@@ -27,7 +28,8 @@ from pytweezer.GUI.theme import state_style
 from pytweezer.logging_utils import get_logger
 from pytweezer.servers.device_status import SERVER_NAME as DEVICE_STATUS
 from pytweezer.web.auth import TailscaleLoginGate
-from pytweezer.web.feeds import DeviceStatusFeed, ImageFeed
+from pytweezer.web.commands import ManagerCommands, ManagerError, ManagerUnavailable
+from pytweezer.web.feeds import DeviceStatusFeed, ImageFeed, QueueFeed
 from pytweezer.web.images import COLOUR_MAPS, render_jpeg
 
 logger = get_logger("Web")
@@ -35,7 +37,7 @@ logger = get_logger("Web")
 SERVER_NAME = "Web"
 STATIC_DIR = Path(__file__).parent / "static"
 FRAME_INTERVAL_S = 0.5
-DEVICE_INTERVAL_S = 0.5
+PUSH_INTERVAL_S = 0.5
 #: Device Status counts as down after this many of its poll intervals without a snapshot.
 STALE_AFTER_INTERVALS = 3
 
@@ -72,17 +74,28 @@ def tailnet_host() -> str | None:
         return None
 
 
+class RecipeChoice(BaseModel):
+    experiment: str
+    class_name: str
+    name: str
+
+
 def create_app(allowed_logins: list[str]) -> FastAPI:
     device_feed = DeviceStatusFeed()
     image_feed = ImageFeed()
+    queue_feed = QueueFeed()
+    manager = ManagerCommands()
 
     @asynccontextmanager
     async def lifespan(_app):
         device_feed.start()
         image_feed.start()
+        queue_feed.start()
         yield
         device_feed.stop()
         image_feed.stop()
+        queue_feed.stop()
+        manager.close()
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.add_middleware(TailscaleLoginGate, allowed_logins=allowed_logins)
@@ -103,17 +116,31 @@ def create_app(allowed_logins: list[str]) -> FastAPI:
 
     @app.websocket("/ws/devices")
     async def devices(websocket: WebSocket):
-        await websocket.accept()
-        sent = None
-        try:
-            while True:
-                status = device_status(device_feed)
-                if status != sent:
-                    await websocket.send_json(status)
-                    sent = status
-                await asyncio.sleep(DEVICE_INTERVAL_S)
-        except WebSocketDisconnect:
-            pass
+        await _push_changes(websocket, lambda: device_status(device_feed))
+
+    @app.websocket("/ws/queue")
+    async def queue(websocket: WebSocket):
+        await _push_changes(websocket, queue_feed.latest)
+
+    @app.post("/api/tasks/{rid}/{action}")
+    async def task_action(rid: int, action: str):
+        async with _manager_errors():
+            await manager.task_action(rid, action)
+        return {"ok": True}
+
+    @app.get("/api/recipes")
+    async def recipes():
+        async with _manager_errors():
+            return await manager.recipes()
+
+    @app.post("/api/recipes/submit")
+    async def submit_recipe(choice: RecipeChoice, request: Request):
+        submitter = f"{request.headers.get('tailscale-user-login')} (web)"
+        async with _manager_errors():
+            rid = await manager.submit_recipe(
+                choice.experiment, choice.class_name, choice.name, submitter
+            )
+        return {"rid": rid}
 
     @app.websocket("/ws/image")
     async def image(websocket: WebSocket):
@@ -156,6 +183,32 @@ def create_app(allowed_logins: list[str]) -> FastAPI:
 
     app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="static")
     return app
+
+
+async def _push_changes(websocket: WebSocket, read) -> None:
+    """Send ``read()`` now and again whenever it changes, until the page goes."""
+    await websocket.accept()
+    sent = None
+    try:
+        while True:
+            state = read()
+            if state != sent:
+                await websocket.send_json(state)
+                sent = state
+            await asyncio.sleep(PUSH_INTERVAL_S)
+    except WebSocketDisconnect:
+        pass
+
+
+@asynccontextmanager
+async def _manager_errors():
+    """The manager's refusals and silences as HTTP errors the page can show."""
+    try:
+        yield
+    except ManagerUnavailable:
+        raise HTTPException(503, "The Experiment Manager isn't answering.") from None
+    except (ManagerError, ValueError) as error:
+        raise HTTPException(409, str(error)) from None
 
 
 def device_status(feed: DeviceStatusFeed) -> dict:

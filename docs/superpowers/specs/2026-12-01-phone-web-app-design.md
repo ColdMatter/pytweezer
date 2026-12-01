@@ -65,6 +65,11 @@ tier.
   typing `bay3/` (the server PC's Tailscale machine name, renamed from
   `ph-beast`) works; the page then moves itself to the full HTTPS name, read
   from `tailscale status --json`, since only that has a certificate.
+- Access follows the device, not a cookie, so any other page open in an
+  allowed phone's browser could send requests too. Requests that change
+  anything must carry `X-Pytweezer-Command` (a cross-site page can't add it
+  without a preflight the server refuses), and websockets must come from a
+  page this server served (Origin matches Host).
 - Because only `serve` can reach the port, the header can be trusted; `serve`
   strips any client-supplied copy.
 
@@ -182,8 +187,9 @@ changes, so the page never shows half-stale state.
 
 ## Build order
 
-First slice (built): the server, the login gate, the Devices page and a web
-Image Monitor that picks any stream on the Imagehub. The applet-instance
+Built: the server, the login gate, the Devices page, a web Image Monitor
+that picks any stream on the Imagehub, and the Queue page (controls and
+recipe submission; submitter recorded as `<login> (web)`). The applet-instance
 lookup, Queue, Results, Streams and Live Plot follow on top.
 
 ## Decided by twalker

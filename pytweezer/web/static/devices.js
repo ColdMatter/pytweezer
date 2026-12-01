@@ -1,5 +1,5 @@
 // Every device's state from Device Status, grouped by PC, sub-devices under their rig.
-import { liveSocket } from "./socket.js";
+import { liveSocket } from "./net.js";
 
 const banner = document.getElementById("devices-banner");
 const summary = document.getElementById("devices-summary");

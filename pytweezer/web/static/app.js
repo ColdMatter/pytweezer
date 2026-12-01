@@ -1,8 +1,9 @@
 // Tabs; each page keeps its websocket open only while it is on screen.
 import { devicesPage } from "./devices.js";
 import { imagePage } from "./image.js";
+import { queuePage } from "./queue.js";
 
-const pages = { devices: devicesPage, image: imagePage };
+const pages = { queue: queuePage, devices: devicesPage, image: imagePage };
 let current = null;
 
 function show(name) {
@@ -38,4 +39,4 @@ imagePage.init(session);
 
 let saved = null;
 try { saved = localStorage.getItem("page"); } catch {}
-show(saved in pages ? saved : "devices");
+show(saved in pages ? saved : "queue");

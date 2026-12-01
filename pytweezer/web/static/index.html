@@ -20,7 +20,18 @@
   </header>
 
   <main>
-    <section id="devices" class="page">
+    <section id="queue" class="page">
+      <div id="queue-banner" class="banner" hidden></div>
+      <div class="page-head">
+        <p id="queue-summary" class="summary"></p>
+        <button id="queue-submit" class="primary">Submit recipe</button>
+      </div>
+      <div id="queue-running"></div>
+      <div id="queue-waiting"></div>
+      <div id="queue-finished"></div>
+    </section>
+
+    <section id="devices" class="page" hidden>
       <div id="devices-banner" class="banner" hidden></div>
       <p id="devices-summary" class="summary"></p>
       <div id="devices-list"></div>
@@ -48,8 +59,19 @@
     </section>
   </main>
 
+  <dialog id="recipe-dialog">
+    <div class="dialog-head">
+      <h2>Submit a recipe</h2>
+      <button id="recipe-close" aria-label="Close">✕</button>
+    </div>
+    <div id="recipe-list"></div>
+  </dialog>
+
+  <div id="toast" role="status" hidden></div>
+
   <nav>
-    <button data-page="devices" aria-current="page">Devices</button>
+    <button data-page="queue" aria-current="page">Queue</button>
+    <button data-page="devices">Devices</button>
     <button data-page="image">Image</button>
   </nav>
 </body>
