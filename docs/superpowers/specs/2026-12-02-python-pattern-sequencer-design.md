@@ -414,6 +414,33 @@ card latency between the two PCs), not a script parameter: the pattern's times
 are on one time base and the compiler subtracts the delay when placing Rb's
 events. *(My call: today it is a script parameter.)*
 
+### Caching
+
+Repeated shots must stay fast, as MOTMaster's `GoCached` keeps them today.
+MOTMaster's cache skips recompiling the C# script (about 0.16 s a shot); the
+new path has no such step, since `pattern()` is ordinary Python. Its costs are
+on the card PC: filling dense buffers, configuring the DAQmx tasks, writing
+the buffers, and queuing the DDS steps.
+
+- Each sequencer caches the buffers it compiled, keyed by the sha256 of the
+  share it was sent (every event, `pattern_length`, `time_zero`, the trigger
+  lines and whether it runs as a secondary), least recently used first out,
+  bounded by `cache_bytes` in its CONFIG (default 512 MB). A scan of 20 points
+  with 10 repetitions compiles 20 times, not 200, whichever way it repeats, as
+  long as the 20 patterns fit.
+- The DDS device caches its compiled steps the same way; it still queues them
+  every shot, since the card consumes its queue.
+- A share that differs in anything never hits another share's entry: the key
+  is the whole share, never a summary of it.
+- Each stage of a shot is timed and logged. Keeping tasks configured and
+  written between identical shots, and only restarting them, is a later step
+  taken only if those timings show writing dominates: it would hold the
+  boards against the NI Cards tab between shots and conflict with setting the
+  safe state.
+
+*(Design of the cache is my call; that repeated shots must be fast is the
+user's.)*
+
 ### Recording
 
 The event list `pattern()` produced, plus each card's clock rate, start offset

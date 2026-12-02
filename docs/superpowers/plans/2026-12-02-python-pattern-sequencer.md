@@ -252,7 +252,7 @@ calls, so whoever translates it decides which was meant.
 
 1. Two calls on one channel at the same tick from different methods (a base stage and the experiment both set a value at t = 0) → the builder raises, naming the channel, the tick and both calls; MOTMaster silently kept the second. *(Task 2.)*
 2. A ramp written before the value it starts from (code order differs from time order) → the ramp starts from the value held at its start tick once every call is in. *(Task 2.)*
-3. A time that is not a whole number of ticks (`self.delay * 1.5`) → `TypeError` naming the call, never a silent round or truncation. *(Task 2.)*
+3. A scan point whose pattern differs from a cached one in a single value → the cache misses and the new buffers run; a stale pattern never reaches the cards. *(Task 5.)*
 4. A shot that fails part-way (a DAQ error, the DDS never arming) → every device that was armed is aborted, so the next shot starts cleanly; the error reaches the experiment. *(Task 9.)*
 5. A DDS channel ramping across another channel's step → it carries on ramping from where it had got to; it does not jump back to its last set value. *(Task 4.)*
 
@@ -393,6 +393,7 @@ calls, so whoever translates it decides which was meant.
   - `cards: list[dict]`, each `{"board", "kind", "master": bool, "clock": str | None, "export_clock": str | None, "start_trigger": str | None}`;
   - `trigger_lines: list[str]`, `device_triggers: dict[str, str]`, `external_start: str | None`, `external_start_delay: int` (ticks, today's `SecondaryTriggerDelay`), `excluded: list[str]`, `safe_state: bool`.
 - Configure the tasks the way EDMSuite `DAQ/DAQMxPatternGenerator.cs` (`configure_PG`) and `DAQ/DAQmxAnalogPatternGenerator.cs` (`configure_AO`) do: finite samples, no regeneration, buffer sized to the pattern, digital as one 32-bit port group.
+- Caching (spec, "Caching"): `arm` looks up the share's sha256 (canonical JSON, sorted keys) in an LRU cache of `list[CardBuffer]` bounded by `cache_bytes` (constructor key, default `512 * 2**20`) before compiling. Every stage of a shot (compile or cache hit, configure, write, run) is timed and logged through `get_logger`, and `last_timings() -> dict[str, float]` returns the last shot's.
 - Rb CONFIG, reproducing today's arrangement (`RbTweezerHardware.cs` lines 71–73 and 460–468):
   - master `PXI1Slot5` `do` on its internal clock;
   - `PXI1Slot4` `ao` started on `/PXI1Slot5/do/StartTrigger`;
@@ -403,6 +404,9 @@ calls, so whoever translates it decides which was meant.
   - `test_master_started_last`: after `arm(share)` and `fire()`, the AO task's `start` was recorded before the digital master's.
   - `test_ao_task_holds_only_driven_channels`: only the driven `ao` channel names are added.
   - `test_abort_after_failed_write_releases_tasks`: a fake write that raises leaves no open tasks after `abort()`.
+  - `test_identical_share_compiles_once`: arming the same share three times calls `card_buffers` once.
+  - `test_one_value_changed_misses_cache`: two shares differing only in one `add_analog_value` volt write different AO data.
+  - `test_cache_evicts_to_its_byte_bound`: with `cache_bytes` set to just over one share's buffers, arming a second share evicts the first.
 - [ ] **Step 2: Run** `uv run pytest tests/test_sequencer.py -q` — expected FAIL.
 - [ ] **Step 3: Implement** `sequencer.py` and the CONFIG entry.
 - [ ] **Step 4: Run** — expected PASS. Also run `uv run pytest tests/test_servers.py -q` (CONFIG shape).
@@ -443,6 +447,7 @@ calls, so whoever translates it decides which was meant.
   - `set_tone(channel: str, freq: float, amp: float) -> None`.
 - Before writing it, diff the prototype against the C# driver (`SpectrumDDS/SpectrumDDSDriver.cs`, `DDSPatternCompiler.cs`) and carry over what the C# added. At least `WaitUntilArmed` and the `TRG_COUNT` baseline taken at arming time; the full list of what must hold is in EDMSuite `.claude/skills/spectrum-dds/SKILL.md`.
 - Keep the low-level `spcm_core` API, as the prototype does.
+- Cache compiled steps by the share's sha256, as the Sequencer does; queue them on every `arm`.
 
 - [ ] **Step 1: Write the failing tests** against a fake `spcm_core` edge recording register writes:
   - `test_priming_force_trigger_before_pattern`: a `FORCETRIGGER` is recorded before the first pattern `WRITE_TO_CARD`.
@@ -546,6 +551,7 @@ calls, so whoever translates it decides which was meant.
   - Record one `RbTweezerBasic2026_2` run with `GoCachedRecording` and put it in `tests/data/`.
   - Run `copy_saved_parameters` with `dry_run=True`, check the list, then run it for real.
   - On the rig, between runs: swap MOTMaster out, run `LoadTweezersSequenced` with a scope on `tHamCamTrig` and `tMOTcc`, compare with a MOTMaster run, then swap MOTMaster back.
+  - In the same session, run a 5-point scan with 3 repetitions. Read `last_timings()` for a cache miss and a hit, and compare shot-to-shot time with MOTMaster's on the same scan. Whether tasks should stay configured between identical shots is decided from these numbers, not before.
 - [ ] **Step 6: Commit** — "Rb tweezer sequence as a pattern; LoadTweezersSequenced".
 
 ### Task 12: CaF: `CaFSequence`, the wavemeter lock and `CaFMOTSequenced`
