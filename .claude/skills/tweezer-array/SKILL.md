@@ -111,6 +111,14 @@ point.
   `first_occupied`/`second_occupied` (else `survival`), finds the dips, and
   takes the highest-frequency one at least `min_relative_depth` (default 0.5)
   as prominent as the deepest as `2 ν_r`, fitting a Gaussian to it.
+- `TrapLifetimeScan` (`experiments/trap_lifetime.py`) holds the atoms with the
+  tweezers on (`BackgroundDrop=0`) for `hold_time` (seconds, sent as
+  `tDelay2` ticks) between the two images, lengthening `PatternLength` from
+  the script's own by however much the hold exceeds the script's `tDelay2`
+  (`script_default`). Its analysis `trap_lifetime`
+  (`analyses/default/trap_lifetime.py`) fits `A exp(-t/τ)` to the survival
+  pooled per hold time (`analyses/default/survival.py`, shared with
+  `trap_frequency`).
 
 `analyses = ("tweezer_histogram", "tweezer_photon_histogram")` for the Results
 tab (`analyses/default/tweezer_histogram.py`); they read `first_counts`/
@@ -174,4 +182,4 @@ saved `trap_*` parameters and place the sites by each frame's
 
 Tests: `tests/test_tweezer_array.py`, `test_trap_sites.py`,
 `test_array_loading.py`, `test_slm_tweezer_array.py`,
-`test_tweezer_histogram.py`, `test_tweezer_loading_plots.py`.
+`test_tweezer_histogram.py`, `test_tweezer_loading_plots.py`, `test_trap_lifetime_analysis.py`.

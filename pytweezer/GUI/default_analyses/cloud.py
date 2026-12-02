@@ -24,6 +24,7 @@ from pytweezer.analyses.default.cloud import (
     scanned_arguments,
 )
 from pytweezer.analysis.cloud_fit import contour_ellipses
+from pytweezer.experiment.motmaster import MOTMASTER_TICK_S
 from pytweezer.experiment.summary import display_value
 from pytweezer.GUI.components import CompactDoubleSpinBox
 from pytweezer.GUI.experiments.analyses import AnalysisEntry, ComputedAnalysisView
@@ -42,7 +43,7 @@ MIN_PLOT_HEIGHT = 280
 OUTLINE_PEN = pg.mkPen("w", width=1)
 SIZE_LABELS = {"sigma_x": "σx", "sigma_y": "σy"}
 CENTRE_LABELS = {"x0": "x0", "y0": "y0"}
-MOTMASTER_TICK_US = 10.0
+MOTMASTER_TICK_US = MOTMASTER_TICK_S * 1e6
 SECOND_US = 1e6
 TIME_UNITS = ("s", "ms", "us", "µs", "ns")
 

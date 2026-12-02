@@ -84,6 +84,9 @@ from pytweezer.experiment.client import (
 )
 from pytweezer.experiment.experiment import Experiment, logger
 
+#: One clock tick of a MOTMaster pattern, the unit of its time parameters.
+MOTMASTER_TICK_S = 10e-6
+
 
 class MotMaster(Device):
     """A MOTMaster sequencer device and the script it runs for this experiment."""
@@ -352,6 +355,11 @@ class MotMasterExperiment(Experiment):
         set_in_form = self.motmaster_parameters()
         self._check_parameters(set_in_form)
         self._bind_saved_parameters(set_in_form)
+
+    def script_default(self, parameter: str) -> Any:
+        """The script's own value of ``parameter``, read in :meth:`prepare`."""
+        self._check_parameters([parameter])
+        return self._script_parameters[parameter]
 
     def saved_bindings(self) -> dict[str, str]:
         """``{script parameter: saved key}`` this task sends: the ``saved=`` ones, or none with ``use_motmaster_parameter_overrides`` off."""

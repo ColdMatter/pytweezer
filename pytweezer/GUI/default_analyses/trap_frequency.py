@@ -11,12 +11,14 @@ from PyQt6.QtGui import QFont
 from PyQt6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QVBoxLayout
 
 from pytweezer.analyses.default.cloud import scanned_arguments
+from pytweezer.analyses.default.survival import (
+    needed_results,
+    recorded_survival_reason,
+)
 from pytweezer.analyses.default.trap_frequency import (
     FREQUENCY_ARGUMENT,
-    OCCUPANCY,
     gaussian_dip,
     gaussian_dips,
-    needed_results,
     trap_frequency,
 )
 from pytweezer.GUI.components import CompactDoubleSpinBox
@@ -126,13 +128,7 @@ class TrapFrequencyView(ComputedAnalysisView):
     def unavailable_reason(self, measurement):
         if not scanned_arguments(measurement):
             return "This file scanned no argument to use as the modulation frequency."
-        recorded = measurement.result_shapes
-        if "survival" not in recorded and not all(n in recorded for n in OCCUPANCY):
-            return (
-                "This file recorded no survival: the experiment needs saved trap "
-                "sites (run FindTrapSites and accept its proposal)."
-            )
-        return None
+        return recorded_survival_reason(measurement)
 
     def needed_results(self, measurement):
         return needed_results(measurement)

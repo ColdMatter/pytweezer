@@ -10,6 +10,7 @@ from pytweezer.experiment.client import ManagerUnavailable
 from pytweezer.experiments import load_tweezers
 from pytweezer.experiments.load_tweezers import LoadTweezers, LoadTweezersMOTImage
 from pytweezer.experiments.trap_frequency import TrapFrequencyScan
+from pytweezer.experiments.trap_lifetime import TrapLifetimeScan
 from pytweezer.optimisers.find_trap_sites import FindTrapSites
 from pytweezer.optimisers.optimise_molasses_light import (
     OptimiseMolassesLight,
@@ -759,3 +760,22 @@ def test_a_trap_frequency_scan_refuses_a_frequency_outside_the_vcos_range(rig):
     assert measurement.status == "failed"
     assert "outside the VCO's range" in measurement.attrs["error"]
     assert not rig.goes
+
+
+def test_a_lifetime_scan_holds_with_the_tweezers_on_and_stretches_the_pattern(rig):
+    script = SIMULATED_SCRIPT_PARAMETERS["RbTweezerBasic2026_2"]
+    scan = Scan(axes=[ListAxis(argument="hold_time", values=[0.5e-3, 50e-3, 5.0])])
+    measurement = run_local(TrapLifetimeScan, scan)
+
+    assert measurement.status == "completed", measurement.attrs.get("error")
+    sent = [
+        (go["BackgroundDrop"], go["tDelay2"], go["PatternLength"]) for go in rig.goes
+    ]
+    base, default_hold = script["PatternLength"], script["tDelay2"]
+    assert sent == [
+        (0, 50, base),
+        (0, 5000, base + 5000 - default_hold),
+        (0, 500000, base + 500000 - default_hold),
+    ]
+    np.testing.assert_array_equal(measurement.results["hold_ticks"], [50, 5000, 500000])
+    assert "survival" in measurement.results

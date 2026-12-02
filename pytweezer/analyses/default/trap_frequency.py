@@ -19,11 +19,10 @@ import numpy as np
 from scipy.optimize import curve_fit
 from scipy.signal import find_peaks
 
+from pytweezer.analyses.default.survival import pooled_survival
 from pytweezer.experiment.storage import Measurement
-from pytweezer.experiment.summary import aggregate
 
 FREQUENCY_ARGUMENT = "modulation_frequency"
-OCCUPANCY = ("first_occupied", "second_occupied")
 #: Dips shallower than this are noise, whatever the error bars say.
 MIN_PROMINENCE = 0.1
 
@@ -111,45 +110,6 @@ def gaussian_dips(f, baseline, *dips):
     )
 
 
-def needed_results(measurement: Measurement) -> list[str]:
-    """Each site's occupancy in both images if recorded, else the survival per shot."""
-    if all(name in measurement.result_shapes for name in OCCUPANCY):
-        return list(OCCUPANCY)
-    return ["survival"]
-
-
-def survival_spectrum(
-    measurement: Measurement, argument: str
-) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """``(frequency, survival, error)`` against scanned ``argument``, sorted by frequency.
-
-    With the site occupancies recorded, the survival at a frequency is the
-    fraction of all atoms loaded in its shots that survived, with its binomial
-    error; otherwise the mean and standard error of the shots' ``survival``.
-    """
-    x = np.asarray(measurement.points[argument], dtype=float)
-    if all(name in measurement.results for name in OCCUPANCY):
-        first = np.asarray(measurement.results["first_occupied"], dtype=bool)
-        second = np.asarray(measurement.results["second_occupied"], dtype=bool)
-        recorded = np.asarray(measurement.recorded["first_occupied"], dtype=bool)
-        loaded = first.reshape(len(x), -1).sum(axis=1)
-        survived = (first & second).reshape(len(x), -1).sum(axis=1)
-        frequencies = np.unique(x[recorded])
-        survival, error = [], []
-        for frequency in frequencies:
-            shots = recorded & (x == frequency)
-            n = loaded[shots].sum()
-            p = survived[shots].sum() / n if n else np.nan
-            survival.append(p)
-            error.append(np.sqrt(p * (1 - p) / n) if n else np.nan)
-        return frequencies, np.array(survival), np.array(error)
-    empty = (x[:0], np.empty(0), np.empty(0), np.empty(0, dtype=int))
-    xs, means, errors, _ = next(
-        iter(aggregate(x, measurement.results["survival"]).values()), empty
-    )
-    return np.asarray(xs, dtype=float), np.asarray(means), np.asarray(errors)
-
-
 def find_dips(survival: np.ndarray, error: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Indices of the survival dips and their prominences.
 
@@ -173,12 +133,13 @@ def trap_frequency(
     """The radial trap frequency from a survival spectrum against ``argument`` in Hz.
 
     Args:
-        measurement: Loaded with :func:`needed_results`.
+        measurement: Loaded with
+            :func:`~pytweezer.analyses.default.survival.needed_results`.
         argument: The scanned modulation frequency.
         min_relative_depth: A dip is a candidate for ``2 ν_r`` if its
             prominence is at least this fraction of the deepest dip's.
     """
-    frequency, survival, error = survival_spectrum(measurement, argument)
+    frequency, survival, error = pooled_survival(measurement, argument)
     keep = np.isfinite(survival)
     result = TrapFrequencyFit(frequency[keep], survival[keep], error[keep])
     if result.frequency.size < 3:
