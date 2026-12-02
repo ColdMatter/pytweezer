@@ -4,8 +4,8 @@ An **applet** is a small standalone process that runs locally on a lab PC,
 subscribes to one or more data/image streams on the messaging fabric, and
 displays them live. Applets are started and managed by the Applet Launcher
 (:mod:`pytweezer.GUI.applet_launcher`); each is launched as
-``python <script> <name>`` where ``name`` is both the label shown in the
-launcher and the applet's Properties namespace.
+``python <script> <name>`` where ``name`` is the label shown in the launcher,
+and its settings live under ``Applets/<name>`` in Properties.
 
 Rather than have every applet script re-implement the same boilerplate
 (Properties connection, window title, geometry persistence, an update timer,
@@ -36,6 +36,10 @@ ICON_PATH = os.path.join(
 )
 
 
+#: The Properties subtree that holds every applet's settings, one entry per name.
+PROPERTIES_ROOT = "Applets"
+
+
 class Applet(QtWidgets.QWidget):
     """Base class every pytweezer applet is built on.
 
@@ -43,8 +47,9 @@ class Applet(QtWidgets.QWidget):
     *what* they display:
 
     * a :class:`~pytweezer.servers.properties.Properties` connection under
-      ``name`` (exposed as both ``self.props`` and ``self._props`` — the latter
-      is what :class:`~pytweezer.servers.PropertyAttribute` descriptors read);
+      ``Applets/<name>`` (:attr:`props_path`), exposed as both ``self.props``
+      and ``self._props`` (the latter is what
+      :class:`~pytweezer.servers.PropertyAttribute` descriptors read);
     * the window title (set to ``name``);
     * geometry persistence via ``QSettings("pytweezer", name)``;
     * a repeating poll timer that calls :meth:`poll`;
@@ -74,7 +79,8 @@ class Applet(QtWidgets.QWidget):
     def __init__(self, name, parent=None):
         super().__init__(parent)
         self.name = name
-        self._props = Properties(name)
+        self.props_path = f"{PROPERTIES_ROOT}/{name}"
+        self._props = Properties(self.props_path)
         self.props = self._props
         self.setWindowTitle(name)
         self.setWindowIcon(QtGui.QIcon(ICON_PATH))
@@ -157,7 +163,7 @@ class Applet(QtWidgets.QWidget):
         dialog = QDialog(self)
         dialog.setWindowTitle(f"{self.name} — configure")
         layout = QVBoxLayout()
-        editor = PropEdit("/" + self.name + "/")
+        editor = PropEdit(f"/{self.props_path}/")
         layout.addWidget(editor)
         dialog.setLayout(layout)
         dialog.exec()
@@ -196,7 +202,7 @@ def run_applet(applet_cls, default_name=None):
         "name",
         nargs="?",
         default=default_name,
-        help="name of this applet instance (its Properties namespace)",
+        help="name of this applet instance, as the launcher shows it",
     )
     args = parser.parse_args()
 

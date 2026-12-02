@@ -248,7 +248,9 @@ class ImageApplet(Applet):
         self.view.show_image(imgdata, levels=(1, 2))
 
         for region in self._roilist:
-            roi = CameraROI(self.name + "/ROI/" + region, self.view, invertible=True)
+            roi = CameraROI(
+                f"{self.props_path}/ROI/{region}", self.view, invertible=True
+            )
             roi.addScaleHandle((1, 1), center=(0, 0))
             self.view.add_roi(roi)
         self.image_layout.addWidget(self.sidebar)
