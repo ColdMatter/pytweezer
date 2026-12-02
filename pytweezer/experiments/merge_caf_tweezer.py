@@ -188,3 +188,40 @@ class MergeCaFTweezerHamCamBackground(MergeCaFTweezer):
             unit="counts",
         )
         self.record_frame("cafmot", self.cafmot_cam.wait_frames(cafmot_mark, 1))
+
+
+class MergeCaFTweezerThreeShot(MergeCaFTweezer):
+    """:class:`MergeCaFTweezer` with three HamCam frames in every shot.
+
+    MERGE.CaFTweezerHamCamBackground fires the HamCam during Λ loading, at the
+    tweezer image and for a background, recorded as ``loading_image``,
+    ``imaging_image`` and ``background``. ``loading_signal`` and
+    ``imaging_signal`` are each summed image minus the summed background.
+    """
+
+    caf = MotMaster(
+        "CaF MotMaster", script="MERGE.CaFTweezerHamCamBackground", linked=True
+    )
+
+    def run_point(self) -> None:
+        self.update_slm_array(self.slm_settle_time)
+        hamcam_mark = self.hamcam.start_shot({"rid": self.rid})
+        cafmot_mark = self.cafmot_cam.start_shot({"rid": self.rid})
+        self.run_motmaster_sequence()
+        lambda_loading, lambda_imaging, background = np.asarray(
+            self.hamcam.wait_frames(hamcam_mark, 3)
+        )
+        self.record("loading_image", lambda_loading)
+        self.record("imaging_image", lambda_imaging)
+        self.record("background", background)
+        self.record(
+            "loading_signal",
+            float(lambda_loading.sum(dtype=float) - background.sum(dtype=float)),
+            unit="counts",
+        )
+        self.record(
+            "imaging_signal",
+            float(lambda_imaging.sum(dtype=float) - background.sum(dtype=float)),
+            unit="counts",
+        )
+        self.record_frame("cafmot", self.cafmot_cam.wait_frames(cafmot_mark, 1))
