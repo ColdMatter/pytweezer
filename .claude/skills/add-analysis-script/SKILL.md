@@ -202,6 +202,17 @@ Then any non-obvious constraint as prose below it — what the coordinates mean,
 what happens on an empty frame, why a dtype was chosen. Write it for someone
 who has never seen this task.
 
+## Naming the output
+
+Subscriptions match stream-name *prefixes*: a subscriber to `HamCam` also gets
+`HamCam_x`, `HamCam2` and `HamCam bg`. So an output must never start with an
+input stream's name, or it reaches everyone watching that input, your own
+process included. The base's default (the analysis's name plus `_`) is safe;
+if you name outputs yourself, start them with the analysis's name, or an
+`output_stream` property defaulting to it, never with the input's, so two
+instances on the same input don't publish on the same stream
+(`bg_subtract.py`).
+
 ## The category trap
 
 `AnalysisManager._classify_script` decides whether your script appears under
