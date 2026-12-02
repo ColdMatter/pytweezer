@@ -6,7 +6,9 @@ description: Use when asked to analyse a MergeCaFTweezer or MergeCaFTweezerHamCa
 # Analysing CaF tweezer runs: light at the tweezer sites
 
 A `MergeCaFTweezer…` run images the HamCam once per shot (and, in the
-`HamCamBackground` variant, a background frame `HamCamBackgroundGap` later).
+`HamCamBackground` variant, a background frame `HamCamBackgroundGap` later;
+`ThreeShot` records `loading_image`, `imaging_image` and `background`, scored
+one at a time with `SiteSettings(image=...)`, the tweezer image by default).
 The question is almost always "is there light from molecules at the tweezer
 sites, and how much". The signal is weak: about 2σ per shot for a single spot,
 about 0.5σ per site per shot for a resolved 2×2 array. So the analysis never
