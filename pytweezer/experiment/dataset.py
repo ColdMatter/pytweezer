@@ -12,6 +12,7 @@ from pytweezer.experiment.storage import (
     find_measurement,
     load_measurement,
     read_motmaster_sequence,
+    with_link_run_id,
 )
 from pytweezer.experiment.summary import aggregate, describe, display_value
 
@@ -68,21 +69,22 @@ class Dataset:
             LookupError: If MOTMaster could not record that run's sequence.
         """
         runs = self.measurement.motmaster_runs
-        digests = [
-            digest
-            for index, digest in zip(runs.get("point", ()), runs.get("sequence", ()))
-            if index == point
+        rows = [
+            row for row, index in enumerate(runs.get("point", ())) if index == point
         ]
-        if not 0 <= run < len(digests):
+        if not 0 <= run < len(rows):
             raise IndexError(
-                f"point {point} has {len(digests)} MOTMaster run(s), not a run {run}"
+                f"point {point} has {len(rows)} MOTMaster run(s), not a run {run}"
             )
-        if not digests[run]:
+        row = rows[run]
+        digest = runs["sequence"][row]
+        if not digest:
             raise LookupError(
                 f"MOTMaster could not record the sequence of run {run} of point "
                 f"{point}: it was built without GoCachedRecording"
             )
-        return self._read_sequence(digests[run])
+        link_run_id = runs["link_run_id"][row] if "link_run_id" in runs else ""
+        return with_link_run_id(self._read_sequence(digest), link_run_id)
 
     def __repr__(self) -> str:
         return (

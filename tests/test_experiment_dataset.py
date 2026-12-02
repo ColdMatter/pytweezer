@@ -64,3 +64,35 @@ def test_array_holds_only_numeric_per_point_values(dataset):
     assert list(array.dtype.names[:5]) == POINT_COLUMNS
     assert set(array.dtype.names[5:]) == {"seen_x", "count"}
     assert list(array["count"]) == [0, 10, 20, 30]
+
+
+def _linked_record(link_run_id):
+    def part(machine, secondary):
+        link = {"role": "primary" if secondary else "secondary"}
+        link["link_run_id"] = link_run_id
+        if secondary:
+            link["secondary"] = secondary
+        return {
+            "machine": machine,
+            "digital": {"/Dev1": {"edges": {"0": [10, 20]}}},
+            "script": {"file": f"{machine}.cs", "sha256": machine, "text": machine},
+            "link": link,
+        }
+
+    return part("PRIMARY", part("SECONDARY", None))
+
+
+def test_repeats_of_a_linked_sequence_are_stored_once_and_read_back_whole(tmp_path):
+    path = tmp_path / "m.h5"
+    scan = Scan(axes=[ListAxis(argument="x", values=[1.0, 2.0])])
+    _, points, writer = open_writer(path, Seen, {}, scan, {"rid": 1})
+    for point, link_run_id in zip(points, ["run-a", "run-b"]):
+        writer.begin_point(point)
+        writer.record_motmaster_run(_linked_record(link_run_id))
+        writer.end_point()
+    writer.close()
+
+    dataset = Dataset(path)
+    assert len(set(dataset.motmaster_runs["sequence"])) == 1
+    for point, link_run_id in [(0, "run-a"), (1, "run-b")]:
+        assert dataset.motmaster_sequence(point) == _linked_record(link_run_id)

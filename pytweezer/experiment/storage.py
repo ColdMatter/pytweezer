@@ -15,16 +15,19 @@ Layout of ``{data_root}/YYYY/MM/DD/{rid:06d}_{ClassName}.h5``::
     /recorded/<name>      (n_points,) bool, whether point i recorded <name>
     /constants/<name>     recorded from prepare()/finish()
     /source/<module>      experiment source text, attr sha256
-    /motmaster/runs/<column>         point, sequence, t: one row per MOTMaster run, in
-                                     the order run; point is -1 outside a point,
-                                     sequence "" if MOTMaster could not record it
+    /motmaster/runs/<column>         point, sequence, link_run_id, t: one row per
+                                     MOTMaster run, in the order run; point is -1
+                                     outside a point, sequence "" if MOTMaster could
+                                     not record it, link_run_id "" unless linked
     /motmaster/sequences/<sha256>    gzipped JSON of a sequence MOTMaster ran, its
                                      scripts' text replaced by their sha256
     /motmaster/scripts/<sha256>      gzipped text of a script those sequences compiled
 
 ``/motmaster`` exists only once a MOTMaster run is recorded. A sequence's
 record is MOTMaster's own (``SequenceRecord.cs`` in EDMSuite); each distinct
-sequence and script is stored once, keyed by the sha256 of its stored text. A
+sequence and script is stored once, keyed by the sha256 of its stored text.
+A linked run's ``link_run_id``, new every run, is kept in ``/motmaster/runs``
+rather than in its stored sequence, so repeats of a linked sequence share one. A
 linked run whose secondary could not record has ``link.secondary`` null and
 the reason in ``link.secondary_unrecorded``.
 
@@ -304,9 +307,9 @@ class MeasurementWriter:
         group = self.file.require_group("motmaster")
         scripts_group = group.require_group("scripts")
         sequences_group = group.require_group("sequences")
-        digest = ""
+        digest = link_run_id = ""
         if record is not None:
-            sequence, scripts = _split_scripts(record)
+            sequence, scripts, link_run_id = _split_scripts(record)
             for script_digest, text in scripts.items():
                 _store_once(scripts_group, script_digest, text)
             digest = hashlib.sha256(sequence.encode()).hexdigest()
@@ -316,6 +319,7 @@ class MeasurementWriter:
             for name, dtype in (
                 ("point", np.int64),
                 ("sequence", _STR),
+                ("link_run_id", _STR),
                 ("t", np.float64),
             ):
                 runs.create_dataset(name, shape=(0,), maxshape=(None,), dtype=dtype)
@@ -323,6 +327,7 @@ class MeasurementWriter:
         values = {
             "point": -1 if self._point is None else self._point.index,
             "sequence": digest,
+            "link_run_id": link_run_id,
             "t": datetime.now().timestamp(),
         }
         for name, value in values.items():
@@ -340,27 +345,42 @@ class MeasurementWriter:
             self.file.close()
 
 
-def _split_scripts(record: dict[str, Any]) -> tuple[str, dict[str, str]]:
-    """Canonical JSON of ``record`` without its scripts' text, and ``{sha256: text}`` of those scripts.
+def _split_scripts(record: dict[str, Any]) -> tuple[str, dict[str, str], str]:
+    """Canonical JSON of ``record`` without its scripts' text or link run id, ``{sha256: text}`` of those scripts, and the link run id (``""`` unless linked).
 
     A linked run's record holds the secondary's record under ``link.secondary``.
     """
     record = json.loads(json.dumps(record))
     scripts = {}
-    part = record
-    while part is not None:
+    link_run_id = ""
+    for part in _parts(record):
         script = part["script"]
         scripts[script["sha256"]] = script.pop("text")
+        link_run_id = (part.get("link") or {}).pop("link_run_id", None) or link_run_id
+    sequence = json.dumps(record, sort_keys=True, separators=(",", ":"))
+    return sequence, scripts, link_run_id
+
+
+def with_link_run_id(record: dict[str, Any], link_run_id: str) -> dict[str, Any]:
+    """``record`` with ``link_run_id`` put back into each of its parts' ``link``."""
+    if link_run_id:
+        for part in _parts(record):
+            if part.get("link") is not None:
+                part["link"]["link_run_id"] = link_run_id
+    return record
+
+
+def _parts(record: dict[str, Any]):
+    part = record
+    while part is not None:
+        yield part
         part = (part.get("link") or {}).get("secondary")
-    return json.dumps(record, sort_keys=True, separators=(",", ":")), scripts
 
 
 def _join_scripts(record: dict[str, Any], scripts: h5py.Group) -> dict[str, Any]:
-    part = record
-    while part is not None:
+    for part in _parts(record):
         script = part["script"]
         script["text"] = _read_text(scripts[script["sha256"]])
-        part = (part.get("link") or {}).get("secondary")
     return record
 
 
