@@ -12,7 +12,6 @@ from pytweezer.experiment.storage import (
     find_measurement,
     load_measurement,
     read_motmaster_sequence,
-    with_link_run_id,
 )
 from pytweezer.experiment.summary import aggregate, describe, display_value
 
@@ -83,8 +82,7 @@ class Dataset:
                 f"MOTMaster could not record the sequence of run {run} of point "
                 f"{point}: it was built without GoCachedRecording"
             )
-        link_run_id = runs["link_run_id"][row] if "link_run_id" in runs else ""
-        return with_link_run_id(self._read_sequence(digest), link_run_id)
+        return self._read_sequence(digest)
 
     def __repr__(self) -> str:
         return (

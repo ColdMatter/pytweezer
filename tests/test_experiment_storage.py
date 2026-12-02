@@ -1,4 +1,5 @@
 import hashlib
+import json
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -9,6 +10,7 @@ import pytest
 from pytweezer.experiment import Experiment, ListAxis, Number, Scan, load_measurement
 from pytweezer.experiment.arguments import Bool, Choice, Integer, Text
 from pytweezer.experiment.runner import open_writer
+from pytweezer.experiment.sequence_differences import sequence_differences
 from pytweezer.experiment.storage import (
     RecordError,
     find_measurement,
@@ -16,6 +18,7 @@ from pytweezer.experiment.storage import (
     measurement_relpath,
     read_arguments,
     read_header,
+    read_motmaster_sequence,
     read_planned_points,
 )
 
@@ -314,3 +317,125 @@ def test_files_are_found_by_exact_rid_and_the_highest_rid_is_known(tmp_path):
         assert find_measurement(rid, tmp_path) == path
     with pytest.raises(FileNotFoundError):
         find_measurement(2, tmp_path)
+
+
+def _ramp_record():
+    """A linked MOTMaster record (as parsed from its JSON) with ramps sampled on every tick."""
+    ramp = np.linspace(-1.0, 1.0, 1001).tolist()  # crosses zero
+    calibrated = np.linspace(0.0, 1.0, 100)
+    secondary = {
+        "machine": "SECONDARY",
+        "script": {"file": "b.cs", "sha256": "b", "text": "script b"},
+        "analog": {
+            "/PXI1Slot4": {
+                "length": 2000,
+                "channels": {"coils": {"ticks": [0], "values": [3], "volts": [3]}},
+            }
+        },
+        "link": {"role": "secondary", "link_run_id": "run-1"},
+    }
+    channels = {
+        "coils": {"ticks": list(range(100, 1101)), "values": ramp, "volts": list(ramp)},
+        "vca": {
+            "ticks": list(range(2000, 2100)),
+            "values": calibrated.tolist(),
+            "volts": (2 * calibrated).tolist(),
+        },
+        "aom": {"ticks": [0, 50], "values": [0, 2.5], "volts": [-0.0, 0.1 + 0.2]},
+        "unused": {"ticks": [], "values": [], "volts": []},
+    }
+    return {
+        "format": 1,
+        "machine": "PRIMARY",
+        "script": {"file": "a.cs", "sha256": "a", "text": "script a"},
+        "parameters": {"tRamp": 1000},
+        "analog": {"/PXI1Slot2": {"length": 5000, "channels": channels}},
+        "link": {"role": "primary", "link_run_id": "run-1", "secondary": secondary},
+    }
+
+
+def _as_floats(record):
+    """``record`` with analog values and volts as floats, as MOTMaster's doubles."""
+    record = json.loads(json.dumps(record))
+    for part in (record, record["link"]["secondary"]):
+        for board in part["analog"].values():
+            for channel in board["channels"].values():
+                for key in ("values", "volts"):
+                    channel[key] = [float(v) for v in channel[key]]
+    return record
+
+
+def _json(record):
+    return json.dumps(record, sort_keys=True)
+
+
+def _changed_record():
+    """:func:`_ramp_record` with one parameter, one ramp point and the secondary's coils changed."""
+    record = _ramp_record()
+    record["parameters"]["tRamp"] = 1200
+    record["analog"]["/PXI1Slot2"]["channels"]["coils"]["volts"][500] += 0.5
+    secondary = record["link"]["secondary"]["analog"]["/PXI1Slot4"]["channels"]
+    secondary["coils"]["volts"] = [4]
+    return record
+
+
+def test_motmaster_sequences_read_back_bit_for_bit(tmp_path):
+    points, writer = make_writer(tmp_path / "m.h5")
+    digests = [
+        writer.record_motmaster_run(r) for r in (_ramp_record(), _changed_record())
+    ]
+    writer.close()
+    for digest, record in zip(digests, (_ramp_record(), _changed_record())):
+        expected = _as_floats(record)
+        for part in (expected, expected["link"]["secondary"]):
+            part["link"].pop("link_run_id")  # not kept
+        # Equal JSON text means every float is equal bit for bit, -0.0 included.
+        assert _json(read_motmaster_sequence(tmp_path / "m.h5", digest)) == _json(
+            expected
+        )
+
+
+def test_a_sequence_has_the_same_key_and_record_as_in_a_schema_2_file(tmp_path):
+    record = _ramp_record()
+    for part in (record, record["link"]["secondary"]):
+        part["script"].pop("text")
+        part["link"].pop("link_run_id")
+    text = json.dumps(record, sort_keys=True, separators=(",", ":"))
+    old_digest = hashlib.sha256(text.encode()).hexdigest()
+    with h5py.File(tmp_path / "old.h5", "w") as f:
+        f.create_dataset(
+            f"motmaster/sequences/{old_digest}",
+            data=np.frombuffer(text.encode(), np.uint8),
+            compression="gzip",
+        )
+        for name in ("a", "b"):
+            f[f"motmaster/scripts/{name}"] = np.frombuffer(
+                f"script {name}".encode(), np.uint8
+            )
+    points, writer = make_writer(tmp_path / "new.h5")
+    new_digest = writer.record_motmaster_run(_ramp_record())
+    writer.close()
+
+    assert new_digest == old_digest
+    assert _json(read_motmaster_sequence(tmp_path / "old.h5", old_digest)) == _json(
+        read_motmaster_sequence(tmp_path / "new.h5", new_digest)
+    )
+
+
+def _read_back(tmp_path, *records):
+    points, writer = make_writer(tmp_path / "m.h5")
+    digests = [writer.record_motmaster_run(record) for record in records]
+    writer.close()
+    return [read_motmaster_sequence(tmp_path / "m.h5", d) for d in digests]
+
+
+def test_differences_name_each_changed_parameter_and_channel(tmp_path):
+    lines = sequence_differences(
+        *_read_back(tmp_path, _ramp_record(), _changed_record())
+    )
+    assert [line.split(":")[0] for line in lines] == [
+        "analog./PXI1Slot2.channels.coils.volts",
+        "link.secondary.analog./PXI1Slot4.channels.coils.volts",
+        "parameters.tRamp",
+    ]
+    assert "1 of 1001 events differ, the first at tick 600" in lines[0]
