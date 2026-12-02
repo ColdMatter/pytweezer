@@ -18,6 +18,11 @@ class TrapLifetimeScan(LoadTweezers):
     by however much the hold exceeds the script's own ``tDelay2``, from the
     script's own ``PatternLength``. The ticks sent are recorded per point as
     ``hold_ticks`` and ``pattern_length``.
+
+    The tweezer power is not ramped before the second image:
+    ``tTweezerSetVVA1`` is sent equal to ``tTweezerSetVVA0`` (the form's value,
+    else the script's), recorded as ``tweezer_vva``. Setting
+    ``tTweezerSetVVA1`` yourself is refused.
     """
 
     analyses = ("trap_lifetime", *LoadTweezers.analyses)
@@ -32,13 +37,26 @@ class TrapLifetimeScan(LoadTweezers):
     )
 
     def run_point(self) -> None:
+        if "tTweezerSetVVA1" in self.extra_values:
+            raise ValueError(
+                "TrapLifetimeScan holds the tweezer power constant, so it sends "
+                "tTweezerSetVVA1 equal to tTweezerSetVVA0; set tTweezerSetVVA0 instead"
+            )
+        tweezer_vva = self.extra_values.get(
+            "tTweezerSetVVA0", self.script_default("tTweezerSetVVA0")
+        )
+        self.record("tweezer_vva", float(tweezer_vva), unit="V")
         hold_ticks = round(self.hold_time / MOTMASTER_TICK_S)
         pattern_length = self.pattern_length_for(hold_ticks)
         self.record("hold_ticks", hold_ticks)
         self.record("pattern_length", pattern_length)
         mark = self.hamcam.start_shot({"rid": self.rid})
         self.run_motmaster_sequence(
-            BackgroundDrop=0, tDelay2=hold_ticks, PatternLength=pattern_length
+            BackgroundDrop=0,
+            tDelay2=hold_ticks,
+            PatternLength=pattern_length,
+            tTweezerSetVVA0=tweezer_vva,
+            tTweezerSetVVA1=tweezer_vva,
         )
         self.record_data(np.asarray(self.hamcam.wait_frames(mark, 2)))
 

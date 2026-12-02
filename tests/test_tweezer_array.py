@@ -779,3 +779,20 @@ def test_a_lifetime_scan_holds_with_the_tweezers_on_and_stretches_the_pattern(ri
     ]
     np.testing.assert_array_equal(measurement.results["hold_ticks"], [50, 5000, 500000])
     assert "survival" in measurement.results
+
+
+def test_a_lifetime_scan_holds_the_tweezer_power_without_a_ramp(rig):
+    measurement = run_local(TrapLifetimeScan, tTweezerSetVVA0=0.7)
+
+    assert measurement.status == "completed", measurement.attrs.get("error")
+    (go,) = rig.goes
+    assert go["tTweezerSetVVA0"] == go["tTweezerSetVVA1"] == 0.7
+    assert measurement.results["tweezer_vva"][0] == pytest.approx(0.7)
+
+
+def test_a_lifetime_scan_refuses_a_separate_final_tweezer_power(rig):
+    measurement = run_local(TrapLifetimeScan, tTweezerSetVVA1=0.5)
+
+    assert measurement.status == "failed"
+    assert "tTweezerSetVVA0 instead" in measurement.attrs["error"]
+    assert not rig.goes

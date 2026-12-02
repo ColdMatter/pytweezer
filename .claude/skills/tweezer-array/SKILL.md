@@ -115,7 +115,8 @@ point.
   tweezers on (`BackgroundDrop=0`) for `hold_time` (seconds, sent as
   `tDelay2` ticks) between the two images, lengthening `PatternLength` from
   the script's own by however much the hold exceeds the script's `tDelay2`
-  (`script_default`). Its analysis `trap_lifetime`
+  (`script_default`), and sends `tTweezerSetVVA1` equal to `tTweezerSetVVA0`
+  so the tweezer power is not ramped before image 2. Its analysis `trap_lifetime`
   (`analyses/default/trap_lifetime.py`) fits `A exp(-t/τ)` to the survival
   pooled per hold time (`analyses/default/survival.py`, shared with
   `trap_frequency`).
