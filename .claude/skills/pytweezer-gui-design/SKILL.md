@@ -113,6 +113,8 @@ Available hooks:
 | `QLabel#StatusLabel[state=…]`, `QLabel#SimulationBanner` | status line, simulation tag |
 | `QPushButton#PrimaryButton`, `#DangerButton`, `#ToggleButton[kind="start"/"stop"]` | actions |
 | `QFrame#ProcessTile[state=…]` | process rows (managed_panel) |
+| `QToolButton#IconButton`, `#DeleteButton` | a row's icon actions, via `icon_button()` / `delete_button()` in `components.py` (icons in `GUI/icons/`) |
+| `QLabel[role="emptyState"]` | what an empty list says to do |
 | `QFrame#GroupHeader` | a group of process rows' heading, ruled underneath (Devices-tab machine lines, "Other") |
 | `QGroupBox#EditorGroup`, `QToolButton#ScanToggle` | grouped form sections, checkable toggles |
 | `QToolButton#PipelineChip`, `#SectionToggle` | filter chips (one checked), collapsible section headers |

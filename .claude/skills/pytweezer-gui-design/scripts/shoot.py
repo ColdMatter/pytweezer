@@ -18,6 +18,10 @@ import importlib
 import os
 import sys
 
+# Never on the user's display: a window there lands in their window manager
+# (which may resize it) and can block them.
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
 
 def main():
     parser = argparse.ArgumentParser()

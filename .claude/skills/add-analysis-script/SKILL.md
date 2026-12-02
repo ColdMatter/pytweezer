@@ -55,7 +55,11 @@ msg = client.recv()  →  head, data  →  process(head, data)  →  send_result
 ```
 
 `process` returning `(head, data)` republishes that message on the process's own
-stream; returning `None` drops it. That's the whole contract. Because
+stream; returning `None` drops it. That's the whole contract. After each
+message the loop also records every stream the process has sent on, through
+any client, in its `outputs` property, which the Analysis tab shows as the
+output stream (`OutputReport`; a script with its own loop calls
+`OutputReport.update()` after sending). Because
 construction opens sockets and the loop never exits, everything testable lives
 inside `process` — keep it that way and verification stays cheap.
 
@@ -270,11 +274,12 @@ uv run pytest tests/test_<your_analysis>.py -q   # only the files you touched
 
 ## Turning it on
 
-Nothing else to edit. In the GUI's **Analysis** tab, *Add filter* creates a
-filter: give it a name, pick Image or Data, pick your script from the dropdown,
-and select the input stream. Its *Configure…* button opens the editor at
-`/Analysis/<Category>/<name>/` where the defaults you declared appear, ready to
-tune. Starting the filter launches your script as its own process.
+Nothing else to edit. In the GUI's **Analysis** tab, *Add analysis* creates
+one: give it a name, pick the input data type (Image or Data), pick your script
+from the dropdown, and select the input stream. Its row's gear (Configure) button
+opens the editor at `/Analysis/<Category>/<name>/` where the defaults you
+declared appear, ready to tune. Its *Start* button launches your script as its
+own process.
 
 Tell the user this is where they finish the job; the skill's work ends at a
 tested file. A passing test proves the transform, not that the stream names line

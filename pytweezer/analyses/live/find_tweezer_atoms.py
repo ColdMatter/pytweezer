@@ -3,6 +3,7 @@ import argparse
 import numpy as np
 from scipy import ndimage
 
+from pytweezer.analysis.analysis_base import OutputReport
 from pytweezer.servers import DataClient, ImageClient, Properties, PropertyAttribute
 
 """ Identify atom locations in a tweezer image and stream their positions.
@@ -30,6 +31,7 @@ class TweezerGridAnalyzer:
 
     def __init__(self, name):
         self._props = Properties(name)
+        self._outputs = OutputReport(self._props)
         self._name = name
 
         self.imageq = ImageClient(name.split("/")[-1])
@@ -132,6 +134,7 @@ class TweezerGridAnalyzer:
 
                 self.dataq.send(output_data, channel="_")
                 self.dataq.send(stats_data, channel="_stats")
+                self._outputs.update()
 
 
 def main_run(name):

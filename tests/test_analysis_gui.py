@@ -1,4 +1,4 @@
-from pytweezer.GUI.analysismanager import FilterTable, filter_state
+from pytweezer.GUI.analysismanager import AnalysisList, analysis_state, quiet_inputs
 
 FILTERS = {
     "Image/a": {
@@ -18,28 +18,41 @@ FILTERS = {
 }
 
 
-def test_filter_state_distinguishes_a_died_process_from_a_stopped_one():
-    assert filter_state({"active": True}, running=True) == "running"
-    assert filter_state({"active": True}, running=False) == "crashed"
-    assert filter_state({"active": False}, running=False) == "stopped"
+def test_only_a_process_that_died_this_session_reads_as_crashed():
+    assert analysis_state("Image/a", {"Image/a": True}, {}) == "running"
+    assert analysis_state("Image/a", {}, {"Image/a": 1}) == "crashed"
+    # Left "active" by a previous session, never started in this one.
+    assert analysis_state("Image/a", {}, {}) == "stopped"
 
 
-def test_table_updates_in_place_and_keeps_the_selection(qapp):
-    table = FilterTable()
-    table.update_filters(FILTERS, {"Image/a": True})
-    table.selectRow(1)
-    key = table.selected_key()
-    item = table.item(1, 0)
-    table.update_filters(FILTERS, {})
-    assert table.selected_key() == key
-    assert table.item(1, 0) is item  # not rebuilt
-    assert [table.item(r, 1).text() for r in range(2)] == ["Stopped", "Crashed"]
+def test_rows_update_in_place_and_follow_removals(qapp):
+    analyses = AnalysisList()
+    analyses.update_analyses(FILTERS, {"Image/a": True}, {}, {}, lambda row: None)
+    row = analyses.rows["Image/a"]
+    assert row.state_label.text() == "Running"
+    assert row.toggle_button.text() == "Stop"
+
+    analyses.update_analyses(FILTERS, {}, {"Image/a": 1}, {}, lambda row: None)
+    assert analyses.rows["Image/a"] is row  # not rebuilt
+    assert row.state_label.text() == "Crashed"
+    assert row.toggle_button.text() == "Start"
+
+    analyses.update_analyses(
+        {"Data/b": FILTERS["Data/b"]}, {}, {}, {}, lambda row: None
+    )
+    assert list(analyses.rows) == ["Data/b"]
 
 
-def test_table_selects_nothing_when_the_selected_filter_is_removed(qapp):
-    table = FilterTable()
-    table.update_filters(FILTERS, {})
-    table.selectRow(0)
-    assert table.selected_key() == "Data/b"
-    table.update_filters({"Image/a": FILTERS["Image/a"]}, {})
-    assert table.selected_key() is None
+def test_a_running_analysis_flags_inputs_that_have_gone_quiet(qapp):
+    assert quiet_inputs(["s", "t", "u", "nostream"], {"s": 10, "t": 900}) == {
+        "t": "no data for 15 min",
+        "u": "no data in the last day",
+    }
+
+    analyses = AnalysisList()
+    ages = {"Image": {"s": 900}}
+    analyses.update_analyses(FILTERS, {"Image/a": True}, {}, ages, lambda row: None)
+    assert analyses.rows["Image/a"].streams.text() == "s (no data for 15 min)"
+    # A stopped analysis isn't expecting data.
+    analyses.update_analyses(FILTERS, {}, {}, ages, lambda row: None)
+    assert analyses.rows["Image/a"].streams.text() == "s"

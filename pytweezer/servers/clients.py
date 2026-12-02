@@ -61,6 +61,15 @@ SIMULATED_STREAM_PREFIX = "sim."
 _simulations = 0
 _simulations_lock = threading.Lock()
 
+# Every Data and Image stream this process has sent on, so an analysis can say
+# what it publishes (see analysis_base.OutputReport).
+_published = set()
+
+
+def published_streams() -> frozenset[str]:
+    """The Data and Image streams this process has sent on."""
+    return frozenset(_published)
+
 
 @contextmanager
 def simulation() -> Iterator[None]:
@@ -215,11 +224,10 @@ class GenericClient:
             flags (int) :
                 see ZMQ send flags in the ZMQ doku
         """
-        if prefix is None:
-            topic = self._topic(self.name + channel)
-        else:
-            topic = self._topic(prefix + "." + channel)
-        self.pub_socket.send_string(topic, flags | zmq.SNDMORE)
+        stream = self.name + channel if prefix is None else prefix + "." + channel
+        if self._hub != "Commandhub":
+            _published.add(stream)
+        self.pub_socket.send_string(self._topic(stream), flags | zmq.SNDMORE)
 
         if not isinstance(A, np.ndarray):
             return self.pub_socket.send_json(datadict, flags, cls=NpEncoder)
@@ -333,6 +341,7 @@ class ImageClient(DataClient):
             flags (int):
                 see ZMQ send flags in the ZMQ doku
         """
+        _published.add(self.name + channel)
         self.pub_socket.send_string(
             self._topic(self.name + channel), flags | zmq.SNDMORE
         )

@@ -12,6 +12,8 @@ transform itself, which is the part worth testing.
 import numpy as np
 import pytest
 
+from pytweezer.analysis.analysis_base import OutputReport
+
 
 class FakeProps:
     """Stand-in for a :class:`Properties` connection backed by a plain dict."""
@@ -50,6 +52,7 @@ def build(cls, props=None):
     obj = object.__new__(cls)
     obj.name = "Analysis/Test/" + cls.__name__
     obj._props = FakeProps(props)
+    obj._outputs = OutputReport(obj._props)
     obj.client = RecordingClient()
     obj.dataq = RecordingClient()
     return obj
@@ -58,6 +61,28 @@ def build(cls, props=None):
 # --------------------------------------------------------------------------- #
 # analysis_base
 # --------------------------------------------------------------------------- #
+
+
+def test_an_analysis_reports_the_streams_it_sends_on(monkeypatch):
+    from pytweezer.servers import clients
+
+    monkeypatch.setattr(clients, "_published", set())
+    props = FakeProps()
+    report = OutputReport(props)
+    with clients.simulation():
+        data = clients.DataClient("test_outputs")
+        image = clients.ImageClient("test_outputs")
+        command = clients.CommandClient("test_outputs")
+
+    report.update()
+    assert "outputs" not in props.values  # keeps the last run's until it sends
+
+    data.send({}, None, "_fit")
+    image.send({}, np.zeros((2, 2)), "_")
+    command.send("go")
+    report.update()
+
+    assert props.values["outputs"] == ["test_outputs_", "test_outputs_fit"]
 
 
 class _StreamEnded(Exception):

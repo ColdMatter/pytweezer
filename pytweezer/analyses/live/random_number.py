@@ -7,6 +7,7 @@ random integers for testing
 import argparse
 from random import randint
 
+from pytweezer.analysis.analysis_base import OutputReport
 from pytweezer.servers import DataClient, Properties, PropertyAttribute
 
 
@@ -15,6 +16,7 @@ class RandomNumber:
 
     def __init__(self, name):
         self._props = Properties(name)
+        self._outputs = OutputReport(self._props)
         self.dataq = DataClient(name.split("/")[-1])
         self.dataq.subscribe(["Experiment.start"])
         self.name = name
@@ -33,6 +35,7 @@ class RandomNumber:
                 print("random number:", n)
                 data = {"n": n}
                 self.dataq.send(data, "_n")
+                self._outputs.update()
 
 
 def main_run(name):

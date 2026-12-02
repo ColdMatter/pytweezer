@@ -1,11 +1,13 @@
 import argparse
 
+from pytweezer.analysis.analysis_base import OutputReport
 from pytweezer.servers import DataClient, Properties
 
 
 class ExperimentTimer:
     def __init__(self, name):
         self._props = Properties(name)
+        self._outputs = OutputReport(self._props)
         self.dataqstart = DataClient(name.split("/")[-1])
         self.dataqend = DataClient(name.split("/")[-1])
         self.dataqstart.subscribe("Experiment.start")
@@ -31,6 +33,7 @@ class ExperimentTimer:
                 head["duration"] = endtime - starttime
                 head["timestamp"] = endtime
                 self.dataqstart.send(head, [], "")
+                self._outputs.update()
                 starttime, endtime = 0, 0
 
 

@@ -2,6 +2,7 @@ import argparse
 
 import numpy as np
 
+from pytweezer.analysis.analysis_base import OutputReport
 from pytweezer.servers import *
 from pytweezer.servers import DataClient
 
@@ -31,6 +32,7 @@ class DataAverage:
     def __init__(self, name):
         self.name = name
         self._props = Properties(name)
+        self._outputs = OutputReport(self._props)
 
         self.dataq = DataClient(name.split("/")[-1])
         self.dataq.subscribe(self._datastreams)
@@ -87,6 +89,7 @@ class DataAverage:
                 if head.get("index") == n_average - 1:
                     average /= n_average
                     self.dataq.send(head, average, "")
+                    self._outputs.update()
                     self._props.set(
                         "/Analysis/Data/axcol_bg_substract/background", average.tolist()
                     )
@@ -146,6 +149,7 @@ class DataAverage:
                 if n_count >= n_average - 1:
                     average /= n_average
                     self.dataq.send(head, average, "")
+                    self._outputs.update()
                     self._props.set(
                         "/Analysis/Data/axcol_bg_substract/background", average.tolist()
                     )
