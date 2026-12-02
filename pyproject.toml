@@ -23,7 +23,7 @@ dependencies = [
     "PyQt6-Qt6>=6.9,<7",
     "ipykernel>=7.3,<8",
     "h5py>=3.15.1,<4",
-    "cupy-cuda13x>=14.0.1,<15",
+    "cupy-cuda13x>=14.0.1,<15; sys_platform != 'darwin'",
     "lap>=0.5.13,<0.6",
     "imageio>=2.37.3,<3",
     "pydantic>=2.10.5,<3",
