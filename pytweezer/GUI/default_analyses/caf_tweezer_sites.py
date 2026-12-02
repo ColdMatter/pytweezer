@@ -19,9 +19,11 @@ from PyQt6.QtWidgets import (
 
 from pytweezer.analyses.default.caf_tweezer_sites import (
     BRIGHT_Z,
+    IMAGES,
     SiteAnalysis,
     SiteSettings,
     caf_tweezer_sites,
+    images,
     missing,
     needed_results,
     site_label,
@@ -72,6 +74,9 @@ class CafTweezerSitesView(ComputedAnalysisView):
     def __init__(self, parent=None):
         super().__init__(parent)
         defaults = SiteSettings()
+        self.image = QComboBox()
+        self.image.setToolTip("Which HamCam frame of each shot to score")
+        self.image_label = QLabel("Image")
         self.shots_from = QComboBox()
         self.shots_from.setToolTip(
             "Every point, or one scan value with its repetitions pooled"
@@ -88,6 +93,9 @@ class CafTweezerSitesView(ComputedAnalysisView):
 
         controls = QHBoxLayout()
         controls.setSpacing(8)
+        controls.addWidget(self.image_label)
+        controls.addWidget(self.image)
+        controls.addSpacing(12)
         self.shots_from.setFixedWidth(240)
         for text, widget in (
             ("Shots from", self.shots_from),
@@ -95,12 +103,13 @@ class CafTweezerSitesView(ComputedAnalysisView):
             ("Ring from", self.ring_inner),
             ("to", self.ring_outer),
         ):
-            if controls.count():
+            if widget is not self.shots_from:
                 controls.addSpacing(12)
             controls.addWidget(QLabel(text))
             controls.addWidget(widget)
         controls.addStretch(1)
         self.shots_from.currentIndexChanged.connect(self.recompute)
+        self.image.currentIndexChanged.connect(self.recompute)
 
         self.trap_plot, self.trap_image = image_plot("x", "y", "µm")
         self.trap_image.setColorMap(pg.colormap.get("magma"))
@@ -154,6 +163,14 @@ class CafTweezerSitesView(ComputedAnalysisView):
         return spin
 
     def set_measurement(self, archive, path, measurement):
+        self.image.blockSignals(True)
+        self.image.clear()
+        for name in images(measurement):
+            self.image.addItem(IMAGES[name][0], name)
+        self.image.blockSignals(False)
+        several = self.image.count() > 1
+        self.image.setVisible(several)
+        self.image_label.setVisible(several)
         self.shots_from.blockSignals(True)
         self.shots_from.clear()
         self.shots_from.addItem("all points")
@@ -171,6 +188,7 @@ class CafTweezerSitesView(ComputedAnalysisView):
     def settings(self):
         group = self.shots_from.currentIndex() - 1
         return SiteSettings(
+            image=self.image.currentData(),
             group=None if group < 0 else group,
             aperture=self.aperture.value(),
             ring_inner=self.ring_inner.value(),
@@ -217,7 +235,9 @@ class CafTweezerSitesView(ComputedAnalysisView):
     def _show_frame(self, a: SiteAnalysis, s: SiteSettings) -> None:
         low, high = np.percentile(a.mean_image, [1, 99.7])
         self.frame_image.setImage(a.mean_image, levels=(low, high))
-        frames = "image − background" if a.background_subtracted else "image"
+        frames = IMAGES[a.image][0]
+        if a.background_subtracted:
+            frames += " − background"
         self.frame_plot.setTitle(f"Mean {frames}, {a.shots} shots")
         for k, (y, x) in enumerate(a.sites):
             # Pixel (row, col) is drawn centred at (col + 0.5, row + 0.5).
