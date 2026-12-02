@@ -259,7 +259,7 @@ Load a skill when you need more than that:
 | Running or screenshotting the GUI | `run-pytweezer` |
 | The phone web app (`pytweezer/web/`): pages, endpoints, its login check, trying it, putting it on the server PC | `pytweezer-web` |
 | Writing, reviewing or deleting tests | `write-tests` |
-| MOTMaster channels (which board/port/line a signal is on), scripts, the C# side | Read `../EDMSuite/.claude/skills/motmaster-controller/SKILL.md` — EDMSuite skills don't load from here. Channel maps: `../EDMSuite/DAQ/MoleculeMOTHardware.cs` (CaF), `../EDMSuite/DAQ/RbTweezerHardware.cs` (Rb) |
+| MOTMaster channels (which board/port/line a signal is on), scripts, the C# side | Read `../EDMSuite/.claude/skills/motmaster-controller/SKILL.md` — EDMSuite skills don't load from here. Channel maps: `../EDMSuite/DAQ/MoleculeMOTHardware.cs` (CaF), `../EDMSuite/DAQ/RbTweezerHardware.cs` (Rb). No local clone: read the lab PCs' copy over SSH (`lab-pcs`; where EDMSuite is on them: `bay3:lab-map`) |
 
 Each skill is self-contained; there is no separate long-form documentation.
 
