@@ -997,11 +997,13 @@ def test_bg_subtract_new_rid_restarts_the_shot():
     assert analysis.process({"rid": 2, "index": 1}, np.full((2, 2), 8.0)) is None
 
 
-def test_bg_subtract_output_stream_is_prefixed_so_input_subscribers_miss_it():
+def test_bg_subtract_output_stream_is_its_own_and_never_heard_by_input_subscribers():
     from pytweezer.analyses.live.bg_subtract import output_stream
 
-    assert output_stream("HamCam") == "bg_subtract_HamCam"
-    assert not output_stream("HamCam").startswith("HamCam")
+    assert output_stream("bg odd shots", "HamCam", ["HamCam"]) == "bg odd shots"
+    assert output_stream("bg", "ThorCam", ["HamCam", "ThorCam"]) == "bg_ThorCam"
+    # Subscribers of HamCam would receive "HamCam bg" too.
+    assert output_stream("HamCam bg", "HamCam", ["HamCam"]) is None
 
 
 # --------------------------------------------------------------------------- #
