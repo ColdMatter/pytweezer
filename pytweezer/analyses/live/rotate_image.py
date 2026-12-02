@@ -3,6 +3,7 @@ import argparse
 import imutils
 import numpy as np
 
+from pytweezer.analysis.analysis_base import OutputReport
 from pytweezer.servers import *
 from pytweezer.servers import ImageClient
 
@@ -14,6 +15,7 @@ class ImageRotate:
     def __init__(self, name):
         self.name = name
         self._props = Properties(name)
+        self._outputs = OutputReport(self._props)
 
         self.imageq = ImageClient(name.split("/")[-1])
         self.imageq.subscribe(self._imagestreams)
@@ -42,6 +44,7 @@ class ImageRotate:
 
                 # send the image
                 self.imageq.send(head, np.abs(img_rot), channel="_")
+                self._outputs.update()
 
 
 def main_run(name):

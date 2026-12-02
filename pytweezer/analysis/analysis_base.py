@@ -38,6 +38,26 @@ To write a new analysis, subclass one of the two and override :meth:`process`::
 import argparse
 
 from pytweezer.servers import DataClient, ImageClient, Properties, PropertyAttribute
+from pytweezer.servers.clients import published_streams
+
+
+class OutputReport:
+    """Keeps an analysis's ``outputs`` property listing the streams it sends on,
+    which the Analysis tab shows.
+
+    Call :meth:`update` after sending; it writes only when the list changes.
+    The list from the last run stays until this run first sends.
+    """
+
+    def __init__(self, props):
+        self._props = props
+        self._reported = None
+
+    def update(self):
+        streams = published_streams()
+        if streams and streams != self._reported:
+            self._props.set("outputs", sorted(streams))
+            self._reported = streams
 
 
 class AnalysisProcess:
@@ -67,6 +87,7 @@ class AnalysisProcess:
     def __init__(self, name):
         self.name = name
         self._props = Properties(name)
+        self._outputs = OutputReport(self._props)
 
         self.client = self.make_client(name.split("/")[-1])
         self.client.subscribe(self._streams)
@@ -112,6 +133,7 @@ class AnalysisProcess:
             if result is not None:
                 out_head, out_data = result
                 self.send_result(out_head, out_data)
+            self._outputs.update()
 
 
 class ImageAnalysis(AnalysisProcess):

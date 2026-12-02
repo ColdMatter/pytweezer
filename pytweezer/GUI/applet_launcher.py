@@ -8,7 +8,7 @@ from PyQt6 import QtCore, QtWidgets
 from PyQt6.QtCore import Qt
 
 from pytweezer.configuration.paths import viewers_path
-from pytweezer.GUI.components import RefreshingComboBox
+from pytweezer.GUI.components import RefreshingComboBox, Region, delete_button
 from pytweezer.GUI.pytweezerQt import BWidget
 from pytweezer.GUI.theme import apply_dot_style, apply_label_style
 from pytweezer.logging_utils import get_logger
@@ -113,32 +113,59 @@ def applet_templates(viewers_dir=viewers_path):
     return templates
 
 
-class AddAppletWidget(QtWidgets.QWidget):
+class AddAppletSheet(Region):
+    """The form that adds an applet: name, template and script."""
+
     def __init__(self, launcher, parent=None):
-        super().__init__(parent)
+        super().__init__(
+            "sheet",
+            "Add an applet",
+            "a viewer from pytweezer/GUI/viewers, or any script you name",
+            parent,
+        )
         self.launcher = launcher
 
-        layout = QtWidgets.QHBoxLayout()
-        add_button = QtWidgets.QPushButton("add")
-        add_button.clicked.connect(self.add_applet)
-        layout.addWidget(add_button)
-
-        layout.addWidget(QtWidgets.QLabel("name"))
         self.name_edit = QtWidgets.QLineEdit("")
-        layout.addWidget(self.name_edit)
-
-        layout.addWidget(QtWidgets.QLabel("template"))
+        self.name_edit.setPlaceholderText("the template's name")
         self.template_combo = RefreshingComboBox()
         self.refresh_templates()
         self.template_combo.opening.connect(self.refresh_templates)
         self.template_combo.currentIndexChanged.connect(self.apply_template)
-        layout.addWidget(self.template_combo)
-
-        layout.addWidget(QtWidgets.QLabel("script"))
         self.script_edit = QtWidgets.QLineEdit("")
-        layout.addWidget(self.script_edit)
+        self.script_edit.setPlaceholderText("pytweezer/GUI/viewers/….py")
+        self.add_button = QtWidgets.QPushButton("Add applet")
+        self.add_button.setObjectName("PrimaryButton")
+        self.add_button.clicked.connect(self.add_applet)
+        self.name_edit.returnPressed.connect(self.add_applet)
+        self.script_edit.textChanged.connect(self._update_enabled)
+        for widget, width in (
+            (self.name_edit, 240),
+            (self.template_combo, 240),
+            (self.script_edit, 360),
+        ):
+            widget.setFixedWidth(width)
 
-        self.setLayout(layout)
+        grid = QtWidgets.QGridLayout()
+        grid.setHorizontalSpacing(12)
+        grid.setVerticalSpacing(4)
+        for column, (text, widget) in enumerate(
+            [
+                ("Name", self.name_edit),
+                ("Template", self.template_combo),
+                ("Script", self.script_edit),
+            ]
+        ):
+            label = QtWidgets.QLabel(text)
+            label.setProperty("role", "regionHint")
+            grid.addWidget(label, 0, column)
+            grid.addWidget(widget, 1, column)
+        grid.addWidget(self.add_button, 1, 3)
+        grid.setColumnStretch(4, 1)
+        self.body.addLayout(grid)
+        self._update_enabled()
+
+    def _update_enabled(self):
+        self.add_button.setEnabled(bool(self.script_edit.text().strip()))
 
     def refresh_templates(self):
         """Refill the templates from disk, keeping the chosen one if it is still there."""
@@ -169,7 +196,6 @@ class AddAppletWidget(QtWidgets.QWidget):
         name = self.name_edit.text().strip()
         script = self.script_edit.text().strip()
         if not script:
-            logger.warning("Applet Launcher: script is required")
             return
         if not name:
             name = self.template_combo.currentText().strip() or "Applet"
@@ -204,6 +230,7 @@ class AppletRow(QtWidgets.QFrame):
         layout.addWidget(name_label)
 
         self.scriptLabel = QtWidgets.QLabel(script)
+        self.scriptLabel.setProperty("role", "regionHint")
         self.scriptLabel.setToolTip(script)
         layout.addWidget(self.scriptLabel, 1)
 
@@ -222,10 +249,7 @@ class AppletRow(QtWidgets.QFrame):
         self.toggleButton.clicked.connect(self._toggle)
         layout.addWidget(self.toggleButton)
 
-        remove = QtWidgets.QPushButton("✕")
-        remove.setObjectName("KillButton")
-        remove.setFixedSize(24, 24)
-        remove.setToolTip("Remove applet")
+        remove = delete_button("Remove this applet")
         remove.clicked.connect(lambda: self.launcher.delete_applet(self.name))
         layout.addWidget(remove)
 
@@ -261,7 +285,8 @@ class AppletRow(QtWidgets.QFrame):
 
 def _applet_header():
     row = QtWidgets.QHBoxLayout()
-    row.setContentsMargins(10, 0, 10, 0)
+    # A tile's 4 px state edge and 1 px border sit left of its margin.
+    row.setContentsMargins(15, 0, 11, 0)
     row.setSpacing(10)
     applet = QtWidgets.QLabel("Applet")
     applet.setProperty("role", "heading")
@@ -354,26 +379,29 @@ class AppletLauncher(BWidget):
         self._save_applets(applets)
 
     def init_gui(self):
-        layout = QtWidgets.QVBoxLayout()
+        layout = QtWidgets.QVBoxLayout(self)
+        layout.setContentsMargins(10, 8, 10, 10)
+        layout.setSpacing(8)
 
-        self.add_widget = AddAppletWidget(self)
-        layout.addWidget(self.add_widget)
-
-        layout.addLayout(_applet_header())
-
+        self.applets_region = Region("well", "Applets", "")
+        self.applets_region.body.addLayout(_applet_header())
         # Rows live in a scrollable container so a long applet list stays usable.
         self._rows_container = QtWidgets.QWidget()
+        self._rows_container.setObjectName("AppletRows")
         self._rows_layout = QtWidgets.QVBoxLayout(self._rows_container)
         self._rows_layout.setContentsMargins(0, 0, 0, 0)
         self._rows_layout.setSpacing(6)
         self._rows_layout.addStretch(1)
-
         scroll = QtWidgets.QScrollArea()
+        scroll.setObjectName("AppletRowsScroll")
         scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QtWidgets.QFrame.Shape.NoFrame)
         scroll.setWidget(self._rows_container)
-        layout.addWidget(scroll, 1)
+        self.applets_region.body.addWidget(scroll, 1)
+        layout.addWidget(self.applets_region, 1)
 
-        self.setLayout(layout)
+        self.add_widget = AddAppletSheet(self)
+        layout.addWidget(self.add_widget)
 
     def populate(self):
         for row in self._rows.values():
@@ -492,6 +520,7 @@ class AppletLauncher(BWidget):
         for name in self._applets:
             if name in self._processes:
                 self._set_status(name, "running")
+        self.applets_region.set_hint(f"{len(self._processes)} running on this PC")
 
     def closeEvent(self, event):
         # Keep the active set intact so the next session restores exactly what

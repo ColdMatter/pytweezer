@@ -14,9 +14,11 @@ from PyQt6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
+    QToolButton,
     QVBoxLayout,
 )
 
+from pytweezer.configuration.paths import icon_path
 from pytweezer.GUI.theme import state_style
 
 
@@ -107,3 +109,19 @@ class RefreshingComboBox(QComboBox):
     def showPopup(self):
         self.opening.emit()
         super().showPopup()
+
+
+def icon_button(icon, tooltip, object_name="IconButton"):
+    """A small borderless button showing ``icon`` (a file in the icons folder)."""
+    button = QToolButton()
+    button.setObjectName(object_name)
+    button.setIcon(QtGui.QIcon(icon_path + icon))
+    button.setIconSize(QtCore.QSize(16, 16))
+    button.setToolTip(tooltip)
+    button.setCursor(QtCore.Qt.CursorShape.PointingHandCursor)
+    return button
+
+
+def delete_button(tooltip):
+    """A row's delete action: a trash-can icon that turns red on hover."""
+    return icon_button("delete.svg", tooltip, "DeleteButton")
