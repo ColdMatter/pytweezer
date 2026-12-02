@@ -51,8 +51,9 @@ taken forward, it is built and tested on the `python-pattern-sequencer` branch.
 - MOTMaster's saving (zips, `ExternalFilesPath`, ToF files), its GUI, pattern
   viewer and parameter window.
 - MOTMaster's dead paths: camera/ImageMaster, static analogue boards,
-  calibrations, the "integrated" 6229-type pattern generator, `AddPolynomialRamp`,
-  `AddAnalogPulse`, `GetValue`.
+  calibrations, the "integrated" 6229-type pattern generator, `AddAnalogPulse`,
+  `GetValue`. (`AddPolynomialRamp` is not dead: CaF's MOT-loading snippet
+  uses it for the slowing chirp.)
 - Running C# scripts. Scripts are translated by hand when the experiment that
   uses them is moved over; there is no interpreter or automatic converter.
 - Changing the physical wiring as part of the first version.
@@ -146,7 +147,7 @@ Python subset, whereas `pattern()` is ordinary Python producing an event list.
 
 ```python
 class TofImaging(LoadTweezers):
-    rb = Sequencer("Rb Sequencer")
+    rb = Device("Rb Sequencer")
     tof = Integer(100, unit="ms/100")
     exposure = Integer(5, unit="ms/100")
     cmot_current = Number(saved="cmot_current")
@@ -166,16 +167,16 @@ class TofImaging(LoadTweezers):
 - `pattern(self, p)` is called by `run_pattern()` once per shot, with the
   point's argument values already set, so it can read any argument or
   attribute. Variants of one pattern (a background shot, today's
-  `run_motmaster_sequence(BackgroundDrop=0)`) are an argument or a keyword
-  passed through: `run_pattern(background=True)` calls
-  `pattern(p, background=True)`.
+  `run_motmaster_sequence(BackgroundDrop=0)`) are an argument overridden for
+  one shot: `run_pattern(background_drop=False)` sets that argument for this
+  shot only, and the record shows the value used.
 - Shared stages are methods on a base experiment (`load_mot(p)` above), as the
   CaF snippet classes (`LoadMoleculeMOT*`) and the common Rb loading block are
   today.
 - There are no script parameters any more, only experiment arguments (see
   Arguments and saved parameters).
-- `Sequencer("<CONFIG name>")` declares the sequencer device like any other
-  device, so it is reserved for the task. A pattern using aliases from a PC
+- `Device("<CONFIG name>")` declares the sequencer (and the DDS) like any
+  other device, so it is reserved for the task. A pattern using aliases from a PC
   whose sequencer the experiment does not declare is an error.
 - Calls on `p` are MOTMaster's, renamed to Python style (`AddLinearRamp` →
   `add_linear_ramp`), so the body still reads like the C# it replaces.
@@ -235,6 +236,7 @@ Every call takes the channel first, then times (ticks), then values:
 | `down_pulse(channel, start, duration)` | low from `start` for `duration` | as `pulse` |
 | `add_analog_value(channel, t, volts)` | hold `volts` from `t` | none |
 | `add_linear_ramp(channel, start, steps, final)` | ramp from the value held at `start` to `final` over `steps` ticks | start value taken after all calls are placed |
+| `add_polynomial_ramp(channel, start, stop, final, *, upper, lower, weights)` | MOTMaster's polynomial ramp, clamped to `upper`/`lower` (the CaF slowing chirp) | keyword arguments for the clamps and the four weights |
 | `switch_off_at_end_of_pattern(channel)`, `switch_all_off_at_end_of_pattern()` | 0 V on the last tick | none |
 
 Dropping `delay` and the return value is my call. In Rb scripts `delay` is
@@ -446,6 +448,9 @@ them at, as today; `switch_off_at_end_of_pattern` /
   its scripts use `GetDDSPattern`. The DDS device and `SpectrumDDSController`
   cannot both hold the card, so during testing they take turns like MOTMaster
   and the sequencer.
+- CaF experiments reach the wavemeter lock through the MOTMaster device today
+  (`MotMasterInterface.ramp_laser_set_point_wml`); on the new path that is a
+  small `CaF Wavemeter Lock` device over the same remoting URL.
 - MOTMaster is retired once the move is done. CaF notebooks drive MOTMaster
   through pycaf and are not moved by this work, so they need a path of their
   own before MOTMaster goes; until then nothing keeps their parameters in step
@@ -475,8 +480,6 @@ them at, as today; `switch_off_at_end_of_pattern` /
 
 - The event-list and record format, and the RPC calls on the sequencer.
 - How the sequencer tells NI Cards it is running a pattern.
-- How `pattern()` declares variants (keyword arguments as above, or another
-  way that reads as plainly).
 - Buffer writing details (scaled `float64` against raw `int16` writes for the
   6738) if 100 kHz dense writes are slow; measure first.
 - Which existing experiments to translate first, on Rb.
