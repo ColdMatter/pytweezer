@@ -11,6 +11,7 @@ from pytweezer.GUI.default_analyses import (
     caf_tweezer_sites,
     cloud,
     trap_frequency,
+    trap_lifetime,
     tweezer_histogram,
 )
 
@@ -18,5 +19,6 @@ ANALYSES = (
     tweezer_histogram.ANALYSES
     | cloud.ANALYSES
     | trap_frequency.ANALYSES
+    | trap_lifetime.ANALYSES
     | caf_tweezer_sites.ANALYSES
 )

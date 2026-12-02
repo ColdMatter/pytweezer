@@ -1,6 +1,6 @@
 ---
 name: pytweezer-architecture
-description: How the pytweezer system fits together — the one server PC and its arbitrarily many client PCs, CONFIG as the single source of truth for what runs where, the launch protocol every process shares, and the ZMQ messaging fabric. Use when working out which PC a process runs on or binds to, editing pytweezer/configuration/config.py or paths.py, adding or changing an entry under CONFIG["Servers"]/["Devices"]/["Loggers"]/["GUI"] (including the Experiment Manager's ports and data/copy roots), changing how the GUIs and managed processes are launched (start_*.bat, bin/launch.py), writing or changing a server script's main(), tracing a pub/sub stream from publisher to subscriber, keeping a script's log records off the lab's, or getting oriented in an unfamiliar corner of the codebase.
+description: How the pytweezer system fits together — the one server PC and its arbitrarily many client PCs, CONFIG as the single source of truth for what runs where, the launch protocol every process shares, and the ZMQ messaging fabric. Use when working out which PC a process runs on or binds to, editing pytweezer/configuration/config.py or paths.py, adding or changing an entry under CONFIG["Servers"]/["Devices"]/["Loggers"]/["GUI"] (including the Experiment Manager's ports and data/copy roots), changing how the GUIs and managed processes are launched (start_*.bat, bin/launch.py), writing or changing a server script's main(), tracing a pub/sub stream from publisher to subscriber, keeping a script's log records off the lab's, finding a MOTMaster's scripts, or getting oriented in an unfamiliar corner of the codebase.
 ---
 
 # How pytweezer fits together
@@ -166,6 +166,14 @@ thread, so they work from threaded and Qt code; mutate a notifier only through
   common device), and publishes the queue and the running tasks' points as
   notifier `"experiment"` on `sync_port`. Its `SyncServer` also serves the
   results archive as an RPC target on `results_port`; see `add-experiment`.
+
+## MOTMaster scripts and EDMSuite
+
+A MOTMaster's scripts are in the `script_root_path` of its `config_file`
+(`rb_mm_config.json`, `caf_mm_config.json`), on the PC that hosts it. Script
+time parameters are ticks of the 100 kHz pattern clock (`MOTMASTER_TICK_S`).
+With no local EDMSuite clone, read the lab PCs' copy over SSH (`lab-pcs`;
+where EDMSuite is on them: `bay3:lab-map`).
 
 ## Logging
 
