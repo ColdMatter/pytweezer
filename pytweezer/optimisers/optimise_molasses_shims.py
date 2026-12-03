@@ -51,6 +51,8 @@ class OptimiseMolassesShims(TweezerOptimisation, LoadTweezers):
 class OptimiseMolassesShimsMinTime(OptimiseMolassesShims):
     """Find the shortest molasses, with the shim currents, that keeps loading and drop survival above their thresholds."""
 
+    required_settings = frozenset({"molasses_time"})
+
     dimensions: ClassVar[list[Dimension]] = [
         *OptimiseMolassesShims.dimensions,
         MOLASSES_TIME,

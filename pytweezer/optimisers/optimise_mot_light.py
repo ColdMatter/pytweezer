@@ -27,6 +27,8 @@ class OptimiseMOTLight(TweezerOptimisation, LoadTweezers):
 class OptimiseMOTLightMinTime(OptimiseMOTLight):
     """Find the shortest MOT load, with the cooling and repump VCOs and VVAs, that still loads the array to ``loading_threshold``."""
 
+    required_settings = frozenset({"load_time"})
+
     objective = "score"
     dimensions: ClassVar[list[Dimension]] = [
         *OptimiseMOTLight.dimensions,
