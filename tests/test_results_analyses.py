@@ -1,4 +1,5 @@
 import threading
+import time
 from types import SimpleNamespace
 
 import h5py
@@ -457,3 +458,35 @@ def test_a_pending_live_refresh_is_dropped_when_another_file_is_selected(
     QTest.qWait(2500)
 
     assert "40 shots" in view.plots.readout.text()
+
+
+def test_a_live_analysis_slower_than_its_refreshes_is_still_drawn(
+    qapp, tmp_path, monkeypatch
+):
+    def slow(measurement, settings):
+        time.sleep(0.6)
+        return tweezer_histogram(measurement, settings)
+
+    patch_histogram(monkeypatch, slow)
+    archive = ResultsArchive(tmp_path)
+    relative = frames_file(tmp_path)
+    view = open_view(archive, relative)
+    header = archive.load(relative, results=[])
+
+    for _ in range(6):
+        view.set_measurement(archive, relative, header)
+        QTest.qWait(300)
+
+    assert "loading" in view.plots.readout.text()
+
+
+def test_a_live_header_arriving_after_a_failed_load_is_ignored(qapp, tmp_path):
+    relative = histogram_images_file(tmp_path, 1, n_done=10)
+    archive = ResultsArchive(tmp_path)
+    panel, feed, view = open_live_histogram(qapp, archive, relative)
+    header = archive.load(relative, results=[])
+    panel._show_measurement(relative, OSError("not readable yet"))
+
+    panel._show_live_header(view, relative, header)
+
+    assert panel.measurement is None

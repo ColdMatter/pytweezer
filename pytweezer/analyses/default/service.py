@@ -84,6 +84,9 @@ def _load(archive, root, path, header, computation) -> Measurement:
             return _loaded[key]
     measurement = archive.load(path, results=list(needed))
     with _lock:
+        # A running file is loaded again for each new point; keep only the newest.
+        for older in [k for k in _loaded if k[:2] == key[:2] and k[3] == needed]:
+            del _loaded[older]
         _loaded[key] = measurement
         while len(_loaded) > _FILES_KEPT:
             _loaded.popitem(last=False)

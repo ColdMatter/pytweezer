@@ -210,10 +210,15 @@ analyser; adjust them to the new view interface rather than adding hooks.
 
 ## Rollout
 
-Clients updated before PH-BEAST runs the new process would see "Analysis
-server not reachable" for every analysis, finished ones included. So: update
-PH-BEAST and start the service there (a between-runs operation; ask first, per
-CLAUDE.md), then update clients. Mention this in the PR.
+The new `Results Analysis` entry takes a `get_next_port()` slot before `Web`
+and every `CONFIG["Devices"]` entry, so every later port moves, device
+servers' included. PCs on different versions then disagree about every device
+port, not just this one. So every lab PC updates together, between runs (ask
+first, per CLAUDE.md): pull everywhere, restart the device servers and the
+server GUI on PH-BEAST (which starts Results Analysis), then the clients.
+Check that PH-BEAST's firewall lets the clients reach the new port; if it
+doesn't, they show "Analysis server not reachable." for every analysis,
+finished runs included. Mention all of this in the PR.
 
 ## Left to the builder
 

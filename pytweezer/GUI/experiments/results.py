@@ -659,6 +659,7 @@ class ResultsPanel(QWidget):
         if (
             isinstance(outcome, Exception)
             or path != self.path
+            or self.measurement is None
             or self.measurement.status != "running"
             or current is None
             or current[0] is not view

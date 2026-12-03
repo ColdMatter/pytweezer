@@ -109,3 +109,14 @@ def test_an_unreachable_service_is_unavailable():
         RemoteAnalyser(("127.0.0.1", port), timeout=1).analyse(
             "trap_lifetime", RELATIVE, RID, "x"
         )
+
+
+def test_a_running_files_older_loads_are_not_kept(tmp_path):
+    path = survival_file(tmp_path, n_done=1)
+    lifetime(tmp_path)
+    for n_done in (2, 3):
+        with h5py.File(path, "r+") as f:
+            f.attrs["n_done"] = n_done
+        lifetime(tmp_path)
+
+    assert [key[2] for key in service._loaded if key[1] == RELATIVE] == [3]

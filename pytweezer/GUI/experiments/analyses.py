@@ -89,6 +89,8 @@ class ComputedAnalysisView(AnalysisView):
         self._archive = self._analyser = None
         self._path = self._measurement = None
         self._generation = 0
+        #: ``(path, settings)`` of the newest request.
+        self._asked = None
         # One request at a time; a request made meanwhile waits here, replaced
         # by any newer one.
         self._running = False
@@ -145,12 +147,14 @@ class ComputedAnalysisView(AnalysisView):
         self._recompute_timer.stop()
         self._generation += 1
         self.message.setText("Analysing…")
+        settings = self.settings()
+        self._asked = (self._path, settings)
         request = (
             self._generation,
             self._analyser,
             self._path,
             int(measurement.attrs["rid"]),
-            self.settings(),
+            settings,
         )
         if self._running:
             self._pending = request
@@ -166,14 +170,20 @@ class ComputedAnalysisView(AnalysisView):
             result = analyser.analyse(self.analysis, path, rid, settings)
         except Exception as error:
             result = error
-        self._result_ready.emit(generation, result)
+        self._result_ready.emit(generation, ((path, settings), result))
 
-    def _show_result(self, generation, result):
+    def _show_result(self, generation, reply):
+        asked, result = reply
         self._running = False
         if self._pending is not None:
             request, self._pending = self._pending, None
             self._start(request)
         if generation != self._generation:
+            # Overtaken only by a newer header of the same file (a running one,
+            # refreshed faster than it is analysed): its points so far are still
+            # worth drawing while the newer request runs.
+            if asked == self._asked and not isinstance(result, Exception):
+                self._draw(result)
             return
         if isinstance(result, Exception):
             self._draw(None)
