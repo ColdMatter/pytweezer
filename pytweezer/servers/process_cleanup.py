@@ -18,11 +18,11 @@ name about to start. This module is the general, cross-platform version meant
 to be run on demand, from any PC role, against every managed category.
 """
 
-import json
 import os
 import signal
-import subprocess
 import time
+
+import psutil
 
 from pytweezer.configuration.config import get_config
 from pytweezer.configuration.paths import (
@@ -32,10 +32,6 @@ from pytweezer.configuration.paths import (
 )
 
 MANAGED_CATEGORIES = ("Servers", "Devices", "Loggers")
-
-
-class ProcessListingRefused(OSError):
-    """This account may not list processes (non-administrators over SSH on Windows)."""
 
 
 def _managed_scripts():
@@ -58,67 +54,17 @@ def _managed_scripts():
     return scripts
 
 
-def _list_processes_windows():
-    """Yield ``(pid, commandline)`` for every process, via PowerShell CIM.
-
-    Raises:
-        ProcessListingRefused: PowerShell could not list the processes.
-    """
-    result = subprocess.run(
-        [
-            "powershell",
-            "-NoProfile",
-            "-NonInteractive",
-            "-Command",
-            (
-                "Get-CimInstance Win32_Process | "
-                "Select-Object ProcessId,CommandLine | ConvertTo-Json -Compress"
-            ),
-        ],
-        capture_output=True,
-        text=True,
-        timeout=20,
-        check=False,
-    )
-    if result.returncode != 0:
-        raise ProcessListingRefused(result.stderr.strip())
-    if not result.stdout.strip():
-        return
-    data = json.loads(result.stdout)
-    if isinstance(data, dict):
-        data = [data]
-    for entry in data:
-        pid = entry.get("ProcessId")
-        cmdline = entry.get("CommandLine") or ""
-        if pid is not None:
-            yield int(pid), cmdline
-
-
-def _list_processes_posix():
-    """Yield ``(pid, commandline)`` for every process, via ``/proc``."""
-    proc_dir = "/proc"
-    try:
-        pid_strs = os.listdir(proc_dir)
-    except OSError:
-        return
-    for pid_str in pid_strs:
-        if not pid_str.isdigit():
-            continue
-        try:
-            with open(os.path.join(proc_dir, pid_str, "cmdline"), "rb") as f:
-                cmdline = (
-                    f.read().replace(b"\x00", b" ").decode("utf-8", errors="ignore")
-                )
-        except OSError:
-            continue
-        yield int(pid_str), cmdline
-
-
 def _list_processes():
-    if os.name == "nt":
-        yield from _list_processes_windows()
-    else:
-        yield from _list_processes_posix()
+    """Yield ``(pid, commandline)`` for every process whose command line is readable.
+
+    psutil reads command lines without WMI, which is broken on some lab PCs.
+    Other users' processes may be unreadable; pytweezer's own run as this user.
+    """
+    for process in psutil.process_iter():
+        try:
+            yield process.pid, " ".join(process.cmdline())
+        except (psutil.AccessDenied, psutil.NoSuchProcess, psutil.ZombieProcess):
+            continue
 
 
 def find_stale_processes():
@@ -165,8 +111,7 @@ def find_device_processes(name):
         index = os.path.normcase(cmdline).find(script_path)
         if index < 0:
             continue
-        # lstrip first: on Windows a quoted script path leaves its closing quote.
-        argument = cmdline[index + len(script_path) :].lstrip('"').strip().strip('"')
+        argument = cmdline[index + len(script_path) :].strip()
         if argument == name:
             pids.append(pid)
     return pids

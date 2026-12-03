@@ -329,11 +329,6 @@ def stop(machine: Machine, wait_s: float = 30) -> Result:
         machine,
         _in_repo(machine, [f"{_uv(machine)} run --no-sync python -m bin.kill_stale"]),
     )
-    # uv also exits 2 on its own errors, so the exit code alone is not kill_stale's refusal.
-    if cleanup.returncode == 2 and "Could not list processes" in cleanup.stdout:
-        return Result(
-            machine.name, True, "stopped; cleanup skipped (cannot list processes)"
-        )
     if cleanup.returncode != 0:
         return Result(
             machine.name,
