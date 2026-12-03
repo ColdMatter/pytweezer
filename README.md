@@ -14,13 +14,14 @@ Copyright © 2026, Imperial College, London. All rights reserved.
 
 ## Acknowledgements
 
-pytweezer owes much of its design to other experiment-control software:
+pytweezer takes inspiration from other experiment-control software:
 
 - [ARTIQ](https://git.m-labs.hk/M-Labs/artiq) (M-Labs): the experiment
-  framework, with its experiments, arguments, scheduler and pipelines, is
-  modelled on ARTIQ's.
+  framework, with its experiments, arguments, scheduler and pipelines, takes
+  inspiration from ARTIQ's.
 - [ndscan](https://github.com/OxfordIonTrapGroup/ndscan) (Oxford Ion Trap
-  Group): its approach to scans, parameters and results shaped ours.
+  Group): our approach to scans, parameters and results takes inspiration
+  from ndscan's.
 - balic, the experiment-control software of AG Schaetz at the University of
   Freiburg, developed mostly by Markus Debatin, Fabian Thielemann, Pascal
   Weckesser, Joachim Siemund and Thomas Walker. Many of pytweezer's ideas
