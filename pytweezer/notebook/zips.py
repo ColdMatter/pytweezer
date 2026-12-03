@@ -100,6 +100,12 @@ def _write_frames(
     )
 
 
+def has_frames(zip_path: Path) -> bool:
+    """Whether the zip already holds a ``.tif`` (``readFromZip`` would load it)."""
+    with zipfile.ZipFile(zip_path) as archive:
+        return any(name.lower().endswith(".tif") for name in archive.namelist())
+
+
 def inject_frames(zip_path: Path, key: str, frames: np.ndarray, settings: dict) -> None:
     """Append ``frames`` as ``{key}_0000.tif``... plus the camera's settings."""
     with zipfile.ZipFile(zip_path, "a") as archive:
