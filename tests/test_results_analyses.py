@@ -1,8 +1,10 @@
 import threading
 from types import SimpleNamespace
 
+import h5py
 import numpy as np
 import pytest
+from PyQt6.QtTest import QTest
 
 from pytweezer.analyses.default.analyser import AnalysisUnavailable
 from pytweezer.analyses.default.cloud import cloud_sizes
@@ -22,9 +24,11 @@ from pytweezer.GUI.default_analyses.cloud import (
 )
 from pytweezer.GUI.default_analyses.tweezer_histogram import TweezerHistogramView
 from pytweezer.GUI.experiments.analyses import declared_analyses
-from tests.helpers import until, write_run
+from pytweezer.GUI.experiments.results import ResultsPanel
+from tests.helpers import FakeFeed, until, write_run
 from tests.test_analysis import SITE_CENTRES
 from tests.test_cloud_results import tof_file
+from tests.test_results_browser import refreshed, select
 from tests.test_tweezer_histogram import ImagesArray
 
 
@@ -363,3 +367,93 @@ def test_only_native_time_arguments_hold_seconds(argument, seconds):
     measurement = SimpleNamespace(argument_schema={"t": argument.to_schema()})
 
     assert holds_seconds(measurement, "t") is seconds
+
+
+class HistogramImages(ImagesArray):
+    analyses = ("tweezer_histogram",)
+
+
+class HeaderCountingArchive(ResultsArchive):
+    """Local files on one connection, counting the header-only loads."""
+
+    def __init__(self, root):
+        super().__init__(root)
+        self.headers = 0
+
+    def clone(self):
+        return self
+
+    def load(self, path, results=None):
+        if results == []:
+            self.headers += 1
+        return super().load(path, results)
+
+
+def histogram_images_file(root, rid, n_done=None):
+    """40 shots of frames; running, with ``n_done`` run, if given."""
+    relative = f"2026/11/02/{rid:06d}_HistogramImages.h5"
+    run_local(HistogramImages, Scan(repetitions=40), path=root / relative)
+    with h5py.File(root / relative, "r+") as f:
+        f.attrs["rid"] = rid
+        if n_done is not None:
+            f.attrs.update(status="running", n_done=n_done)
+    return relative
+
+
+def open_live_histogram(qapp, archive, relative):
+    feed = FakeFeed()
+    panel = ResultsPanel(archive=archive, feed=feed)
+    panel.show_unfinished.setChecked(True)
+    refreshed(panel, qapp)
+    select(panel, qapp, relative)
+    panel.analysis_choice.setCurrentIndex(1)
+    view = panel._views["tweezer_histogram"][0]
+    view.sites.setValue(len(SITE_CENTRES))
+    view.detection_step.setValue(10)
+    return panel, feed, view
+
+
+def new_point(feed, rid, index):
+    feed.point_received.emit({"rid": rid, "index": index, "values": {}, "scalars": {}})
+
+
+def test_a_running_measurements_analysis_follows_new_points(qapp, tmp_path):
+    relative = histogram_images_file(tmp_path, 1, n_done=10)
+    panel, feed, view = open_live_histogram(qapp, ResultsArchive(tmp_path), relative)
+    assert until(lambda: "10 shots" in view.plots.readout.text(), qapp=qapp)
+
+    with h5py.File(tmp_path / relative, "r+") as f:
+        f.attrs["n_done"] = 20
+    new_point(feed, 1, 19)
+
+    assert until(lambda: "20 shots" in view.plots.readout.text(), qapp=qapp)
+
+
+def test_a_burst_of_points_refreshes_the_analysis_once(qapp, tmp_path):
+    archive = HeaderCountingArchive(tmp_path)
+    relative = histogram_images_file(tmp_path, 1, n_done=10)
+    panel, feed, view = open_live_histogram(qapp, archive, relative)
+    until(lambda: "10 shots" in view.plots.readout.text(), qapp=qapp)
+    archive.headers = 0
+
+    for index in range(10, 30):
+        new_point(feed, 1, index)
+    QTest.qWait(2500)
+
+    assert archive.headers == 1
+
+
+def test_a_pending_live_refresh_is_dropped_when_another_file_is_selected(
+    qapp, tmp_path
+):
+    running = histogram_images_file(tmp_path, 1, n_done=10)
+    finished = histogram_images_file(tmp_path, 2)
+    panel, feed, view = open_live_histogram(qapp, ResultsArchive(tmp_path), running)
+    until(lambda: "10 shots" in view.plots.readout.text(), qapp=qapp)
+
+    new_point(feed, 1, 10)
+    select(panel, qapp, finished)
+    assert until(lambda: "40 shots" in view.plots.readout.text(), qapp=qapp)
+    QTest.qWait(2500)
+
+    assert "40 shots" in view.plots.readout.text()

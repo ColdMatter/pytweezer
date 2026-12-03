@@ -46,9 +46,10 @@ def analyse_file(
             :func:`~pytweezer.experiment.wire.to_wire`.
 
     Returns:
-        ``{"result": <wire-encoded result>}``, or ``{"error": kind, "message":
-        text}`` with ``kind`` ``"version"`` (an unknown analysis or settings
-        this side cannot read), ``"wrong_file"`` or ``"failed"``.
+        ``{"result": <wire-encoded result>}``, or
+        ``{"error": kind, "message": text}`` with ``kind`` ``"version"`` (an
+        unknown analysis or settings this side cannot read), ``"wrong_file"``
+        or ``"failed"``.
     """
     computation = COMPUTATIONS.get(name)
     if computation is None:
