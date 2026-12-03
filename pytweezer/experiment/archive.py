@@ -32,6 +32,7 @@ from pytweezer.experiment.storage import (
     read_planned_points,
     read_point_result,
 )
+from pytweezer.experiment.wire import from_wire, to_wire
 from pytweezer.servers.sipyco_patches import apply_patches
 
 # Large replies (whole measurements) are slow to read without it.
@@ -154,11 +155,11 @@ class ArchiveTarget:
 
     async def planned_points(self, path: str) -> dict[str, Any]:
         columns = await asyncio.to_thread(self._archive.planned_points, path)
-        return _to_wire(columns)
+        return to_wire(columns)
 
     async def point_result(self, path: str, name: str, index: int) -> Any:
         value = await asyncio.to_thread(self._archive.point_result, path, name, index)
-        return _to_wire(value)
+        return to_wire(value)
 
     async def motmaster_sequence(self, path: str, digest: str) -> str:
         # As JSON text: the record's NaNs and nesting travel unchanged.
@@ -208,10 +209,10 @@ class RemoteArchive:
         return _measurement_from_wire(wire)
 
     def planned_points(self, path: str) -> dict[str, np.ndarray]:
-        return _from_wire(self._call("planned_points", path))
+        return from_wire(self._call("planned_points", path))
 
     def point_result(self, path: str, name: str, index: int) -> Any:
-        return _from_wire(self._call("point_result", path, name, int(index)))
+        return from_wire(self._call("point_result", path, name, int(index)))
 
     def motmaster_sequence(self, path: str, digest: str) -> dict[str, Any]:
         return json.loads(self._call("motmaster_sequence", path, digest))
@@ -267,33 +268,6 @@ def fetch_measurement(
     return archive.load(path, results)
 
 
-# sipyco encodes numpy arrays except those of dtype object, which is how text
-# columns and results come out of h5py; they travel as flat lists plus shape.
-_OBJECT_ARRAY = "__object_array__"
-
-
-def _to_wire(value: Any) -> Any:
-    if isinstance(value, np.ndarray) and value.dtype.kind == "O":
-        return {_OBJECT_ARRAY: value.ravel().tolist(), "shape": value.shape}
-    if isinstance(value, dict):
-        return {key: _to_wire(item) for key, item in value.items()}
-    if isinstance(value, list):
-        return [_to_wire(item) for item in value]
-    return value
-
-
-def _from_wire(value: Any) -> Any:
-    if isinstance(value, dict):
-        if _OBJECT_ARRAY in value:
-            flat = np.empty(len(value[_OBJECT_ARRAY]), dtype=object)
-            flat[:] = value[_OBJECT_ARRAY]
-            return flat.reshape(value["shape"])
-        return {key: _from_wire(item) for key, item in value.items()}
-    if isinstance(value, list):
-        return [_from_wire(item) for item in value]
-    return value
-
-
 def _measurement_to_wire(measurement: Measurement) -> dict:
     wire = {
         "attrs": measurement.attrs,
@@ -313,11 +287,11 @@ def _measurement_to_wire(measurement: Measurement) -> dict:
     # file without them.
     if measurement.motmaster_runs:
         wire["motmaster_runs"] = measurement.motmaster_runs
-    return _to_wire(wire)
+    return to_wire(wire)
 
 
 def _measurement_from_wire(wire: dict) -> Measurement:
-    fields = _from_wire(wire)
+    fields = from_wire(wire)
     fields["scan"] = Scan.model_validate_json(fields["scan"])
     fields["result_shapes"] = {
         name: tuple(shape) for name, shape in fields["result_shapes"].items()
