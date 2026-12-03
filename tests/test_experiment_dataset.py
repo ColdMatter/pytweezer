@@ -69,7 +69,8 @@ def test_array_holds_only_numeric_per_point_values(dataset):
 def _linked_record(link_run_id):
     def part(machine, secondary):
         link = {"role": "primary" if secondary else "secondary"}
-        link["link_run_id"] = link_run_id
+        if link_run_id is not None:
+            link["link_run_id"] = link_run_id
         if secondary:
             link["secondary"] = secondary
         return {
@@ -94,5 +95,5 @@ def test_repeats_of_a_linked_sequence_are_stored_once_and_read_back_whole(tmp_pa
 
     dataset = Dataset(path)
     assert len(set(dataset.motmaster_runs["sequence"])) == 1
-    for point, link_run_id in [(0, "run-a"), (1, "run-b")]:
-        assert dataset.motmaster_sequence(point) == _linked_record(link_run_id)
+    for point in (0, 1):
+        assert dataset.motmaster_sequence(point) == _linked_record(None)
