@@ -63,9 +63,13 @@ go in a sibling zip named with `key` in place of the element, e.g.
 `Rb27Oct2600_012.zip`, holding `<key>_0000.tif`..., copies of MOTMaster's
 `parameters.txt`/`hardwareReport.txt` and `<key>_camera_settings.json` (gain,
 binning, ...). Set `Rb.fileNameString = "Rb..."` to read it with
-`Rb.readFromZip(n)`. `key` may not be MOTMaster's own element:
-`analysis3.readFromZip` loads every `.tif` in a zip, which is why cameras never
-share one; `analysis3.py` is deliberately untouched. Runs started outside the
+`Rb.readFromZip(n)`. With `key` equal to MOTMaster's element (`key="CaF"`) the
+frames go into MOTMaster's own zip instead, unless that zip already holds
+`.tif` frames (`zips.has_frames`): then it is left untouched with a warning,
+because `analysis3.readFromZip` loads every `.tif` in a zip, so two cameras
+must never share one; `analysis3.py` is deliberately untouched. Each run is
+bracketed by `start_shot({"pycaf_run": ...})`/`end_shots()`, so frames on the
+camera's live stream carry `pycaf_run` and their `index`. Runs started outside the
 notebook (MOTMaster's own window) get no frames.
 
 ## Cameras
