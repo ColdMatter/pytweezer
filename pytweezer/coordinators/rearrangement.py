@@ -28,9 +28,13 @@ the coordinator contract):
   upload it to the SLM concurrently, then grab a reset image. Returns the
   before/after images.
 * :meth:`make_array` / :meth:`make_layout` — compute the phase mask for a
-  rectangular array, or for traps at given positions, and put it on the SLM. :meth:`get_array` then says which array is on the SLM, for
-  analyses and experiments that need the number or positions of the sites; it
-  returns ``None`` once anything else has written the SLM.
+  rectangular array, or for traps at given positions, and put it on the SLM.
+  The slow weight optimisation is redone only when the traps, their weights,
+  the optimiser settings or the SLM geometry change; a new Fresnel lens, blaze,
+  Zernike correction or pupil is laid over the last optimised array.
+  :meth:`get_array` then says which array is on the SLM, for analyses and
+  experiments that need the number or positions of the sites; it returns
+  ``None`` once anything else has written the SLM.
 * :meth:`test` / :meth:`status` / :meth:`shutdown`.
 
 Generation and upload are pipelined: the GPU loop pushes each finished frame onto a
@@ -199,6 +203,8 @@ class Rearrangement(Coordinator):
         self._array_hologram = None
         self._array_generator = None
         self._array_settings = None
+        self._optimised = None
+        self._optimised_key = None
 
         #: ``time.perf_counter()`` at which the most recent
         #: :meth:`_play_sequence_pipelined` finished displaying its *first* frame,
@@ -323,33 +329,25 @@ class Rearrangement(Coordinator):
 
     def _put_hologram(self, x_um, y_um, optics: dict, **geometry) -> dict:
         self._require_gpu()
-        generator_settings = optics["generator_settings"]
-        settings = {
-            **generator_settings,
-            "slm_res": tuple(generator_settings["slm_res"]),
-            "zernike_coeff_dict": {
-                int(index): float(value)
-                for index, value in generator_settings["zernike_coeff_dict"].items()
-            },
-            "fresnel_f_mm": float(optics["fresnel_focal_length_mm"]),
-            "blaze_dx_dy_um": tuple(optics["blaze_um"]),
-        }
-        if self._array_generator is None or settings != self._array_settings:
-            self._array_generator = array_hologram.make_generator(settings)
-            self._array_settings = settings
-        hologram = array_hologram.layout_hologram(
-            self._array_generator,
-            np.asarray(x_um, dtype=float),
-            np.asarray(y_um, dtype=float),
-            envelope=optics["envelope"],
-            blaze_um=tuple(optics["blaze_um"]),
+        generator = self._generator_for(optics["generator_settings"])
+        x_um = np.asarray(x_um, dtype=float)
+        y_um = np.asarray(y_um, dtype=float)
+        blaze_um = tuple(float(v) for v in optics["blaze_um"])
+        array = self._optimised_array(
+            generator,
+            x_um,
+            y_um,
+            array_hologram.trap_weights(optics["envelope"], x_um, y_um, blaze_um),
+            optics,
+        )
+        hologram = array_hologram.compose_hologram(
+            generator,
+            array,
+            blaze_um=blaze_um,
             fresnel_focal_length_mm=float(optics["fresnel_focal_length_mm"]),
             zernike=bool(optics["zernike"]),
             pupil_radius_um=float(optics["pupil_radius_um"]),
             pupil_dump_um=tuple(optics["pupil_dump_um"]),
-            iterations=int(optics["iterations"]),
-            damping=float(optics["damping"]),
-            phase_randomness=float(optics["phase_randomness"]),
         )
         self.slm.update_mask(hologram["mask"])
         self._remember_array(
@@ -362,9 +360,52 @@ class Rearrangement(Coordinator):
         self._array_hologram = {
             **hologram,
             "blaze_um": tuple(optics["blaze_um"]),
-            "slm_pitch_um": float(generator_settings["slm_pitch_um"]),
+            "slm_pitch_um": float(optics["generator_settings"]["slm_pitch_um"]),
         }
         return hologram
+
+    def _generator_for(self, generator_settings: dict):
+        settings = {
+            **generator_settings,
+            "slm_res": tuple(generator_settings["slm_res"]),
+            "zernike_coeff_dict": {
+                int(index): float(value)
+                for index, value in generator_settings["zernike_coeff_dict"].items()
+            },
+        }
+        if self._array_generator is None or settings != self._array_settings:
+            self._array_generator = array_hologram.make_generator(settings)
+            self._array_settings = settings
+        return self._array_generator
+
+    def _optimised_array(self, generator, x_um, y_um, weights, optics: dict) -> dict:
+        """The last optimised array if these traps, weights and optimiser settings made it; else a new one."""
+        key = {
+            # The Zernike coefficients only shape the correction layer on top.
+            "geometry": {
+                name: value
+                for name, value in self._array_settings.items()
+                if name != "zernike_coeff_dict"
+            },
+            "x_um": tuple(x_um),
+            "y_um": tuple(y_um),
+            "weights": tuple(weights),
+            "iterations": int(optics["iterations"]),
+            "damping": float(optics["damping"]),
+            "phase_randomness": float(optics["phase_randomness"]),
+        }
+        if key != self._optimised_key:
+            self._optimised = array_hologram.optimise_array(
+                generator,
+                x_um,
+                y_um,
+                weights,
+                iterations=key["iterations"],
+                damping=key["damping"],
+                phase_randomness=key["phase_randomness"],
+            )
+            self._optimised_key = key
+        return self._optimised
 
     def _remember_array(self, mask, *, x_um, y_um, weights, **geometry) -> None:
         self._array_mask = np.array(mask, dtype=np.uint8)
