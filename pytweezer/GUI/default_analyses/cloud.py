@@ -14,13 +14,9 @@ from PyQt6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QVBoxLayout
 
 from pytweezer.analyses.default.cloud import (
     SIZES,
-    TemperatureDrawing,
     axis_scale,
     cloud_cameras,
-    cloud_fit_drawing,
-    cloud_temperature,
     guess_time_axis,
-    needed_results,
     scanned_arguments,
 )
 from pytweezer.experiment.motmaster import MOTMASTER_TICK_S
@@ -71,6 +67,21 @@ def refill(combo, items, keep=True):
     combo.blockSignals(False)
 
 
+def refill_shots_from(combo, groups: list[str], keep: bool) -> None:
+    """Offer "all points" then ``groups`` silently, keeping the choice if ``keep``.
+
+    The choice is kept by position: groups are numbered in order of first
+    appearance, so a running file's new points only add groups at the end.
+    """
+    current = combo.currentIndex() if keep else 0
+    combo.blockSignals(True)
+    combo.clear()
+    combo.addItem("all points")
+    combo.addItems(groups)
+    combo.setCurrentIndex(min(max(current, 0), combo.count() - 1))
+    combo.blockSignals(False)
+
+
 def holds_seconds(measurement, argument: str) -> bool:
     """Whether scanned ``argument`` holds SI seconds, not MOTMaster clock ticks.
 
@@ -85,7 +96,7 @@ class CloudFitView(ComputedAnalysisView):
     """A point's mean image with its fit contours, beside σx and σy against a scanned argument."""
 
     def __init__(self, parent=None):
-        super().__init__(parent)
+        super().__init__("cloud_fit", parent)
         self.camera = QComboBox()
         self.camera.setToolTip("Camera whose cloud fits to show")
         self.against = QComboBox()
@@ -170,7 +181,7 @@ class CloudFitView(ComputedAnalysisView):
             [(axis, axis) for axis in scanned_arguments(measurement)]
             + [("point index", POINT_INDEX)],
         )
-        refill(self.point, self._point_labels(measurement), keep=False)
+        refill(self.point, self._point_labels(measurement), keep=self.is_refresh(path))
         super().set_measurement(archive, path, measurement)
 
     @staticmethod
@@ -195,19 +206,12 @@ class CloudFitView(ComputedAnalysisView):
             return "This file recorded no cloud fits."
         return None
 
-    def needed_results(self, measurement):
-        return needed_results(measurement)
-
     def settings(self):
         return (
             self.camera.currentData(),
             self.against.currentData(),
             self.point.currentData(),
         )
-
-    def compute(self, loaded, settings):
-        camera, axis, row = settings
-        return cloud_fit_drawing(loaded, camera, axis, row, self.point_result)
 
     def show_result(self, result):
         for curve in self.outline_curves:
@@ -278,7 +282,7 @@ class CloudTemperatureView(ComputedAnalysisView):
     """
 
     def __init__(self, parent=None):
-        super().__init__(parent)
+        super().__init__("cloud_temperature", parent)
         self.camera = QComboBox()
         self.camera.setToolTip("Camera whose cloud fits to analyse")
         self.time_argument = QComboBox()
@@ -380,8 +384,9 @@ class CloudTemperatureView(ComputedAnalysisView):
     def set_measurement(self, archive, path, measurement):
         refill(self.camera, [(camera, camera) for camera in cloud_cameras(measurement)])
         arguments = scanned_arguments(measurement)
-        refill(self.time_argument, [(name, name) for name in arguments], keep=False)
-        guess = guess_time_axis(arguments)
+        refresh = self.is_refresh(path)
+        refill(self.time_argument, [(name, name) for name in arguments], keep=refresh)
+        guess = None if refresh else guess_time_axis(arguments)
         if guess is not None:
             self.time_argument.blockSignals(True)
             self.time_argument.setCurrentIndex(self.time_argument.findData(guess))
@@ -416,22 +421,11 @@ class CloudTemperatureView(ComputedAnalysisView):
             self._sync_time_unit(self._measurement)
         self.recompute()
 
-    def needed_results(self, measurement):
-        return needed_results(measurement)
-
     def settings(self):
         return (
             self.camera.currentData(),
             self.time_argument.currentData(),
             self.time_unit.value() * 1e-6,
-        )
-
-    def compute(self, loaded, settings):
-        camera, argument, seconds_per_unit = settings
-        return TemperatureDrawing(
-            cloud_temperature(loaded, camera, argument, seconds_per_unit),
-            argument,
-            seconds_per_unit,
         )
 
     def show_result(self, result):

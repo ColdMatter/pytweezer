@@ -4,12 +4,17 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
+from pytweezer.analyses.default.analyser import AnalysisUnavailable
 from pytweezer.analyses.default.cloud import cloud_sizes
+from pytweezer.analyses.default.registry import COMPUTATIONS, Computation
+from pytweezer.analyses.default.tweezer_histogram import (
+    needed_results as histogram_results,
+)
+from pytweezer.analyses.default.tweezer_histogram import tweezer_histogram
 from pytweezer.analysis.cloud_fit import fit_frames
 from pytweezer.experiment import ListAxis, Number, Scan, run_local
-from pytweezer.experiment.archive import ArchiveUnavailable, ResultsArchive
+from pytweezer.experiment.archive import ResultsArchive
 from pytweezer.experiment.motmaster import MotMasterNumber
-from pytweezer.GUI.default_analyses import tweezer_histogram as tweezer_analysis
 from pytweezer.GUI.default_analyses.cloud import (
     CloudFitView,
     CloudTemperatureView,
@@ -29,6 +34,15 @@ def frames_file(root, rid=1, label="", scan=None):
         ImagesArray, scan or Scan(repetitions=40), path=root / relative, label=label
     )
     return relative
+
+
+def patch_histogram(monkeypatch, compute):
+    """Run ``compute(measurement, settings)`` for the counts histogram instead."""
+    monkeypatch.setitem(
+        COMPUTATIONS,
+        "tweezer_histogram",
+        Computation(histogram_results, lambda m, settings, _: compute(m, settings)),
+    )
 
 
 def open_view(archive, relative):
@@ -67,7 +81,7 @@ def test_a_stale_result_is_discarded(qapp, tmp_path, monkeypatch):
         frames_file(tmp_path, 2, "second"),
     )
     release = threading.Event()
-    compute = tweezer_analysis.tweezer_histogram
+    compute = tweezer_histogram
 
     def held_for_the_first(measurement, settings):
         if measurement.attrs["label"] == "first":
@@ -75,7 +89,7 @@ def test_a_stale_result_is_discarded(qapp, tmp_path, monkeypatch):
             return {"shots": 0, "sites": 0, "error": "from the first file"}, None
         return compute(measurement, settings)
 
-    monkeypatch.setattr(tweezer_analysis, "tweezer_histogram", held_for_the_first)
+    patch_histogram(monkeypatch, held_for_the_first)
     view = open_view(archive, first)
     drawn = []
     show_result = view.plots.show_result
@@ -94,17 +108,27 @@ def test_a_stale_result_is_discarded(qapp, tmp_path, monkeypatch):
 @pytest.mark.parametrize(
     ("failure", "shown"),
     [
-        (ArchiveUnavailable("down"), "Experiment Manager not reachable"),
+        (AnalysisUnavailable("down"), "Analysis server not reachable."),
         (ValueError("bad file"), "Could not analyse: bad file"),
     ],
 )
 def test_view_shows_the_compute_error_instead_of_raising(
     qapp, tmp_path, monkeypatch, failure, shown
 ):
+    class Failing:
+        def analyse(self, name, path, rid, settings):
+            raise failure
+
     def fails(measurement, settings):
         raise failure
 
-    monkeypatch.setattr(tweezer_analysis, "tweezer_histogram", fails)
+    if isinstance(failure, AnalysisUnavailable):
+        monkeypatch.setattr(
+            "pytweezer.GUI.experiments.analyses.default_analyser",
+            lambda archive: Failing(),
+        )
+    else:
+        patch_histogram(monkeypatch, fails)
     view = open_view(ResultsArchive(tmp_path), frames_file(tmp_path))
 
     assert until(lambda: shown in view.message.text(), qapp=qapp)
@@ -124,7 +148,7 @@ def test_only_one_analysis_runs_at_a_time_and_the_latest_request_wins(
     relative = frames_file(tmp_path, scan=Scan(repetitions=6))
     release = threading.Event()
     running, overlaps, groups = [0], [], []
-    compute = tweezer_analysis.tweezer_histogram
+    compute = tweezer_histogram
 
     def counted(measurement, settings):
         running[0] += 1
@@ -134,7 +158,7 @@ def test_only_one_analysis_runs_at_a_time_and_the_latest_request_wins(
         running[0] -= 1
         return compute(measurement, settings)
 
-    monkeypatch.setattr(tweezer_analysis, "tweezer_histogram", counted)
+    patch_histogram(monkeypatch, counted)
     view = open_view(archive, relative)
     for index in range(1, 6):
         view.shots_from.setCurrentIndex(index)
@@ -153,13 +177,13 @@ def test_the_previous_files_histogram_is_cleared_while_the_next_loads(
     view = open_view(archive, first)
     assert until(lambda: "loading" in view.plots.readout.text(), qapp=qapp)
     release = threading.Event()
-    compute = tweezer_analysis.tweezer_histogram
+    compute = tweezer_histogram
 
     def held(measurement, settings):
         release.wait(5)
         return compute(measurement, settings)
 
-    monkeypatch.setattr(tweezer_analysis, "tweezer_histogram", held)
+    patch_histogram(monkeypatch, held)
     view.set_measurement(archive, second, archive.load(second, results=[]))
 
     assert view.plots.readout.text() == ""
@@ -252,25 +276,6 @@ def cloud_fit_file(root, centre_rc=(14, 30)):
     return relative
 
 
-class RecordingArchive(ResultsArchive):
-    """Notes every load and point read, its clones' included."""
-
-    def __init__(self, root, reads=None):
-        super().__init__(root)
-        self.reads = [] if reads is None else reads
-
-    def clone(self):
-        return RecordingArchive(self.root, self.reads)
-
-    def load(self, path, results=None):
-        self.reads.append(("load", results))
-        return super().load(path, results)
-
-    def point_result(self, path, name, index):
-        self.reads.append(("point", name, index))
-        return super().point_result(path, name, index)
-
-
 def open_cloud_view(qapp, archive, relative):
     view = CloudFitView()
     view.set_measurement(archive, relative, archive.load(relative, results=[]))
@@ -295,26 +300,27 @@ def test_cloud_fit_view_draws_a_fit_file(qapp, tmp_path):
         np.testing.assert_allclose(sigma, [12e-6, 16e-6], rtol=0.1)
 
 
-def test_cloud_fit_view_loads_no_mean_images_for_the_plot(qapp, tmp_path):
-    archive = RecordingArchive(tmp_path)
+def test_refreshing_the_same_file_keeps_the_chosen_point(qapp, tmp_path):
+    archive = ResultsArchive(tmp_path)
     relative = cloud_fit_file(tmp_path)
-
-    open_cloud_view(qapp, archive, relative)
-
-    loaded = [name for read in archive.reads if read[0] == "load" for name in read[1]]
-    assert "thorcam_sigma_x" in loaded
-    assert not [name for name in loaded if name.endswith("_mean_image")]
-
-
-def test_choosing_a_point_reads_only_its_mean_image(qapp, tmp_path):
-    archive = RecordingArchive(tmp_path)
-    view = open_cloud_view(qapp, archive, cloud_fit_file(tmp_path))
-    del archive.reads[:]
-
+    view = open_cloud_view(qapp, archive, relative)
     view.point.setCurrentIndex(3)
 
-    assert until(lambda: ("point", "thorcam_mean_image", 3) in archive.reads, qapp=qapp)
-    assert archive.reads == [("point", "thorcam_mean_image", 3)]
+    view.set_measurement(archive, relative, archive.load(relative, results=[]))
+
+    assert view.point.currentIndex() == 3
+
+
+def test_a_result_the_view_cannot_draw_shows_the_version_message(
+    qapp, tmp_path, monkeypatch
+):
+    patch_histogram(
+        monkeypatch, lambda measurement, settings: ("not", "a", "histogram")
+    )
+
+    view = open_view(ResultsArchive(tmp_path), frames_file(tmp_path))
+
+    assert until(lambda: "different versions" in view.message.text(), qapp=qapp)
 
 
 def open_temperature_view(qapp, measurement, tmp_path):
