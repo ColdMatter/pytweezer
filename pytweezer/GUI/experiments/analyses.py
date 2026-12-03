@@ -170,7 +170,10 @@ class ComputedAnalysisView(AnalysisView):
             result = analyser.analyse(self.analysis, path, rid, settings)
         except Exception as error:
             result = error
-        self._result_ready.emit(generation, ((path, settings), result))
+        try:
+            self._result_ready.emit(generation, ((path, settings), result))
+        except RuntimeError:
+            pass  # The view was closed while this ran: nothing to draw on.
 
     def _show_result(self, generation, reply):
         asked, result = reply

@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import h5py
 import numpy as np
 import pytest
+from PyQt6 import sip
 from PyQt6.QtTest import QTest
 
 from pytweezer.analyses.default.analyser import AnalysisUnavailable
@@ -490,3 +491,27 @@ def test_a_live_header_arriving_after_a_failed_load_is_ignored(qapp, tmp_path):
     panel._show_live_header(view, relative, header)
 
     assert panel.measurement is None
+
+
+def test_a_view_deleted_mid_analysis_leaves_no_thread_error(
+    qapp, tmp_path, monkeypatch
+):
+    release = threading.Event()
+    errors = []
+    monkeypatch.setattr(threading, "excepthook", errors.append)
+
+    def held(measurement, settings):
+        release.wait(5)
+        return tweezer_histogram(measurement, settings)
+
+    patch_histogram(monkeypatch, held)
+    view = open_view(ResultsArchive(tmp_path), frames_file(tmp_path))
+    sip.delete(view)
+    release.set()
+
+    assert until(
+        lambda: not [t for t in threading.enumerate() if "_analyse" in t.name],
+        qapp=qapp,
+    )
+
+    assert errors == []

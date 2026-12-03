@@ -119,4 +119,5 @@ def test_a_running_files_older_loads_are_not_kept(tmp_path):
             f.attrs["n_done"] = n_done
         lifetime(tmp_path)
 
-    assert [key[2] for key in service._loaded if key[1] == RELATIVE] == [3]
+    mine = [key for key in service._loaded if key[:2] == (str(tmp_path), RELATIVE)]
+    assert [key[2] for key in mine] == [3]
