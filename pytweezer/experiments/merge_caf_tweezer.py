@@ -16,6 +16,15 @@ from pytweezer.experiments.load_tweezers import (
 )
 from pytweezer.experiments.slm_tweezer_array import SlmArray
 
+#: The Λ imaging light of MERGE.CaFTweezerHamCamBackground, sent from saved
+#: parameters of the same names.
+IMAGING_PARAMETERS = (
+    "tLambdaImaging1Amp",
+    "tLambdaImaging2Amp",
+    "tLambdaImagingGlobalOffset",
+    "tLambdaImagingRelativeOffset",
+)
+
 
 class MergeCaFTweezer(SlmArray, MotMasterExperiment):
     """Put the tweezer array on the SLM, run MERGE.CaFTweezer linked, and image each shot.
@@ -115,9 +124,11 @@ class MergeCaFTweezer(SlmArray, MotMasterExperiment):
             ),
             binning=int(self.hamcam_binning),
         )
+        self.hamcam_roi_origin = roi_origin
         self.record("hamcam_roi_origin", np.array(roi_origin), unit="px")
         binning, _ = self.hamcam.frame_geometry()
-        self.record("hamcam_binning", int(binning))
+        self.hamcam_frame_binning = int(binning)
+        self.record("hamcam_binning", self.hamcam_frame_binning)
         readout_speed = self.hamcam.get_readout_speed()
         if readout_speed is not None:
             self.record("hamcam_readout_speed", int(readout_speed))
@@ -168,10 +179,14 @@ class MergeCaFTweezerHamCamBackground(MergeCaFTweezer):
     ``HamCamBackgroundGap`` (10 us ticks, scannable by name) after the first
     frame ends. That frame is recorded as ``hamcam_background``, and
     ``hamcam_signal_counts`` is the summed image minus the summed background.
+    The Λ imaging light is sent from the saved :data:`IMAGING_PARAMETERS`.
     """
 
     caf = MotMaster(
-        "CaF MotMaster", script="MERGE.CaFTweezerHamCamBackground", linked=True
+        "CaF MotMaster",
+        script="MERGE.CaFTweezerHamCamBackground",
+        linked=True,
+        saved=IMAGING_PARAMETERS,
     )
 
     def run_point(self) -> None:
@@ -197,10 +212,14 @@ class MergeCaFTweezerThreeShot(MergeCaFTweezer):
     tweezer image and for a background, recorded as ``loading_image``,
     ``imaging_image`` and ``background``. ``loading_signal`` and
     ``imaging_signal`` are each summed image minus the summed background.
+    The Λ imaging light is sent from the saved :data:`IMAGING_PARAMETERS`.
     """
 
     caf = MotMaster(
-        "CaF MotMaster", script="MERGE.CaFTweezerHamCamBackground", linked=True
+        "CaF MotMaster",
+        script="MERGE.CaFTweezerHamCamBackground",
+        linked=True,
+        saved=IMAGING_PARAMETERS,
     )
 
     def run_point(self) -> None:
