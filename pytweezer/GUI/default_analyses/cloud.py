@@ -5,7 +5,6 @@ in :mod:`pytweezer.analyses.default.cloud`.
 """
 
 import math
-from dataclasses import dataclass
 
 import numpy as np
 import pyqtgraph as pg
@@ -15,15 +14,15 @@ from PyQt6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QVBoxLayout
 
 from pytweezer.analyses.default.cloud import (
     SIZES,
+    TemperatureDrawing,
+    axis_scale,
     cloud_cameras,
-    cloud_sizes,
+    cloud_fit_drawing,
     cloud_temperature,
     guess_time_axis,
     needed_results,
-    point_image,
     scanned_arguments,
 )
-from pytweezer.analysis.cloud_fit import contour_ellipses
 from pytweezer.experiment.motmaster import MOTMASTER_TICK_S
 from pytweezer.experiment.summary import display_value
 from pytweezer.GUI.components import CompactDoubleSpinBox
@@ -80,23 +79,6 @@ def holds_seconds(measurement, argument: str) -> bool:
     """
     schema = measurement.argument_schema.get(argument, {})
     return schema.get("unit") in TIME_UNITS and "motmaster_parameter" not in schema
-
-
-def axis_scale(measurement, axis: str) -> tuple[float, str]:
-    """``(scale, unit)`` that put ``axis`` in its display unit."""
-    schema = measurement.argument_schema.get(axis, {})
-    return schema.get("scale") or 1.0, schema.get("unit", "")
-
-
-@dataclass(frozen=True)
-class CloudFitDrawing:
-    """What :class:`CloudFitView` draws for one camera, axis and point."""
-
-    sizes: dict[str, tuple[np.ndarray, np.ndarray, np.ndarray]]
-    size_unit: str
-    point_x: float
-    image: np.ndarray | None
-    outlines: list[np.ndarray]
 
 
 class CloudFitView(ComputedAnalysisView):
@@ -225,25 +207,7 @@ class CloudFitView(ComputedAnalysisView):
 
     def compute(self, loaded, settings):
         camera, axis, row = settings
-        scale, _ = axis_scale(loaded, axis)
-        sizes = {
-            field: (x / scale, mean, error)
-            for field, (x, mean, error) in cloud_sizes(loaded, camera, axis).items()
-        }
-        image_name = f"{camera}_mean_image"
-        mean_image = (
-            self.point_result(image_name, row)
-            if image_name in loaded.result_shapes
-            else None
-        )
-        image, fit = point_image(loaded, camera, row, mean_image)
-        return CloudFitDrawing(
-            sizes=sizes,
-            size_unit=loaded.units.get(f"{camera}_sigma_x", ""),
-            point_x=float(loaded.points[axis][row]) / scale,
-            image=image,
-            outlines=contour_ellipses(fit) if image is not None and fit.success else [],
-        )
+        return cloud_fit_drawing(loaded, camera, axis, row, self.point_result)
 
     def show_result(self, result):
         for curve in self.outline_curves:
@@ -303,15 +267,6 @@ def format_value(value: float, error: float, scale: float = 1.0) -> str:
         return f"{value:.3g}"
     decimals = max(0, 1 - math.floor(math.log10(error)))
     return f"{value:.{decimals}f} ± {error:.{decimals}f}"
-
-
-@dataclass(frozen=True)
-class TemperatureDrawing:
-    """What :class:`CloudTemperatureView` shows for one camera and time argument."""
-
-    result: dict
-    argument: str
-    seconds_per_unit: float
 
 
 class CloudTemperatureView(ComputedAnalysisView):
