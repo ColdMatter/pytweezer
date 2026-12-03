@@ -2,9 +2,14 @@
 name = "pytweezer"
 version = "0.2.1"
 description = "Pytweezer package"
-authors = [{ name = "Daniel Hoare", email = "d.hoare23@imperial.ac.uk" }]
+authors = [
+    { name = "Daniel Hoare", email = "d.hoare23@imperial.ac.uk" },
+    { name = "Thomas Walker", email = "t.walker@imperial.ac.uk" },
+]
 requires-python = ">=3.11.4,<3.14"
 readme = "README.md"
+license = "BSD-3-Clause"
+license-files = ["LICENSE"]
 dependencies = [
     "pandas>=2.2.3,<3",
     "scipy>=1.17.1,<2",

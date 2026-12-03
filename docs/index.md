@@ -23,3 +23,12 @@ This site is a skeleton. The narrative pages are deliberately short — extend
 them as the need arises. Longer-form design notes that are not part of this
 site live in `docs/notes/`.
 ```
+
+## Licence and acknowledgements
+
+pytweezer is released under the
+[BSD 3-clause licence](https://github.com/ColdMatter/pytweezer/blob/main/LICENSE).
+It takes inspiration from [ARTIQ](https://git.m-labs.hk/M-Labs/artiq),
+[ndscan](https://github.com/OxfordIonTrapGroup/ndscan) and balic (AG Schaetz,
+University of Freiburg); the
+[README](https://github.com/ColdMatter/pytweezer#acknowledgements) says how.

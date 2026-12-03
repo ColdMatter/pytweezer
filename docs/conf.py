@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 project = "pytweezer"
 author = "The pytweezer contributors"
-copyright = f"2026, {author}"
+copyright = "2026, Imperial College, London. All rights reserved"
 
 extensions = [
     "sphinx.ext.autodoc",
