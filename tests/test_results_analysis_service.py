@@ -1,6 +1,10 @@
+import socket
+
 import h5py
+import pytest
 
 from pytweezer.analyses.default import service
+from pytweezer.analyses.default.analyser import AnalysisUnavailable, RemoteAnalyser
 from pytweezer.analyses.default.registry import WIRE_TYPES
 from pytweezer.analyses.default.service import analyse_file
 from pytweezer.experiment.archive import ResultsArchive
@@ -94,3 +98,14 @@ def test_cloud_fit_reads_only_the_chosen_points_mean_image(tmp_path, monkeypatch
     assert [read for read in reads if read[0] == "point"] == [
         ("point", "thorcam_mean_image", 3)
     ]
+
+
+def test_an_unreachable_service_is_unavailable():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+
+    with pytest.raises(AnalysisUnavailable):
+        RemoteAnalyser(("127.0.0.1", port), timeout=1).analyse(
+            "trap_lifetime", RELATIVE, RID, "x"
+        )
