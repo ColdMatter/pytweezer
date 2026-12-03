@@ -151,3 +151,38 @@ def test_every_shot_sends_the_off_time_and_the_searched_light(caf):
             m.results["imaging_global_offset"][evaluation]
         )
     assert "proposed.tLambdaImaging1Amp" not in m.constants
+
+
+def test_a_site_ring_outside_the_frame_fails_after_one_shot(caf):
+    m = run_local(
+        OptimiseCaFTweezerImaging,
+        **ARRAY,
+        shots=5,
+        n_calls=1,
+        n_initial=1,
+        site_centre_x=10.0,
+    )
+    assert m.status == "failed"
+    assert "ring" in m.attrs["error"]
+    assert len(caf.goes) == 1
+
+
+def test_the_photometry_radii_are_set_in_the_form(caf):
+    # A ring reaching the other site, 16 px away, subtracts some of its light.
+    m = run_local(
+        OptimiseCaFTweezerImaging,
+        **ARRAY,
+        shots=2,
+        n_calls=1,
+        n_initial=1,
+        site_ring_inner=14.0,
+        site_ring_outer=18.0,
+    )
+    assert m.status == "completed", m.attrs["error"]
+    assert m.results["site_signal"][0] < SITE_LIGHT
+
+
+def test_the_amplitudes_are_never_searched_past_full_power():
+    limits = {d.save_as: d.limits for d in OptimiseCaFTweezerImaging.dimensions}
+    assert limits["tLambdaImaging1Amp"] == (0, 0.28)
+    assert limits["tLambdaImaging2Amp"] == (0, 0.115)

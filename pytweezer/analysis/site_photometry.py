@@ -137,7 +137,7 @@ def score_sites(
     frames = np.asarray(frames, dtype=float)
     sites = np.asarray(sites, dtype=float).reshape(-1, 2)
     shape = frames.shape[1:]
-    pixels = _site_pixels(sites, shape, ring_outer)
+    pixels = sites_inside(sites, shape, ring_outer)
     empty = empty_positions(shape, sites, aperture, ring_outer)
     if len(empty) < 2:
         raise ValueError("too few empty positions in the image to estimate the noise")
@@ -169,13 +169,17 @@ def summed_site_signal(
         ValueError: If a site's ring leaves the frame.
     """
     frames = np.asarray(frames, dtype=float)
-    pixels = _site_pixels(sites, frames.shape[1:], ring_outer)
+    pixels = sites_inside(sites, frames.shape[1:], ring_outer)
     maps = signal_maps(frames, aperture, ring_inner, ring_outer)
     return maps[:, pixels[:, 0], pixels[:, 1]].sum(axis=1)
 
 
-def _site_pixels(sites, shape: tuple[int, int], ring_outer: float) -> np.ndarray:
-    """The sites' nearest pixels, refusing any whose background ring leaves the frame."""
+def sites_inside(sites, shape: tuple[int, int], ring_outer: float) -> np.ndarray:
+    """The sites' nearest pixels in a frame of ``shape``.
+
+    Raises:
+        ValueError: If a site's background ring leaves the frame.
+    """
     pixels = np.rint(np.asarray(sites, dtype=float).reshape(-1, 2)).astype(int)
     margin = int(np.ceil(ring_outer))
     if (pixels < margin).any() or (pixels >= np.array(shape) - margin).any():
