@@ -26,7 +26,3 @@ pytweezer takes inspiration from other experiment-control software:
   Freiburg, developed mostly by Markus Debatin, Fabian Thielemann, Pascal
   Weckesser, Joachim Siemund and Thomas Walker. Many of pytweezer's ideas
   were first worked out there.
-
-pytweezer takes ideas from these projects but contains none of their code.
-It depends on [sipyco](https://github.com/m-labs/sipyco) (M-Labs) for RPC,
-which is distributed under its own licence, LGPL-3.0.
