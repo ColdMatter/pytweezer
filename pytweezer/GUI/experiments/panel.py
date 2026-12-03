@@ -247,6 +247,7 @@ class ExperimentsPanel(QWidget):
             return
         if request is not None:
             self.editor.load_request(request)
+            self.editor.label.clear()
 
     def load_request(self, request):
         """Show ``request`` in the editor (e.g. to resubmit a past measurement)."""
@@ -275,6 +276,7 @@ class ExperimentsPanel(QWidget):
         rid = self._call("Submitting", self.client.submit, request)
         if rid is not None:
             self._drafts.pop((request.experiment, request.class_name), None)
+            self.editor.label.clear()
             self._show_status(f"Queued task {rid}")
 
     # -- recipes -------------------------------------------------------------

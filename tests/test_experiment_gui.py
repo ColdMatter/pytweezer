@@ -631,9 +631,12 @@ def test_panel_submits_and_forwards_actions(qapp):
     assert panel.editor.schema["class_name"] == "Demo"
 
     panel.editor.rows["shots"].value.widget.setValue(9)
+    panel.editor.label.setText("first run")
     panel.editor.submit_button.click()
     [request] = commands(client, "submit")
     assert request.args["shots"] == 9 and "@" in request.submitter
+    assert request.label == "first run"
+    assert panel.editor.label.text() == ""
     assert "12" in panel.status.text()
 
     feed.queue_changed.emit(
