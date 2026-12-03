@@ -141,7 +141,11 @@ wherever an operator launched it.
   tree (applet catalogues, stream subscriptions, per-viewer settings). It is
   **shared, always**: every `set()` is sent to the Properties server and
   broadcast to all clients, with no local-only write, so anything per-operator
-  belongs in local `QSettings` instead.
+  belongs in local `QSettings` instead. Its top level is `Servers` (stream
+  lists, ROI list), `Analysis/<category>/<name>` (each live analysis),
+  `Applets/<name>` (each applet's settings), `Applet Launcher/Applets` (the
+  applet catalogue) and `Camera ROI presets`; a new process's settings go
+  under one of these, not at the root.
 
 ## Shared state: sipyco `sync_struct`
 
