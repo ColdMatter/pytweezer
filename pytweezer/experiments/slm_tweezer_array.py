@@ -223,7 +223,7 @@ class SlmArray(SlmHologram):
 
 
 class SlmTweezerArray(SlmArray, Experiment):
-    """Put an NxM tweezer array on the Rb SLM, one optimised phase mask per point."""
+    """Put an NxM tweezer array on the Rb SLM, one phase mask per point."""
 
     sleep_time = Number(1, unit="s")
 
