@@ -316,6 +316,106 @@ def test_roi_slice_crops_and_shifts_offset():
 
 
 # --------------------------------------------------------------------------- #
+# roi_sums
+# --------------------------------------------------------------------------- #
+
+ROI_MONITOR = "/Applets/ROI Monitor"
+TEN_BY_TEN = np.arange(100, dtype=np.uint16).reshape(10, 10)
+
+
+def roi_sums(rois, **props):
+    """A ``RoiSums`` on the ROI Monitor's ROIs, ``rois`` being ``{name: (pos, size)}`` in pixels."""
+    from pytweezer.analyses.live.roi_sums import RoiSums
+
+    values = {"monitor": "ROI Monitor", f"{ROI_MONITOR}/ROIs": list(rois)} | props
+    for name, (pos, size) in rois.items():
+        values[f"{ROI_MONITOR}/ROI/{name}/pos"] = list(pos)
+        values[f"{ROI_MONITOR}/ROI/{name}/size"] = list(size)
+    return build(RoiSums, values)
+
+
+def roi_sums_sent(analysis, frame, head=None):
+    """The one header ``analysis`` publishes for ``frame``."""
+    assert analysis.process(dict(head or {}), frame) is None
+    ((head, data, _channel),) = analysis.dataq.sent
+    assert data is None
+    return head
+
+
+def test_roi_sums_publishes_each_rois_sum_and_their_mean():
+    analysis = roi_sums({"1": ((0, 0), (2, 2)), "2": ((5, 5), (1, 2))})
+
+    head = roi_sums_sent(analysis, TEN_BY_TEN, {"rid": 7, "index": 0})
+
+    assert head["roi_1_sum"] == 0 + 1 + 10 + 11
+    assert head["roi_2_sum"] == 55 + 65
+    assert head["roi_1_pixels"] == 4
+    assert head["roi_2_pixels"] == 2
+    assert head["mean_sum"] == pytest.approx((22 + 120) / 2)
+    assert head["rid"] == 7
+    assert "error" not in head
+
+
+def test_roi_sums_counts_only_the_part_of_an_roi_on_the_frame():
+    head = roi_sums_sent(roi_sums({"1": ((8, 8), (5, 5))}), TEN_BY_TEN)
+
+    assert head["roi_1_sum"] == 88 + 89 + 98 + 99
+    assert head["roi_1_pixels"] == 4
+
+
+def test_an_roi_off_the_frame_sums_to_nan_and_is_left_out_of_the_mean():
+    analysis = roi_sums({"1": ((0, 0), (1, 1)), "2": ((50, 50), (3, 3))})
+
+    head = roi_sums_sent(analysis, TEN_BY_TEN)
+
+    assert np.isnan(head["roi_2_sum"])
+    assert head["roi_2_pixels"] == 0
+    assert head["mean_sum"] == 0.0
+
+
+def test_an_inverted_roi_sums_the_same_pixels():
+    upright = roi_sums_sent(roi_sums({"1": ((0, 0), (2, 2))}), TEN_BY_TEN)
+    inverted = roi_sums_sent(roi_sums({"1": ((2, 2), (-2, -2))}), TEN_BY_TEN)
+
+    assert inverted["roi_1_sum"] == upright["roi_1_sum"]
+
+
+def test_a_monitor_without_rois_reports_why():
+    from pytweezer.analyses.live.roi_sums import RoiSums
+
+    analysis = build(RoiSums, {"monitor": "Nope"})
+
+    head = roi_sums_sent(analysis, TEN_BY_TEN)
+
+    assert np.isnan(head["mean_sum"])
+    assert "/Applets/Nope" in head["error"]
+
+
+def test_roi_sums_skips_frames_of_another_image_index():
+    analysis = roi_sums({"1": ((0, 0), (2, 2))}, image_index=1)
+
+    analysis.process({"index": 0}, TEN_BY_TEN)
+    assert analysis.dataq.sent == []
+    analysis.process({"index": 1}, TEN_BY_TEN)
+    assert len(analysis.dataq.sent) == 1
+
+
+def test_roi_sums_ignores_a_frame_that_is_not_2d():
+    analysis = roi_sums({"1": ((0, 0), (2, 2))})
+
+    assert analysis.process({}, np.zeros((2, 3, 3))) is None
+    assert analysis.dataq.sent == []
+
+
+def test_roi_sums_of_camera_frames_do_not_overflow():
+    frame = np.full((300, 300), 60000, dtype=np.uint16)
+
+    head = roi_sums_sent(roi_sums({"1": ((0, 0), (300, 300))}), frame)
+
+    assert head["roi_1_sum"] == 60000 * 300 * 300
+
+
+# --------------------------------------------------------------------------- #
 # tweezer_loading
 # --------------------------------------------------------------------------- #
 

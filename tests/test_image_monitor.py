@@ -3,8 +3,8 @@ import pyqtgraph as pg
 import pytest
 from PyQt6 import QtCore, QtWidgets
 
-from pytweezer.analyses.live.roi_slice import RoiSlice
 from pytweezer.analysis.cloud_fit import fit_cloud
+from pytweezer.analysis.roi import pixel_bounds
 from pytweezer.GUI import applet, image_applet, zmq_roi
 from pytweezer.GUI.image_applet import camera_roi, overlay_paths
 from pytweezer.GUI.viewers import data_sidebar, image_monitor, image_plot_monitor
@@ -249,7 +249,7 @@ def test_a_roi_over_pixels_is_cropped_from_the_same_pixels_by_roi_slice(monitor)
     # Rows 10-29 and columns 5-20, inset so the pixel edges are not on a rounding boundary.
     top_left = monitor.view.image_item.mapToParent(QtCore.QPointF(5.2, 10.2))
     bottom_right = monitor.view.image_item.mapToParent(QtCore.QPointF(20.8, 29.8))
-    bounds = RoiSlice._pixel_bounds(
+    bounds = pixel_bounds(
         (top_left.x(), top_left.y()),
         (bottom_right.x() - top_left.x(), bottom_right.y() - top_left.y()),
         BINNED["_offset"],
