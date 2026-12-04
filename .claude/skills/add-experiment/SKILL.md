@@ -209,8 +209,8 @@ setting them is run-experiments). In an experiment:
 
 Each measurement is `{data_root}/YYYY/MM/DD/{rid:06d}_{Class}.h5`, with groups
 `/arguments`, `/scan`, `/points`, `/results`, `/recorded`, `/constants`,
-`/source` and, after a MOTMaster run, `/motmaster`. Read it with `Dataset` or `fetch_measurement`, never by path from
-another PC. **Read [manager.md](manager.md) before working on** the file
+`/source` and, after a MOTMaster run, `/motmaster`. Read it with `Dataset` (see run-experiments), never by path
+from another PC. **Read [manager.md](manager.md) before working on** the file
 layout, `data_root`, the copier, the results archive, the database rows, or
 the manager itself: its published state, pipelines, device reservations,
 terminate/abort, worker adoption and simulation.
