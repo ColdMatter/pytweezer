@@ -62,6 +62,13 @@ Check with the user before any of these on a lab PC:
 If the status table shows someone's GUI session on the PC, or a run is going,
 say so when you ask.
 
+## When a deployment step fails
+
+If anything in a deployment doesn't work (a command rejected, a step reported
+as skipped, a warning where a clean result was expected), fix the cause, or
+change pytweezer's default behaviour so the step works next time. Don't work
+around it by hand and move on: the next person to deploy hits the same thing.
+
 ## Fine without asking
 
 Listing and reading files, `dir`/`type`, `pytweezer-machines status`, read-only

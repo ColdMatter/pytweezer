@@ -3,6 +3,8 @@ per-machine and lives in local QSettings. Launchers are built via ``__new__`` so
 no Properties hub is contacted and no applet subprocesses are spawned.
 """
 
+from types import SimpleNamespace
+
 import pytest
 
 from pytweezer.GUI.applet_launcher import AppletLauncher
@@ -61,6 +63,7 @@ def make_launcher(name="TestLauncher", applets=None, active=None, props=None, qt
     launcher._processes = {}
     launcher._rows = {}
     launcher._set_status = lambda *args, **kwargs: None
+    launcher.applets_region = SimpleNamespace(set_hint=lambda text: None)
     return launcher
 
 

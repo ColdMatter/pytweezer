@@ -15,18 +15,39 @@ Layout of ``{data_root}/YYYY/MM/DD/{rid:06d}_{ClassName}.h5``::
     /recorded/<name>      (n_points,) bool, whether point i recorded <name>
     /constants/<name>     recorded from prepare()/finish()
     /source/<module>      experiment source text, attr sha256
-    /motmaster/runs/<column>         point, sequence, t: one row per MOTMaster run, in
-                                     the order run; point is -1 outside a point,
-                                     sequence "" if MOTMaster could not record it
+    /motmaster/runs/<column>         point, sequence, t: one row per MOTMaster
+                                     run, in the order run; point is -1 outside
+                                     a point, sequence "" if MOTMaster could not
+                                     record it
     /motmaster/sequences/<sha256>    gzipped JSON of a sequence MOTMaster ran, its
-                                     scripts' text replaced by their sha256
+                                     scripts' text replaced by their sha256 and
+                                     the events of each analog channel with 64 or
+                                     more by the sha256 of their array under
+                                     events, {"events": ...}
+    /motmaster/events/<sha256>       one analog channel's events, uint64
+                                     (2 or 3, n_events): the ticks, then the
+                                     volts and, only where they differ from the
+                                     volts, the script's values, each as the
+                                     successive differences of their float64 bit
+                                     patterns
     /motmaster/scripts/<sha256>      gzipped text of a script those sequences compiled
 
 ``/motmaster`` exists only once a MOTMaster run is recorded. A sequence's
-record is MOTMaster's own (``SequenceRecord.cs`` in EDMSuite); each distinct
-sequence and script is stored once, keyed by the sha256 of its stored text. A
-linked run whose secondary could not record has ``link.secondary`` null and
-the reason in ``link.secondary_unrecorded``.
+record is MOTMaster's own (``SequenceRecord.cs`` in EDMSuite), which samples
+every ramp on every tick. Storing each channel's events once per file, as
+bit-pattern differences, keeps them exact: gzip shrinks a ramp's near-constant
+steps to almost nothing, and the points of a scan share every channel the scan
+leaves unchanged. Each distinct script and channel's events are stored once,
+keyed by the sha256 of their text or array; each distinct sequence once, keyed
+by the sha256 of its record as MOTMaster sent it (canonical JSON: sorted keys,
+no spaces), scripts' text replaced by their sha256 and its ``link_run_id``
+left out, so runs with equal keys ran the same sequence, in any file. That id,
+new every linked run, only pairs MOTMaster's primary with its secondary, and is
+not kept. A linked run whose secondary could not record has ``link.secondary``
+null and the reason in ``link.secondary_unrecorded``. Schema-version-2 files
+hold every channel's events in the sequence's JSON, and the runs' strings at
+variable length beside a ``link_run_id`` column, keyed the same way, and read
+back the same.
 
 Every column under ``/points`` and ``/results`` has one row per *planned*
 point, in execution order, so the first ``n_done`` rows are the ones that ran.
@@ -53,8 +74,12 @@ from pytweezer.configuration.paths import tweezerpath
 from pytweezer.experiment.scan import Point, Scan
 
 #: Version 2 stores text results as JSON. Version-1 text datasets have
-#: ``encoding == ""`` and still decode as plain strings.
-SCHEMA_VERSION = 2
+#: ``encoding == ""`` and still decode as plain strings. Version 3 stores a
+#: MOTMaster sequence's analog events as arrays rather than in its JSON.
+SCHEMA_VERSION = 3
+#: Analog channels with fewer events stay in their sequence's JSON: a dataset of
+#: their own would cost more in HDF5 metadata than their events.
+_MIN_STORED_EVENTS = 64
 _STR = h5py.string_dtype()
 
 
@@ -304,21 +329,37 @@ class MeasurementWriter:
         group = self.file.require_group("motmaster")
         scripts_group = group.require_group("scripts")
         sequences_group = group.require_group("sequences")
+        events_group = group.require_group("events")
         digest = ""
         if record is not None:
             sequence, scripts = _split_scripts(record)
             for script_digest, text in scripts.items():
-                _store_once(scripts_group, script_digest, text)
-            digest = hashlib.sha256(sequence.encode()).hexdigest()
-            _store_once(sequences_group, digest, sequence)
+                if script_digest not in scripts_group:
+                    _store_text(scripts_group, script_digest, text)
+            digest = hashlib.sha256(_canonical_json(sequence).encode()).hexdigest()
+            if digest not in sequences_group:
+                for channel in _analog_channels(sequence):
+                    if len(channel["ticks"]) >= _MIN_STORED_EVENTS:
+                        channel["events"] = _store_events(events_group, channel)
+                _store_text(sequences_group, digest, _canonical_json(sequence))
         runs = group.require_group("runs")
         if "point" not in runs:
             for name, dtype in (
                 ("point", np.int64),
-                ("sequence", _STR),
+                ("sequence", "S64"),
                 ("t", np.float64),
             ):
-                runs.create_dataset(name, shape=(0,), maxshape=(None,), dtype=dtype)
+                # Fixed-length strings compress, unlike variable-length ones;
+                # a long run repeats the same few sequence keys.
+                runs.create_dataset(
+                    name,
+                    shape=(0,),
+                    maxshape=(None,),
+                    dtype=dtype,
+                    chunks=(256,),
+                    compression="gzip",
+                    shuffle=True,
+                )
         row = runs["point"].shape[0]
         values = {
             "point": -1 if self._point is None else self._point.index,
@@ -340,35 +381,107 @@ class MeasurementWriter:
             self.file.close()
 
 
-def _split_scripts(record: dict[str, Any]) -> tuple[str, dict[str, str]]:
-    """Canonical JSON of ``record`` without its scripts' text, and ``{sha256: text}`` of those scripts.
+def _split_scripts(record: dict[str, Any]) -> tuple[dict[str, Any], dict[str, str]]:
+    """A copy of ``record`` without its scripts' text or link run id, and ``{sha256: text}`` of those scripts.
 
     A linked run's record holds the secondary's record under ``link.secondary``.
     """
     record = json.loads(json.dumps(record))
     scripts = {}
-    part = record
-    while part is not None:
+    for part in _parts(record):
         script = part["script"]
         scripts[script["sha256"]] = script.pop("text")
-        part = (part.get("link") or {}).get("secondary")
-    return json.dumps(record, sort_keys=True, separators=(",", ":")), scripts
+        (part.get("link") or {}).pop("link_run_id", None)
+    return record, scripts
 
 
-def _join_scripts(record: dict[str, Any], scripts: h5py.Group) -> dict[str, Any]:
-    part = record
-    while part is not None:
-        script = part["script"]
-        script["text"] = _read_text(scripts[script["sha256"]])
-        part = (part.get("link") or {}).get("secondary")
+def _canonical_json(record: dict[str, Any]) -> str:
+    return json.dumps(record, sort_keys=True, separators=(",", ":"))
+
+
+def _analog_channels(record: dict[str, Any]):
+    """Each analog channel of ``record`` and of its linked secondary, in a fixed order."""
+    for part in _parts(record):
+        boards = part.get("analog") or {}
+        for board in sorted(boards):
+            channels = boards[board]["channels"]
+            for name in sorted(channels):
+                yield channels[name]
+
+
+def _store_events(group: h5py.Group, channel: dict[str, Any]) -> str:
+    """Store an analog channel's events, once per file; return their key and empty ``channel``."""
+    ticks = np.array(channel.pop("ticks"), dtype=np.int64)
+    volts = np.array(channel.pop("volts"), dtype=np.float64)
+    values = np.array(channel.pop("values"), dtype=np.float64)
+    rows = [ticks.view(np.uint64), _bit_steps(volts)]
+    if values.tobytes() != volts.tobytes():
+        rows.append(_bit_steps(values))
+    events = np.stack(rows)
+    key = hashlib.sha256(f"{events.shape}".encode() + events.tobytes()).hexdigest()
+    if key not in group:
+        _store_array(group, key, events)
+    return key
+
+
+def _read_sequence(motmaster: h5py.Group, digest: str) -> dict[str, Any]:
+    record = json.loads(_read_text(motmaster["sequences"][digest]))
+    for part in _parts(record):
+        # Only files from before 2026-12-02 hold it.
+        (part.get("link") or {}).pop("link_run_id", None)
+    for channel in _analog_channels(record):
+        if "events" in channel:
+            events = motmaster["events"][channel.pop("events")][()]
+            channel["ticks"] = events[0].view(np.int64).tolist()
+            channel["volts"] = _from_bit_steps(events[1]).tolist()
+            channel["values"] = (
+                _from_bit_steps(events[2]).tolist()
+                if len(events) == 3
+                else list(channel["volts"])
+            )
+        else:
+            # Events kept in the JSON. MOTMaster writes a whole-number double as
+            # e.g. 0, which JSON reads as an int.
+            channel["values"] = [float(value) for value in channel["values"]]
+            channel["volts"] = [float(volt) for volt in channel["volts"]]
     return record
 
 
-def _store_once(group: h5py.Group, digest: str, text: str) -> None:
-    if digest in group:
+def _bit_steps(floats: np.ndarray) -> np.ndarray:
+    """Successive differences of ``floats``' bit patterns, wrapping, so exactly invertible."""
+    return np.diff(floats.view(np.uint64), prepend=np.uint64(0))
+
+
+def _from_bit_steps(steps: np.ndarray) -> np.ndarray:
+    return np.cumsum(steps, dtype=np.uint64).view(np.float64)
+
+
+def _parts(record: dict[str, Any]):
+    part = record
+    while part is not None:
+        yield part
+        part = (part.get("link") or {}).get("secondary")
+
+
+def _join_scripts(record: dict[str, Any], scripts: h5py.Group) -> dict[str, Any]:
+    for part in _parts(record):
+        script = part["script"]
+        script["text"] = _read_text(scripts[script["sha256"]])
+    return record
+
+
+def _store_text(group: h5py.Group, name: str, text: str) -> None:
+    _store_array(group, name, np.frombuffer(text.encode(), dtype=np.uint8))
+
+
+def _store_array(group: h5py.Group, name: str, data: np.ndarray) -> None:
+    if not data.size:
+        group.create_dataset(name, data=data)
         return
-    data = np.frombuffer(text.encode(), dtype=np.uint8)
-    group.create_dataset(digest, data=data, compression="gzip", shuffle=True)
+    # One chunk: gzip then sees the whole array, which compresses it much better.
+    group.create_dataset(
+        name, data=data, chunks=data.shape, compression="gzip", shuffle=True
+    )
 
 
 def _read_text(dataset: h5py.Dataset) -> str:
@@ -384,7 +497,7 @@ def read_motmaster_sequence(path: Path | str, digest: str) -> dict[str, Any]:
     with h5py.File(path, "r", locking=False) as f:
         if "motmaster" not in f or digest not in f["motmaster/sequences"]:
             raise KeyError(f"{path} holds no MOTMaster sequence {digest!r}")
-        record = json.loads(_read_text(f["motmaster/sequences"][digest]))
+        record = _read_sequence(f["motmaster"], digest)
         return _join_scripts(record, f["motmaster/scripts"])
 
 

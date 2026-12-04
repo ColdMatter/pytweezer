@@ -8,5 +8,6 @@ from pytweezer.experiment.dataset import Dataset
 from pytweezer.experiment.experiment import Experiment
 from pytweezer.experiment.runner import run_local
 from pytweezer.experiment.scan import LinearAxis, ListAxis, Point, Scan
+from pytweezer.experiment.sequence_differences import sequence_differences
 from pytweezer.experiment.storage import Measurement, load_measurement
 from pytweezer.experiment.task import TaskStatus

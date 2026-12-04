@@ -204,19 +204,22 @@ def test_stop_reports_a_gui_that_does_not_close(fake_run, monkeypatch):
     assert result.detail == "did not close within 0.1 s"
 
 
-def test_stop_reports_skipped_cleanup(fake_run, monkeypatch):
-    states = iter([GuiState("ok", RUNNING), GuiState("ok", None)])
+def test_start_waits_for_the_gui_to_answer(fake_run, monkeypatch):
+    fake_run()
+    states = iter([GuiState("no answer", None), GuiState("ok", RUNNING)])
     monkeypatch.setattr(machines, "gui_state", lambda machine: next(states))
-    fake_run(
-        (
-            # --no-sync: stopping a PC must not change its venv.
-            "run --no-sync python -m bin.kill_stale",
-            completed(2, stdout="Could not list processes: Access denied\n"),
-        )
+    monkeypatch.setattr(machines.time, "sleep", lambda seconds: None)
+    assert machines.start(LAB_PC) == Result("lab-pc", True, "started")
+
+
+def test_start_reports_a_gui_that_never_answers(fake_run, monkeypatch):
+    fake_run()
+    monkeypatch.setattr(
+        machines, "gui_state", lambda machine: GuiState("no answer", None)
     )
-    result = machines.stop(LAB_PC, wait_s=0.1)
-    assert result.ok
-    assert result.detail.endswith("; cleanup skipped (cannot list processes)")
+    result = machines.start(LAB_PC, wait_s=0.1)
+    assert not result.ok
+    assert result.detail == "launched, but no GUI answered within 0.1 s"
 
 
 def test_repo_path_is_quoted_for_cmd(fake_run):

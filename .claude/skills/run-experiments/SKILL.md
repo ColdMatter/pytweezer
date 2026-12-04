@@ -51,13 +51,14 @@ m.status, m.attrs["error"]  # a failure is recorded, not raised
 For analysis, `Dataset` reads a file by rid (or path) on any PC:
 
 ```python
-from pytweezer.experiment import Dataset
+from pytweezer.experiment import Dataset, sequence_differences
 
 ds = Dataset(rid)  # root=... for another data dir, results=[...] for a subset
 ds.summarise()  # same text as the Results tab's metadata pane
 df = ds.get_data()  # "dataframe" (default) | "dict" | "array"
 ax = ds.plot_scan("atom_number")  # mean ± SEM over repetitions, stamped with the git commit
 seq = ds.motmaster_sequence(point, run=0)  # what MOTMaster ran: events, parameters, script text
+sequence_differences(seq, Dataset(1338).motmaster_sequence(0))  # where two runs differ; [] if identical
 ```
 
 Rows are the points run, in run order: `index`, `repetition`, scanned

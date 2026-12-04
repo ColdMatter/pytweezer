@@ -12,6 +12,8 @@ transform itself, which is the part worth testing.
 import numpy as np
 import pytest
 
+from pytweezer.analysis.analysis_base import OutputReport
+
 
 class FakeProps:
     """Stand-in for a :class:`Properties` connection backed by a plain dict."""
@@ -50,6 +52,7 @@ def build(cls, props=None):
     obj = object.__new__(cls)
     obj.name = "Analysis/Test/" + cls.__name__
     obj._props = FakeProps(props)
+    obj._outputs = OutputReport(obj._props)
     obj.client = RecordingClient()
     obj.dataq = RecordingClient()
     return obj
@@ -58,6 +61,28 @@ def build(cls, props=None):
 # --------------------------------------------------------------------------- #
 # analysis_base
 # --------------------------------------------------------------------------- #
+
+
+def test_an_analysis_reports_the_streams_it_sends_on(monkeypatch):
+    from pytweezer.servers import clients
+
+    monkeypatch.setattr(clients, "_published", set())
+    props = FakeProps()
+    report = OutputReport(props)
+    with clients.simulation():
+        data = clients.DataClient("test_outputs")
+        image = clients.ImageClient("test_outputs")
+        command = clients.CommandClient("test_outputs")
+
+    report.update()
+    assert "outputs" not in props.values  # keeps the last run's until it sends
+
+    data.send({}, None, "_fit")
+    image.send({}, np.zeros((2, 2)), "_")
+    command.send("go")
+    report.update()
+
+    assert props.values["outputs"] == ["test_outputs_", "test_outputs_fit"]
 
 
 class _StreamEnded(Exception):
@@ -934,6 +959,57 @@ def test_mismatched_background_passes_frame_through(rid, shape):
 
 
 # --------------------------------------------------------------------------- #
+# frame_mean
+# --------------------------------------------------------------------------- #
+
+
+def test_frame_mean_publishes_the_mean_of_each_block_of_n_frames():
+    from pytweezer.analyses.live.frame_mean import FrameMean
+
+    analysis = build(FrameMean, {"n_frames": 3})
+    analysis.current_stream = "HamCam"
+    results = [
+        analysis.process({"index": i}, np.full((2, 2), level, np.uint16))
+        for i, level in enumerate((10, 20, 60, 1, 2, 3))
+    ]
+
+    assert results[:2] == [None, None] and results[3:5] == [None, None]
+    head, data = results[2]
+    assert data.dtype == np.float64
+    np.testing.assert_array_equal(data, np.full((2, 2), 30.0))
+    assert (head["index"], head["n_frames"]) == (2, 3)
+    np.testing.assert_array_equal(results[5][1], np.full((2, 2), 2.0))
+
+
+def test_frame_mean_can_span_tasks_but_restarts_when_the_frame_size_changes():
+    from pytweezer.analyses.live.frame_mean import FrameMean
+
+    analysis = build(FrameMean, {"n_frames": 2, "reset_on_new_rid": False})
+    analysis.current_stream = "HamCam"
+    analysis.process({"rid": 1}, np.full((2, 2), 100.0))
+    _, across_rids = analysis.process({"rid": 2}, np.full((2, 2), 50.0))
+    analysis.process({"rid": 2}, np.full((2, 2), 100.0))
+
+    assert analysis.process({"rid": 2}, np.full((3, 2), 4.0)) is None
+    _, after_resize = analysis.process({"rid": 2}, np.full((3, 2), 6.0))
+
+    np.testing.assert_array_equal(across_rids, np.full((2, 2), 75.0))
+    np.testing.assert_array_equal(after_resize, np.full((3, 2), 5.0))
+
+
+def test_frame_mean_restarts_on_a_new_task_by_default():
+    from pytweezer.analyses.live.frame_mean import FrameMean
+
+    analysis = build(FrameMean, {"n_frames": 2})
+    analysis.current_stream = "HamCam"
+    analysis.process({"rid": 1}, np.full((2, 2), 100.0))
+
+    assert analysis.process({"rid": 2}, np.full((2, 2), 4.0)) is None
+    _, data = analysis.process({"rid": 2}, np.full((2, 2), 6.0))
+    np.testing.assert_array_equal(data, np.full((2, 2), 5.0))
+
+
+# --------------------------------------------------------------------------- #
 # bg_subtract
 # --------------------------------------------------------------------------- #
 
@@ -997,11 +1073,13 @@ def test_bg_subtract_new_rid_restarts_the_shot():
     assert analysis.process({"rid": 2, "index": 1}, np.full((2, 2), 8.0)) is None
 
 
-def test_bg_subtract_output_stream_is_prefixed_so_input_subscribers_miss_it():
+def test_bg_subtract_output_stream_is_its_own_and_never_heard_by_input_subscribers():
     from pytweezer.analyses.live.bg_subtract import output_stream
 
-    assert output_stream("HamCam") == "bg_subtract_HamCam"
-    assert not output_stream("HamCam").startswith("HamCam")
+    assert output_stream("bg odd shots", "HamCam", ["HamCam"]) == "bg odd shots"
+    assert output_stream("bg", "ThorCam", ["HamCam", "ThorCam"]) == "bg_ThorCam"
+    # Subscribers of HamCam would receive "HamCam bg" too.
+    assert output_stream("HamCam bg", "HamCam", ["HamCam"]) is None
 
 
 # --------------------------------------------------------------------------- #

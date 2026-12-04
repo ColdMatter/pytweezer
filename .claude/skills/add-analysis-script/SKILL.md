@@ -55,7 +55,11 @@ msg = client.recv()  →  head, data  →  process(head, data)  →  send_result
 ```
 
 `process` returning `(head, data)` republishes that message on the process's own
-stream; returning `None` drops it. That's the whole contract. Because
+stream; returning `None` drops it. That's the whole contract. After each
+message the loop also records every stream the process has sent on, through
+any client, in its `outputs` property, which the Analysis tab shows as the
+output stream (`OutputReport`; a script with its own loop calls
+`OutputReport.update()` after sending). Because
 construction opens sockets and the loop never exits, everything testable lives
 inside `process` — keep it that way and verification stays cheap.
 
@@ -198,6 +202,17 @@ Then any non-obvious constraint as prose below it — what the coordinates mean,
 what happens on an empty frame, why a dtype was chosen. Write it for someone
 who has never seen this task.
 
+## Naming the output
+
+Subscriptions match stream-name *prefixes*: a subscriber to `HamCam` also gets
+`HamCam_x`, `HamCam2` and `HamCam bg`. So an output must never start with an
+input stream's name, or it reaches everyone watching that input, your own
+process included. The base's default (the analysis's name plus `_`) is safe;
+if you name outputs yourself, start them with the analysis's name, or an
+`output_stream` property defaulting to it, never with the input's, so two
+instances on the same input don't publish on the same stream
+(`bg_subtract.py`).
+
 ## The category trap
 
 `AnalysisManager._classify_script` decides whether your script appears under
@@ -270,11 +285,12 @@ uv run pytest tests/test_<your_analysis>.py -q   # only the files you touched
 
 ## Turning it on
 
-Nothing else to edit. In the GUI's **Analysis** tab, *Add filter* creates a
-filter: give it a name, pick Image or Data, pick your script from the dropdown,
-and select the input stream. Its *Configure…* button opens the editor at
-`/Analysis/<Category>/<name>/` where the defaults you declared appear, ready to
-tune. Starting the filter launches your script as its own process.
+Nothing else to edit. In the GUI's **Analysis** tab, *Add analysis* creates
+one: give it a name, pick the input data type (Image or Data), pick your script
+from the dropdown, and select the input stream. Its row's gear (Configure) button
+opens the editor at `/Analysis/<Category>/<name>/` where the defaults you
+declared appear, ready to tune. Its *Start* button launches your script as its
+own process.
 
 Tell the user this is where they finish the job; the skill's work ends at a
 tested file. A passing test proves the transform, not that the stream names line

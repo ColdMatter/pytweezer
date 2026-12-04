@@ -631,9 +631,12 @@ def test_panel_submits_and_forwards_actions(qapp):
     assert panel.editor.schema["class_name"] == "Demo"
 
     panel.editor.rows["shots"].value.widget.setValue(9)
+    panel.editor.label.setText("first run")
     panel.editor.submit_button.click()
     [request] = commands(client, "submit")
     assert request.args["shots"] == 9 and "@" in request.submitter
+    assert request.label == "first run"
+    assert panel.editor.label.text() == ""
     assert "12" in panel.status.text()
 
     feed.queue_changed.emit(
@@ -926,10 +929,9 @@ def load_before_fetch(qapp, request):
     return editor, kinds
 
 
-def test_script_parameters_are_fetched_once_and_added_from_the_search(qapp):
+def test_script_parameters_are_added_from_the_search(qapp):
     source = Source(PARAMETERS)
     editor = sequenced_editor(source)
-    editor.set_experiment(SEQUENCED)
     assert source.calls == [("Rb MotMaster", "RbTweezerBasic")]
     box = editor.motmaster_box
     assert box.defaults == {"tDelay1": 5, "tPulse": 20e-6, "coil_current": 1.5}
@@ -948,6 +950,15 @@ def test_script_parameters_are_fetched_once_and_added_from_the_search(qapp):
     row = editor.rows["tDelay1"]
     assert row.schema["kind"] == "integer" and row.value.value() == 5
     assert editor.request().args == {"pulse": 1e-6, "tDelay1": 5}
+
+
+def test_selecting_the_experiment_again_reads_the_scripts_parameters_afresh(qapp):
+    source = Source(PARAMETERS)
+    editor = sequenced_editor(source)
+    source.parameters = PARAMETERS | {"new_parameter": 1.0}
+    editor.set_experiment(SEQUENCED)
+    assert len(source.calls) == 2
+    assert "new_parameter" in editor.motmaster_box.defaults
 
 
 def test_a_searched_parameter_can_be_scanned_removed_and_reset(qapp):

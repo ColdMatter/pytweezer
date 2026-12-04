@@ -12,9 +12,10 @@ geometry, theme, poll timer, subscription/configure dialogs), so an applet is
 in `run_applet(<Class>, default_name="<Name>")`.
 
 There is no CONFIG entry. The Applet Launcher runs `python <script> <name>`;
-`name` is the window title, the Properties namespace and the launcher label, so
-two entries running the same script under different names are independent
-instances. The catalogue lives in Properties under `"Applets"`
+`name` is the window title and the launcher label, and the applet's settings
+live under `Applets/<name>` in Properties (`self.props_path`), so two entries
+running the same script under different names are independent instances. The
+catalogue lives in Properties under `Applet Launcher/Applets`
 (`{name: {"script", "description"}}`, relative scripts resolve against
 `tweezerpath`); which applets are running is per-machine, in `QSettings`.
 

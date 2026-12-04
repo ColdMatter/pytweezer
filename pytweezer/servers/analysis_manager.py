@@ -46,6 +46,10 @@ class AnalysisManagerService:
         self.socket.bind(self.rep_endpoint)
 
         self.processes: dict[str, subprocess.Popen] = {}
+        # Analyses this manager started that exited without being stopped,
+        # with their exit codes. Only these are crashed: an analysis left
+        # "active" by a previous session simply was not started in this one.
+        self.crashed: dict[str, int] = {}
         self._running = True
 
     def _analysis_token(self, category: str, name: str) -> str:
@@ -73,6 +77,7 @@ class AnalysisManagerService:
                     "script": cfg.get("script", ""),
                     "active": bool(cfg.get("active", False)),
                     "streams": cfg.get(f"{category.lower()}streams", ["nostream"]),
+                    "outputs": cfg.get("outputs", []),
                 }
         return filters
 
@@ -85,11 +90,14 @@ class AnalysisManagerService:
             if not alive:
                 dead_keys.append(key)
         for key in dead_keys:
-            self.processes.pop(key, None)
+            process = self.processes.pop(key)
+            self.crashed[key] = process.returncode
+            logger.warning(f"Analysis {key} exited with code {process.returncode}")
         return running
 
     def _ensure_stopped(self, category: str, name: str) -> None:
         key = self._key(category, name)
+        self.crashed.pop(key, None)
         process = self.processes.get(key)
         if process is None:
             return
@@ -158,11 +166,13 @@ class AnalysisManagerService:
         return {"ok": True, "key": self._key(category, name)}
 
     def _snapshot(self) -> dict[str, Any]:
+        running = self._refresh_running()
         return {
             "ok": True,
             "analysisdir": self.analysisdir,
             "filters": self._list_filters(),
-            "running": self._refresh_running(),
+            "running": running,
+            "crashed": dict(self.crashed),
         }
 
     def _handle_request(self, request: dict[str, Any]) -> dict[str, Any]:

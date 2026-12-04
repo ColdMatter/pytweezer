@@ -252,6 +252,10 @@ QLabel {
     background: transparent;
 }
 
+QLabel[role="rowName"] {
+    font-weight: 600;
+}
+
 QLabel[role="heading"] {
     color: #9a9aa5;
     font-weight: 600;
@@ -304,6 +308,11 @@ QFrame#Region QStackedWidget,
 QScrollArea#AnalysisScroll,
 QScrollArea#AnalysisScroll > QWidget,
 QScrollArea#AnalysisScroll > QWidget > QWidget,
+QScrollArea#AnalysisRowsScroll,
+QWidget#AnalysisRows,
+QScrollArea#AppletRowsScroll,
+QWidget#AnalysisHeader,
+QWidget#AppletRows,
 QFrame#Region QCheckBox {
     background: transparent;
 }
@@ -360,12 +369,10 @@ QFrame#Region[kind="well"] QHeaderView::section {
     background-color: #141519;
 }
 QTableWidget#QueueTable::item,
-QTableWidget#FilterTable::item,
 QTableWidget#FeedTable::item {
     padding: 0 12px 0 4px;
 }
 QTableWidget#QueueTable QHeaderView::section,
-QTableWidget#FilterTable QHeaderView::section,
 QTableWidget#FeedTable QHeaderView::section {
     padding: 4px 12px 4px 4px;
 }
@@ -491,6 +498,43 @@ QFrame#ProcessTile[state="disabled"],
 QFrame#ProcessTile[state="unknown"],
 QFrame#ProcessTile[state="unprobeable"] {
     border-left: 4px solid #6b6c76;
+}
+
+/* Quiet icon actions in a row (components.icon_button); delete turns red. */
+QToolButton#IconButton,
+QToolButton#DeleteButton {
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    padding: 3px;
+}
+
+QToolButton#DeleteButton:hover {
+    background-color: #3a1f1d;
+    border-color: #e74c3c;
+}
+
+QToolButton#IconButton:hover {
+    background-color: #383944;
+    border-color: #5b8def;
+}
+
+QToolButton#IconButton:disabled,
+QToolButton#DeleteButton:disabled {
+    background: transparent;
+    border-color: transparent;
+}
+
+/* An input stream that has gone quiet while its analysis runs. */
+QLabel#InputStreams[state="stale"] {
+    color: #f5a623;
+}
+
+/* What a list says when it has nothing to show. */
+QLabel[role="emptyState"] {
+    color: #8d8e99;
+    font-size: 10pt;
+    padding: 24px;
 }
 
 QPushButton {

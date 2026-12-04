@@ -4,24 +4,28 @@ Input:
     One or more image streams.
 
 Output:
-    For each input stream ``<stream>``, an image stream ``bg_subtract_<stream>``
-    carrying ``float64(signal) - float64(background)`` with the signal frame's
-    header, once per run.
+    ``float64(signal) - float64(background)`` with the signal frame's header,
+    once per shot, on ``output_stream``; with several input streams, on
+    ``<output_stream>_<input stream>`` for each.
 
 Properties:
     *   imagestreams: ([str]) input image streams.
     *   signal_index: (int) ``index`` of the signal frame within a shot.
     *   background_index: (int) ``index`` of the background frame within a shot.
+    *   output_stream: (str) where to publish; empty means this analysis's name,
+        so two instances on the same stream never collide.
 
 Only frames an experiment's shot tagged (``Camera.start_shot``, which adds the
 ``rid`` and numbers ``index`` from 0 within the shot) are used; untagged live
 frames number ``index`` from the start of acquisition and are ignored. A frame
 whose ``index`` does not exceed the previous one's, or whose ``rid`` differs,
 starts a new shot and discards whatever was held from the last. Frames at any
-other ``index`` are ignored. The output name is
-prefixed rather than suffixed because subscriptions match topic prefixes:
-``<stream>_bg_subtract`` would reach every subscriber of ``<stream>``, this
-process included.
+other ``index`` are ignored.
+
+Subscriptions match stream-name prefixes, so an output that starts with one of
+the input streams' names (``HamCam bg`` for ``HamCam``) would reach every
+subscriber of that input, this process included. Such an output is not sent;
+the analysis logs an error instead.
 """
 
 from types import MappingProxyType
@@ -29,18 +33,25 @@ from types import MappingProxyType
 import numpy as np
 
 from pytweezer.analysis.analysis_base import ImageAnalysis, run_analysis
+from pytweezer.logging_utils import get_logger
 from pytweezer.servers import ImageClient, PropertyAttribute
 
-OUTPUT_PREFIX = "bg_subtract_"
+logger = get_logger(__name__)
 
 
-def output_stream(input_stream):
-    return OUTPUT_PREFIX + input_stream
+def output_stream(base, input_stream, input_streams):
+    """Where the result for ``input_stream`` is published, or ``None`` if that
+    name would be heard by subscribers of one of ``input_streams``."""
+    stream = base if len(input_streams) <= 1 else f"{base}_{input_stream}"
+    if any(stream.startswith(name) for name in input_streams):
+        return None
+    return stream
 
 
 class BgSubtract(ImageAnalysis):
     _signal_index = PropertyAttribute("signal_index", 0)
     _background_index = PropertyAttribute("background_index", 1)
+    _output_stream = PropertyAttribute("output_stream", "")
 
     # stream -> (rid, index of the last frame, {index: (head, frame)});
     # replaced on each change.
@@ -49,6 +60,7 @@ class BgSubtract(ImageAnalysis):
     def __init__(self, name):
         super().__init__(name)
         self._output_clients = {}
+        self._refused = set()
 
     def process(self, head, data):
         if data is None or data.ndim != 2:
@@ -81,10 +93,22 @@ class BgSubtract(ImageAnalysis):
         return None
 
     def send_result(self, head, data):
-        stream = self.current_stream
-        if stream not in self._output_clients:
-            self._output_clients[stream] = ImageClient(output_stream(stream))
-        self._output_clients[stream].send(head, data)
+        inputs = list(self._streams)
+        base = str(self._output_stream) or self.name.split("/")[-1]
+        output = output_stream(base, self.current_stream, inputs)
+        if output is None:
+            if base not in self._refused:
+                logger.error(
+                    f"{self.name}: not publishing on {base!r}, which starts with "
+                    f"an input stream's name ({', '.join(inputs)}) and so would "
+                    "reach that stream's subscribers. Rename the analysis or set "
+                    "its output_stream."
+                )
+                self._refused.add(base)
+            return
+        if output not in self._output_clients:
+            self._output_clients[output] = ImageClient(output)
+        self._output_clients[output].send(head, data)
 
 
 if __name__ == "__main__":

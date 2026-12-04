@@ -749,9 +749,10 @@ class ArgumentEditor(QWidget):
         self.motmaster_box = box
         self._script_row = script_row
         self.arguments_layout.addWidget(box)
+        # Asked afresh each time, so parameters and scripts added since show up.
+        self.fetcher.forget(box.device, box.script)
         self.fetcher.request(box.device, box.script)
         if script_row:
-            # Asked afresh each time, so scripts added since show up.
             self.script_fetcher.forget(box.device)
             self.script_fetcher.request(box.device)
             script_row.changed.connect(
@@ -764,6 +765,7 @@ class ArgumentEditor(QWidget):
         if box is not self.motmaster_box or script == box.script:
             return
         box.set_script(script)
+        self.fetcher.forget(box.device, script)
         self.fetcher.request(box.device, script)
 
     def _retry(self, box):

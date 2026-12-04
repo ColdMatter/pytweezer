@@ -285,8 +285,12 @@ def update(machine: Machine, branch: str | None = None) -> Result:
     return Result(machine.name, True, f"{old_commit} → {new_commit}")
 
 
-def start(machine: Machine) -> Result:
-    """Run ``machine``'s launch task, which starts its GUI on the logged-on desktop."""
+def start(machine: Machine, wait_s: float = 180) -> Result:
+    """Run ``machine``'s launch task, then wait until its GUI answers its lock.
+
+    The lock is answered on the GUI's event loop, so until the window is up the
+    GUI shows as ``no answer``; ``started`` means it has got past that.
+    """
     if machine.os != "windows" or machine.launcher is None:
         return Result(machine.name, False, _NOT_SUPPORTED)
     result = run(machine, f"schtasks /run /tn pytweezer-{machine.launcher}")
@@ -294,7 +298,18 @@ def start(machine: Machine) -> Result:
         return Result(machine.name, False, "launch task missing; run setup")
     if result.returncode != 0:
         return _failure(machine, result)
-    return Result(machine.name, True, "started")
+    deadline = time.monotonic() + wait_s
+    while True:
+        time.sleep(min(5, wait_s))
+        state = gui_state(machine)
+        if state.reach == "ok" and state.owner is not None:
+            return Result(machine.name, True, "started")
+        if time.monotonic() >= deadline:
+            return Result(
+                machine.name,
+                False,
+                f"launched, but no GUI answered within {wait_s:g} s",
+            )
 
 
 def stop(machine: Machine, wait_s: float = 30) -> Result:
@@ -329,11 +344,6 @@ def stop(machine: Machine, wait_s: float = 30) -> Result:
         machine,
         _in_repo(machine, [f"{_uv(machine)} run --no-sync python -m bin.kill_stale"]),
     )
-    # uv also exits 2 on its own errors, so the exit code alone is not kill_stale's refusal.
-    if cleanup.returncode == 2 and "Could not list processes" in cleanup.stdout:
-        return Result(
-            machine.name, True, "stopped; cleanup skipped (cannot list processes)"
-        )
     if cleanup.returncode != 0:
         return Result(
             machine.name,

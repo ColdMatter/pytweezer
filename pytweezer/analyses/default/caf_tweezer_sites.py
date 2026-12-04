@@ -5,9 +5,9 @@ point's ``slm_array``) placed on the HamCam by the run's ``site_*`` arguments
 and the ROI origin and binning the camera set (``hamcam_roi_origin``,
 ``hamcam_binning``; files without the binning were unbinned). Traps whose
 apertures would overlap are one site, at their mean position, since their light
-can't be told apart. Each shot's ``hamcam_image``, less its
-``hamcam_background`` when the file has one, is scored at the sites against
-empty positions of the same frame
+can't be told apart. Each shot's HamCam frame (one of :data:`IMAGES`; a
+``MergeCaFTweezerThreeShot`` file has two), less its background frame when the
+file has one, is scored at the sites against empty positions of the same frame
 (:mod:`pytweezer.analysis.site_photometry`). Files from before these were
 recorded can't be analysed.
 """
@@ -22,8 +22,12 @@ from pytweezer.analysis.site_photometry import merge_overlapping, score_sites
 from pytweezer.analysis.trap_sites import geometry_to_pixels, to_roi
 from pytweezer.experiment.storage import Measurement
 
-IMAGE = "hamcam_image"
-BACKGROUND = "hamcam_background"
+#: HamCam frames a file may hold: name -> (label, the background frame beside it).
+IMAGES = {
+    "hamcam_image": ("image", "hamcam_background"),
+    "imaging_image": ("tweezer image", "background"),
+    "loading_image": ("Λ loading image", "background"),
+}
 ARRAY_INDEX = "slm_array"
 ARRAYS = "slm_arrays"
 ROI_ORIGIN = "hamcam_roi_origin"
@@ -38,12 +42,14 @@ class SiteSettings:
     """Which shots to analyse and the photometry's radii in pixels.
 
     Attributes:
+        image: Which of :data:`IMAGES` to score; ``None`` for the file's first.
         group: Index into :func:`point_groups`; ``None`` for every point.
         aperture: Radius of the disc summed at each site.
         ring_inner: Inner radius of the background ring.
         ring_outer: Outer radius of the background ring.
     """
 
+    image: str | None = None
     group: int | None = None
     aperture: float = 4.0
     ring_inner: float = 8.0
@@ -55,6 +61,7 @@ class SiteAnalysis:
     """The sites, their light shot by shot, and the simulated array they come from.
 
     Attributes:
+        image: The frame analysed, one of :data:`IMAGES`.
         shots: Shots analysed.
         background_subtracted: Whether each frame had its background frame subtracted.
         mean_image: Mean analysed frame, ``(H, W)``.
@@ -72,6 +79,7 @@ class SiteAnalysis:
         traps_um: ``(sites, 2)`` trap positions ``(x, y)`` in the focal plane, µm.
     """
 
+    image: str
     shots: int
     background_subtracted: bool
     mean_image: np.ndarray
@@ -89,9 +97,14 @@ class SiteAnalysis:
     traps_um: np.ndarray
 
 
+def images(measurement: Measurement) -> list[str]:
+    """The :data:`IMAGES` the file recorded."""
+    return [name for name in IMAGES if name in measurement.result_shapes]
+
+
 def missing(measurement: Measurement) -> str | None:
     """What the file lacks for :func:`caf_tweezer_sites`, or ``None`` if nothing."""
-    if IMAGE not in measurement.result_shapes:
+    if not images(measurement):
         return "This file recorded no HamCam images."
     if (
         ARRAY_INDEX not in measurement.result_shapes
@@ -107,10 +120,11 @@ def missing(measurement: Measurement) -> str | None:
 
 def needed_results(measurement: Measurement) -> list[str]:
     """The results :func:`caf_tweezer_sites` reads from this file."""
-    names = [IMAGE, ARRAY_INDEX]
-    if BACKGROUND in measurement.result_shapes:
-        names.append(BACKGROUND)
-    return names
+    names = [ARRAY_INDEX]
+    for image in images(measurement):
+        background = IMAGES[image][1]
+        names += [image, background]
+    return [name for name in dict.fromkeys(names) if name in measurement.result_shapes]
 
 
 def site_label(traps: tuple[int, ...]) -> str:
@@ -164,10 +178,12 @@ def caf_tweezer_sites(measurement: Measurement, settings: SiteSettings) -> SiteA
         )
     array = arrays[used[0]]
 
-    frames = np.asarray(measurement.results[IMAGE][mask], float)
-    subtracted = BACKGROUND in measurement.results
+    image = settings.image or images(measurement)[0]
+    background = IMAGES[image][1]
+    frames = np.asarray(measurement.results[image][mask], float)
+    subtracted = background in measurement.results
     if subtracted:
-        frames = frames - np.asarray(measurement.results[BACKGROUND][mask], float)
+        frames = frames - np.asarray(measurement.results[background][mask], float)
     sites, site_traps = merge_overlapping(
         site_positions(measurement, array), settings.aperture
     )
@@ -181,6 +197,7 @@ def caf_tweezer_sites(measurement: Measurement, settings: SiteSettings) -> SiteA
     half_x, half_y = (grid_x[1] - grid_x[0]) / 2, (grid_y[1] - grid_y[0]) / 2
     mean_image = frames.mean(axis=0)
     return SiteAnalysis(
+        image=image,
         shots=len(frames),
         background_subtracted=subtracted,
         mean_image=mean_image,

@@ -22,7 +22,12 @@ add-optimiser.
    from `array_hologram.SAVED_KEYS`. The rig remembers the array:
    `rig.get_array()` gives `sites`, `x_um`, `y_um` (`None` if the rig didn't
    write the mask), and `rig.get_array_hologram()` the whole `make_array`
-   result, which the SLM Monitor shows when it opens.
+   result, which the SLM Monitor shows when it opens. The rig redoes the slow
+   weight optimisation only when the traps, their weights (the envelope at
+   trap + blaze, so a blaze change re-optimises only with
+   `compensate_envelope`), the iterations/damping/phase randomness or the SLM
+   geometry change; otherwise it lays the new Fresnel lens, blaze, Zernike or
+   pupil over its last optimised array, so scanning those is fast.
    `SlmTweezerLayout` (same file, same optics through the `SlmHologram` base)
    instead puts a named layout's on sites on the SLM (`layout="ring"`, via
    `rig.make_layout`) and records the whole layout as the `layout` constant.
