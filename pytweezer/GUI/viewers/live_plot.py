@@ -32,6 +32,9 @@ RIDs drawn are the plot title.
 *clear history* empties the header-field and experiment-result histories of
 every plot. They live in this window only: closing it loses them.
 
+Each plot's axes follow its data until you drag or zoom it; *auto scale axes*
+is then unticked, and ticking it fits them to the data again.
+
 Properties:
     *   plots: ([str]) keys of the plots, in grid order.
     *   columns: (int) plots per row; 0 arranges them in a near-square grid.

@@ -9,6 +9,10 @@ from pytweezer.GUI.views.context_menu import trim_context_menu
 class LinePlot(pg.PlotWidget):
     """A plot of curves, each drawn as a line or as markers and found by its key.
 
+    Its axes follow the data until the user drags or zooms; **auto scale axes**
+    in the right-click menu shows which, and ticking it fits them to the data
+    again.
+
     Args:
         parent: Parent widget.
         legend: Show a legend naming each curve.
@@ -38,6 +42,16 @@ class LinePlot(pg.PlotWidget):
             self.set_y_label(y_label)
         if title is not None:
             self.set_title(title)
+
+        view_box = self.getViewBox()
+        self.autoscale_action = view_box.menu.addAction("auto scale axes")
+        self.autoscale_action.setCheckable(True)
+        self.autoscale_action.setChecked(True)
+        self.autoscale_action.toggled.connect(self._set_autoscale)
+        # pyqtgraph turns auto range off itself when the user drags or zooms.
+        view_box.sigRangeChangedManually.connect(
+            lambda _mouse_enabled: self.autoscale_action.setChecked(False)
+        )
 
     def curve(
         self, key: str, colour, *, markers: bool = False, **style
@@ -93,6 +107,12 @@ class LinePlot(pg.PlotWidget):
     def show_x_values(self, show: bool) -> None:
         """Show or hide the tick values along the x axis."""
         self.getAxis("bottom").setStyle(showValues=show)
+
+    def _set_autoscale(self, enabled: bool) -> None:
+        if enabled:
+            self.getViewBox().enableAutoRange()
+        else:
+            self.getViewBox().disableAutoRange()
 
     def add_menu_action(self, text: str, slot) -> QAction:
         """Add ``text`` to the plot's right-click menu, calling ``slot``."""

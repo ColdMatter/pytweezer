@@ -189,6 +189,7 @@ rules. For an applet:
   the view's `add_menu_action(text, slot)`. The views drop pyqtgraph's "X axis", "Y
   axis" and "Plot Options" entries; a plot built outside `GUI/views/` calls
   `trim_context_menu(plot_item)` (`GUI/views/context_menu.py`) to match.
+  `LinePlot` adds its own **auto scale axes** toggle in their place.
 - **Colour curves with `self.stream_color(stream, index)`**: it cycles the
   shared palette and honours a per-stream colour the user set.
 - **Label axes with units**; `plot.addLegend()` once there are several curves.
