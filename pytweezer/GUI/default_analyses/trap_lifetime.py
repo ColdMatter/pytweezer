@@ -12,13 +12,11 @@ from PyQt6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QVBoxLayout
 
 from pytweezer.analyses.default.cloud import scanned_arguments
 from pytweezer.analyses.default.survival import (
-    needed_results,
     recorded_survival_reason,
 )
 from pytweezer.analyses.default.trap_lifetime import (
     HOLD_ARGUMENT,
     exponential_decay,
-    trap_lifetime,
 )
 from pytweezer.GUI.default_analyses.cloud import format_value, refill, themed_plot
 from pytweezer.GUI.experiments.analyses import AnalysisEntry, ComputedAnalysisView
@@ -32,7 +30,7 @@ class TrapLifetimeView(ComputedAnalysisView):
     """Survival against hold time, with the exponential decay fitted to it."""
 
     def __init__(self, parent=None):
-        super().__init__(parent)
+        super().__init__("trap_lifetime", parent)
         self.hold_argument = QComboBox()
         self.hold_argument.setFixedWidth(200)
         self.hold_argument.setToolTip(
@@ -86,7 +84,7 @@ class TrapLifetimeView(ComputedAnalysisView):
     def set_measurement(self, archive, path, measurement):
         arguments = scanned_arguments(measurement)
         refill(self.hold_argument, [(name, name) for name in arguments])
-        if HOLD_ARGUMENT in arguments:
+        if HOLD_ARGUMENT in arguments and not self.is_refresh(path):
             self.hold_argument.blockSignals(True)
             self.hold_argument.setCurrentIndex(
                 self.hold_argument.findData(HOLD_ARGUMENT)
@@ -99,14 +97,8 @@ class TrapLifetimeView(ComputedAnalysisView):
             return "This file scanned no argument to use as the hold time."
         return recorded_survival_reason(measurement)
 
-    def needed_results(self, measurement):
-        return needed_results(measurement)
-
     def settings(self):
         return self.hold_argument.currentData()
-
-    def compute(self, loaded, settings):
-        return trap_lifetime(loaded, settings)
 
     def show_result(self, result):
         if result is None:

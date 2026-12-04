@@ -12,14 +12,12 @@ from PyQt6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QVBoxLayout
 
 from pytweezer.analyses.default.cloud import scanned_arguments
 from pytweezer.analyses.default.survival import (
-    needed_results,
     recorded_survival_reason,
 )
 from pytweezer.analyses.default.trap_frequency import (
     FREQUENCY_ARGUMENT,
     gaussian_dip,
     gaussian_dips,
-    trap_frequency,
 )
 from pytweezer.GUI.components import CompactDoubleSpinBox
 from pytweezer.GUI.default_analyses.cloud import format_value, refill, themed_plot
@@ -44,7 +42,7 @@ class TrapFrequencyView(ComputedAnalysisView):
     """
 
     def __init__(self, parent=None):
-        super().__init__(parent)
+        super().__init__("trap_frequency", parent)
         self.frequency_argument = QComboBox()
         self.frequency_argument.setToolTip(
             "Scanned argument that is the modulation frequency"
@@ -117,7 +115,7 @@ class TrapFrequencyView(ComputedAnalysisView):
     def set_measurement(self, archive, path, measurement):
         arguments = scanned_arguments(measurement)
         refill(self.frequency_argument, [(name, name) for name in arguments])
-        if FREQUENCY_ARGUMENT in arguments:
+        if FREQUENCY_ARGUMENT in arguments and not self.is_refresh(path):
             self.frequency_argument.blockSignals(True)
             self.frequency_argument.setCurrentIndex(
                 self.frequency_argument.findData(FREQUENCY_ARGUMENT)
@@ -130,15 +128,8 @@ class TrapFrequencyView(ComputedAnalysisView):
             return "This file scanned no argument to use as the modulation frequency."
         return recorded_survival_reason(measurement)
 
-    def needed_results(self, measurement):
-        return needed_results(measurement)
-
     def settings(self):
         return self.frequency_argument.currentData(), self.min_relative_depth.value()
-
-    def compute(self, loaded, settings):
-        argument, min_relative_depth = settings
-        return trap_frequency(loaded, argument, min_relative_depth)
 
     def show_result(self, result):
         for item in self.dip_items:

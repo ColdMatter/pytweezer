@@ -56,7 +56,9 @@ host to do it (see the `pytweezer-gui-internals` skill).
   sipyco RPC so no PC needs a share of its disk); plus `simulate`, `data_root`
   (`PYTWEEZER_DATA_DIR` overrides it), `copy_root` (where each finished file is
   copied — the router's `g` share — by `pytweezer/experiment/copier.py`) and
-  `orphan_timeout`.
+  `orphan_timeout`. `Results Analysis` (`pytweezer/servers/results_analysis.py`,
+  sipyco RPC on `port`) computes the Results tab's analyses for GUIs on other
+  PCs; it reads the data root directly, so it runs on the manager's PC.
 - `CONFIG["Devices"]` — one entry per physical device, each with its own `host`.
   An entry that depends on another device names it by its key
   (`"motmaster": "CaF MotMaster"` on the NI Cards entries, `"linked_partner"`
