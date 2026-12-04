@@ -133,6 +133,13 @@ def test_redundant_edge_is_refused():
     assert "pulse('tHamCamTrig', 10, 20)" in message and "tick 10" in message
 
 
+def test_pulse_shorter_than_one_tick_is_refused():
+    p = _builder()
+    for duration in (0, -20):
+        with pytest.raises(PatternError, match=rf"tHamCamTrig.*50 to {50 + duration}"):
+            p.down_pulse("tHamCamTrig", 50, duration)
+
+
 def test_float_time_zero_or_pattern_length_is_refused():
     p = _builder()
     with pytest.raises(TypeError, match="time_zero"):
@@ -248,6 +255,26 @@ def test_linear_ramp_steps_like_motmaster():
     assert values[4] == 0.0 and values[5] == 1.0 and values[9] == 1.0
     assert list(values[10:14]) == [1.25, 1.5, 1.75, 2.0]
     assert values[14] == 2.0 and values[-1] == 2.0
+
+
+def test_polynomial_ramp_from_a_held_value_is_clamped():
+    p = PatternBuilder(COMPILE_CHANNELS)
+    p.pattern_length = 1000
+    p.add_analog_value("tMOTccAmp", 0, 2.0)
+    p.add_polynomial_ramp(
+        "tMOTccAmp", 10, 20, 3.0, upper=2.5, lower=0.0, weights=(1.0, 0.0, 0.0, 0.0)
+    )
+    ramp = p.events()[1]
+    # MOTMaster: final * (start + x) / (start + 1), x = 0, 0.1, ... 0.9, then clamped.
+    expected = np.minimum(2.0 + np.arange(10) / 10, 2.5)
+    assert ramp_values(ramp, ramp["start_value"]) == pytest.approx(expected)
+
+    share = p.split()["seq"]
+    (card,) = card_buffers(share, COMPILE_CHANNELS, ())
+    values = card.data[0]
+    assert values[9] == 2.0
+    assert values[10:20] == pytest.approx(expected)
+    assert values[20] == 2.5 and values[-1] == 2.5
 
 
 def test_undriven_ao_channel_not_in_buffer():

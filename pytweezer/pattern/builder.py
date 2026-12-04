@@ -313,6 +313,11 @@ class PatternBuilder:
         start = _tick(start, "start")
         duration = _tick(duration, "duration")
         call = f"{name}({channel!r}, {start}, {duration})"
+        if duration < 1:
+            raise PatternError(
+                f"{call} would run {channel!r} from tick {start} to "
+                f"{start + duration}: a pulse lasts at least one tick"
+            )
         self._record({"kind": "edge", "alias": channel, "t": start, "high": high}, call)
         self._record(
             {"kind": "edge", "alias": channel, "t": start + duration, "high": not high},

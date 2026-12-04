@@ -71,6 +71,11 @@ def validate(
 ) -> list[str]:
     """What stops ``steps`` programming the card; empty if nothing does.
 
+    Each channel is checked at the start of every step and, while it ramps, at
+    the end, where the next step takes over. A ramp on the last step is
+    refused: nothing would stop it, so the output would carry on changing
+    after the pattern, into the next shot.
+
     Args:
         steps: The card's blocks, the first at the trigger.
         caps: The card's limits.
@@ -86,6 +91,17 @@ def validate(
                 f"the gap from {before.time_s:.6g} s to {after.time_s:.6g} s is "
                 f"outside the card's {TIMER_MIN_S:.4g} to {TIMER_MAX_S:.4g} s timer"
             )
+        for number, state in enumerate(before.channels, start=1):
+            if state.freq_slope or state.amp_slope:
+                problems.extend(
+                    _level_problems(
+                        f"DDS{number} ramping until {after.time_s:.6g} s",
+                        state.freq + state.freq_slope * gap_s,
+                        state.amp + state.amp_slope * gap_s,
+                        caps,
+                        max_amplitudes[number - 1],
+                    )
+                )
     for step in steps:
         for number, state in enumerate(step.channels, start=1):
             problems.extend(
@@ -98,6 +114,13 @@ def validate(
                     caps,
                     max_amplitudes[number - 1],
                 )
+            )
+    for number, state in enumerate(steps[-1].channels, start=1):
+        if state.freq_slope or state.amp_slope:
+            problems.append(
+                f"DDS{number} at {steps[-1].time_s:.6g} s: the last step ramps, so "
+                "the output would carry on changing after the pattern; end the "
+                "ramp with a step that has no slope"
             )
     if (needed := command_count(steps)) > caps.queue_cmd_max:
         problems.append(
@@ -117,6 +140,21 @@ def channel_problems(
     max_amplitude: float,
 ) -> list[str]:
     """What is out of range in one channel's settings (Hz, 0 to 1, Hz/s, 1/s)."""
+    problems = _level_problems(where, freq, amp, caps, max_amplitude)
+    if not caps.freq_slope_min <= freq_slope <= caps.freq_slope_max:
+        problems.append(
+            f"{where}: frequency slope {freq_slope:.6g} Hz/s is outside the card's range"
+        )
+    if not caps.amp_slope_min <= amp_slope <= caps.amp_slope_max:
+        problems.append(
+            f"{where}: amplitude slope {amp_slope:.6g} /s is outside the card's range"
+        )
+    return problems
+
+
+def _level_problems(
+    where: str, freq: float, amp: float, caps: DDSCapabilities, max_amplitude: float
+) -> list[str]:
     problems = []
     if not caps.freq_min <= freq <= caps.freq_max:
         problems.append(
@@ -126,14 +164,6 @@ def channel_problems(
     if abs(amp) > max_amplitude:
         problems.append(
             f"{where}: amplitude {amp:.4g} exceeds its {max_amplitude:.4g} safety clamp"
-        )
-    if not caps.freq_slope_min <= freq_slope <= caps.freq_slope_max:
-        problems.append(
-            f"{where}: frequency slope {freq_slope:.6g} Hz/s is outside the card's range"
-        )
-    if not caps.amp_slope_min <= amp_slope <= caps.amp_slope_max:
-        problems.append(
-            f"{where}: amplitude slope {amp_slope:.6g} /s is outside the card's range"
         )
     return problems
 

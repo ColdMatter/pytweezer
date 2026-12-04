@@ -229,3 +229,27 @@ def test_amplitude_above_clamp_never_reaches_card(spcm, dds):
         dds.arm(p.split()["CaF DDS"], clock_hz=100_000)
     assert spcm.writes[start:] == []
     assert not dds.running()
+
+
+def _dds_builder(dds):
+    p = PatternBuilder(ChannelMap.from_list(dds.describe()["channels"]))
+    p.pattern_length = 100_000
+    return p
+
+
+def test_amplitude_ramp_past_clamp_is_refused(spcm, dds):
+    p = _dds_builder(dds)
+    p.add_dds_value("DDS1", 0, 100.0, 0.1, amp_slope=1e-4)
+    p.add_dds_value("DDS1", 90_000, 100.0, 0.1)
+    with pytest.raises(
+        PatternError, match=r"DDS1 ramping until 0\.9 s: amplitude 9\.1 exceeds"
+    ):
+        dds.arm(p.split()["CaF DDS"], clock_hz=100_000)
+
+
+def test_ramp_on_the_last_step_is_refused(spcm, dds):
+    p = _dds_builder(dds)
+    p.add_dds_value("DDS1", 0, 100.0, 0.1)
+    p.add_dds_value("DDS2", 1000, 90.0, 0.2, freq_slope=1e-6)
+    with pytest.raises(PatternError, match=r"DDS2 at 0\.01 s: the last step ramps"):
+        dds.arm(p.split()["CaF DDS"], clock_hz=100_000)
