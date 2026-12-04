@@ -12,7 +12,8 @@ MOTMaster runs a sequence or a running queued task reserves it, and after each
 run the analogue outputs show the values its pattern ended on. The run
 MOTMaster reports as its last when the driver starts is not shown. With
 ``sequencer`` set, the same boards are held while that Sequencer device runs a
-pattern; the pattern's end values are not shown.
+pattern or a running queued task reserves it; the pattern's end values are not
+shown.
 
 Config entry shape (``CONFIG["Devices"][name]``)::
 
@@ -246,9 +247,7 @@ class NICards:
                 if motmaster_status is not None
                 else RemotingMotMasterStatus(motmaster)
             )
-            if self._queue is None:
-                self._queue = ManagerQueue()
-            sources += [self._running_holds, self._queued_holds]
+            sources.append(self._running_holds)
         if sequencer is not None and self._pattern_boards:
             self._sequencer_status = (
                 sequencer_status
@@ -256,6 +255,10 @@ class NICards:
                 else SequencerStatus(sequencer)
             )
             sources.append(self._sequencer_holds)
+        if self._status is not None or self._sequencer_status is not None:
+            if self._queue is None:
+                self._queue = ManagerQueue()
+            sources.append(self._queued_holds)
         self.reservations = Reservations(sources)
         # Panel writes since MOTMaster's last run went with the previous server,
         # so that run's values may be stale: pattern channels stay unknown until
@@ -416,8 +419,9 @@ class NICards:
             self._log_once("Experiment Manager queue", error)
             devices = None
         self._manager_reachable = devices is not None
-        if devices and self._motmaster in devices:
-            return self._hold_pattern_boards(f"queued run {devices[self._motmaster]}")
+        for owner in (self._motmaster, self._sequencer):
+            if devices and owner in devices:
+                return self._hold_pattern_boards(f"queued run {devices[owner]}", owner)
         return Holds()
 
     def _sync_end_of_run(self, apply: bool = True) -> None:
@@ -776,5 +780,5 @@ class SimulatedNICards(NICards):
             io=SimulatedIO(aliased),
             motmaster_status=SimulatedMotMasterStatus(),
             sequencer_status=SimulatedMotMasterStatus(),
-            queue=ManagerQueue() if motmaster is not None else None,
+            queue=ManagerQueue() if motmaster or sequencer else None,
         )

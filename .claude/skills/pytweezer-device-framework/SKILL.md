@@ -173,8 +173,9 @@ Experiment Manager (detail in `add-experiment`):
   state itself: the NI Cards driver holds MOTMaster's pattern boards while that
   MotMaster runs or a running task reserves it (`ManagerQueue` and
   `RemotingMotMasterStatus` in `pytweezer/drivers/ni_cards_sources.py`), and
-  while its `"sequencer"` device runs a pattern (`SequencerStatus`, which treats
-  a `running()` call that times out as a shot in progress).
+  while its `"sequencer"` device runs a pattern or a running task reserves it
+  (`SequencerStatus`, which treats a `running()` call or connection that times
+  out as "not answering" and holds the boards).
 - In simulation (the manager's `simulate`, or `run_local(..., simulate=True)`),
   `Experiment.device()` returns backends built in-process by `build_spec`
   (`pytweezer/experiment/simulation.py`), one per owning entry so sub-devices

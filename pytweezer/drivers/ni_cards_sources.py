@@ -222,10 +222,9 @@ class RemotingMotMasterStatus:
 class SequencerStatus:
     """Read-only view of a Sequencer device, over pytweezer's device client.
 
-    It satisfies the same protocol as `RemotingMotMasterStatus`. A Sequencer's
-    ``wait_done`` blocks its RPC server for the whole shot, so a call that
-    times out is taken to mean a shot is running: it raises
-    `MotMasterNotAnswering`, which holds the boards. A refused or lost
+    It satisfies the same protocol as `RemotingMotMasterStatus`. A call, or a
+    connection attempt, that times out raises `MotMasterNotAnswering`, which
+    holds the boards: a Sequencer that does not answer may be mid-shot. A refused or lost
     connection means the Sequencer is not running and gives ``None``, and a
     Sequencer that cannot be addressed at all (not in ``CONFIG``) also gives
     ``None``, flagged in `setup_error`. Any other error from the Sequencer
@@ -269,6 +268,8 @@ class SequencerStatus:
     def _connect(self) -> bool:
         try:
             self._client = get_device(self._device_name, timeout=self._timeout_s)
+        except TimeoutError as error:
+            raise MotMasterNotAnswering(f"no answer in {self._timeout_s} s") from error
         except OSError as error:
             logger.debug("%s unreachable: %r", self._device_name, error)
             return False

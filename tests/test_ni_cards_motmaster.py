@@ -232,6 +232,23 @@ def test_queued_run_holds_while_task_reserves_this_motmaster(
     assert state["holds"].get(MOT1_SHUTTER) == holder
 
 
+@pytest.mark.parametrize(
+    "devices, holder",
+    [
+        ({"Rb Sequencer": 9}, "Rb Sequencer (queued run 9)"),
+        ({"Rb MotMaster": 7}, None),
+    ],
+)
+def test_queued_run_holds_while_task_reserves_the_sequencer(
+    hardware_file, io, status, queue, devices, holder
+):
+    cards = make_cards(hardware_file, io, status, queue, FakeStatus())
+    queue.devices = devices
+    state = cards.state()
+    assert state["card_holds"].get("/PXI1Slot4") == holder
+    assert state["holds"].get(MOT1_SHUTTER) == holder
+
+
 def test_end_of_run_sets_analogue_values_and_resets_the_rest(cards, status):
     cards.write_do(MOT1_SHUTTER, False)
     cards.write_ao(V21_LOCK, 0.9)

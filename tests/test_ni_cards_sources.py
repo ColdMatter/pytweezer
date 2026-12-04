@@ -288,6 +288,24 @@ def test_sequencer_status_timeout_means_a_shot_is_blocking_the_server(monkeypatc
     assert client.closed
 
 
+def test_sequencer_status_still_not_answering_when_reconnecting(monkeypatch):
+    client = _FakeSequencerClient(TimeoutError("timed out"))
+    connects = []
+
+    def connect(*args, **kwargs):
+        connects.append(1)
+        if len(connects) > 1:
+            raise TimeoutError("handshake timed out")
+        return client
+
+    monkeypatch.setattr(ni_cards_sources, "get_device", connect)
+    status = SequencerStatus("Rb Sequencer")
+    for _ in range(2):
+        with pytest.raises(MotMasterNotAnswering):
+            status.is_running()
+    assert len(connects) == 2
+
+
 def test_sequencer_status_unaddressable_device_is_a_setup_error(monkeypatch):
     def unknown(*a, **k):
         raise KeyError("Rb Sequencer")
