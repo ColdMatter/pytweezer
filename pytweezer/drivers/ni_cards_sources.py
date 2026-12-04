@@ -2,6 +2,7 @@
 
 `RemotingMotMasterStatus` asks MOTMaster itself whether it is running a
 sequence, and what its last finished run left on the outputs.
+`SequencerStatus` asks a Sequencer device whether it is running a pattern.
 `ManagerQueue` reads which devices the Experiment Manager's running tasks have
 reserved. Both report ``None`` for "cannot tell" so that the driver can say so
 instead of guessing.
@@ -15,6 +16,7 @@ from typing import Any
 from pytweezer.configuration.config import get_config
 from pytweezer.experiment.client import NOTIFIER_NAME, sync_address
 from pytweezer.logging_utils import get_logger
+from pytweezer.servers.device_client import get_device
 from pytweezer.servers.sync import SyncMirror
 
 logger = get_logger("pytweezer.drivers.ni_cards_sources")
@@ -215,6 +217,83 @@ class RemotingMotMasterStatus:
         else:
             logger.debug("MOTMaster unreachable: %r", error)
         self._warned = self._warned or warn
+
+
+class SequencerStatus:
+    """Read-only view of a Sequencer device, over pytweezer's device client.
+
+    It satisfies the same protocol as `RemotingMotMasterStatus`. A Sequencer's
+    ``wait_done`` blocks its RPC server for the whole shot, so a call that
+    times out is taken to mean a shot is running: it raises
+    `MotMasterNotAnswering`, which holds the boards. A refused or lost
+    connection means the Sequencer is not running and gives ``None``, and a
+    Sequencer that cannot be addressed at all (not in ``CONFIG``) also gives
+    ``None``, flagged in `setup_error`. Any other error from the Sequencer
+    itself is raised.
+
+    Args:
+        device_name: The Sequencer's key in ``CONFIG["Devices"]``.
+        timeout_s: How long to wait for the Sequencer to answer.
+
+    Attributes:
+        setup_error: Whether the last call failed because the device could not
+            be addressed.
+    """
+
+    def __init__(self, device_name: str, timeout_s: float = 1.0):
+        self._device_name = device_name
+        self._timeout_s = timeout_s
+        self._client = None
+        self.setup_error = False
+
+    def is_running(self) -> bool | None:
+        """Whether the Sequencer is running a pattern; ``None`` if unreachable.
+
+        Raises:
+            MotMasterNotAnswering: The Sequencer did not answer in time.
+        """
+        self.setup_error = False
+        if self._client is None and not self._connect():
+            return None
+        try:
+            running = bool(self._client.running())
+        except TimeoutError as error:
+            self._drop_client()
+            raise MotMasterNotAnswering(f"no answer in {self._timeout_s} s") from error
+        except OSError as error:
+            self._drop_client()
+            logger.debug("%s unreachable: %r", self._device_name, error)
+            return None
+        return running
+
+    def _connect(self) -> bool:
+        try:
+            self._client = get_device(self._device_name, timeout=self._timeout_s)
+        except OSError as error:
+            logger.debug("%s unreachable: %r", self._device_name, error)
+            return False
+        except Exception as error:
+            self.setup_error = True
+            logger.warning(
+                "Cannot address %s: %s: %s",
+                self._device_name,
+                type(error).__name__,
+                error,
+            )
+            return False
+        return True
+
+    def last_run(self) -> LastRun | None:
+        """Always ``None``: a pattern's end values are not shown."""
+        return None
+
+    def _drop_client(self) -> None:
+        client, self._client = self._client, None
+        if client is not None:
+            try:
+                client.close_rpc()
+            except Exception:
+                logger.debug("closing the %s client failed", self._device_name)
 
 
 class SimulatedMotMasterStatus:

@@ -370,6 +370,7 @@ CONFIG = {
             # Coil currents.
             "protected": ["tMOTcc", "tMagneticTrapcc"],
             "motmaster": "Rb MotMaster",
+            "sequencer": "Rb Sequencer",
             "teardown": "close",
         },
         # MOTMaster's replacement on the Rb PC: runs patterns from PatternExperiments.

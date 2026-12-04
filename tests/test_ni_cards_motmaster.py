@@ -97,14 +97,16 @@ def queue():
     return FakeQueue()
 
 
-def make_cards(hardware_file, io, status, queue):
+def make_cards(hardware_file, io, status, queue, sequencer_status=None):
     return NICards(
         hardware_file,
         {},
         [],
         "CaF MotMaster",
+        "Rb Sequencer" if sequencer_status is not None else None,
         io=io,
         motmaster_status=status,
+        sequencer_status=sequencer_status,
         queue=queue,
     )
 
@@ -129,6 +131,45 @@ def test_running_motmaster_holds_its_pattern_boards_and_refuses_writes(
     with pytest.raises(ChannelHeld, match="running a sequence"):
         cards.write_ao(V21_LOCK, 0.5)
     assert io.calls == []
+
+
+@pytest.mark.parametrize(
+    "answer, holder",
+    [
+        (True, "Rb Sequencer (running a pattern)"),
+        (MotMasterNotAnswering("no answer"), "Rb Sequencer (not answering)"),
+    ],
+)
+def test_static_write_refused_while_sequencer_runs(
+    hardware_file, io, status, queue, answer, holder
+):
+    sequencer = FakeStatus()
+    cards = make_cards(hardware_file, io, status, queue, sequencer)
+    sequencer.running = answer
+    state = cards.state()
+    assert state["card_holds"] == {"/PXI1Slot4": holder, "/PXI1Slot2": holder}
+    with pytest.raises(ChannelHeld, match=re.escape(holder)):
+        cards.write_ao(V21_LOCK, 0.5)
+    assert io.calls == []
+    sequencer.running = False
+    status.running = True
+    assert cards.state()["card_holds"]["/PXI1Slot4"] == RUNNING
+    status.running = False
+    cards.write_ao(V21_LOCK, 0.5)
+    assert io.calls == [("write_ao", V21_LOCK, 0.5, 0.0, 1.0)]
+
+
+def test_unreachable_sequencer_holds_nothing_and_says_so(
+    hardware_file, io, status, queue
+):
+    sequencer = FakeStatus()
+    sequencer.running = None
+    cards = make_cards(hardware_file, io, status, queue, sequencer)
+    state = cards.state()
+    assert state["card_holds"] == {}
+    assert state["notices"] == [
+        "Rb Sequencer is not reachable: its patterns are not greyed out"
+    ]
 
 
 def test_write_checks_motmaster_fresh_not_from_the_last_poll(cards, io, status):

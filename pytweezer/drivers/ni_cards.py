@@ -10,7 +10,9 @@ because most of these cards cannot read an output back.
 With ``motmaster`` set, MOTMaster's pattern boards are held whole while that
 MOTMaster runs a sequence or a running queued task reserves it, and after each
 run the analogue outputs show the values its pattern ended on. The run
-MOTMaster reports as its last when the driver starts is not shown.
+MOTMaster reports as its last when the driver starts is not shown. With
+``sequencer`` set, the same boards are held while that Sequencer device runs a
+pattern; the pattern's end values are not shown.
 
 Config entry shape (``CONFIG["Devices"][name]``)::
 
@@ -22,6 +24,7 @@ Config entry shape (``CONFIG["Devices"][name]``)::
                      "Hardware Control": {"cards": ["tclBoard2"]}},
         "protected": ["MOTCoilsCurrent"],
         "motmaster": "CaF MotMaster",
+        "sequencer": "Rb Sequencer",
         "teardown": "close",
         ...
     }
@@ -41,6 +44,7 @@ from pytweezer.drivers.ni_cards_sources import (
     MotMasterNotAnswering,
     MotMasterTooOld,
     RemotingMotMasterStatus,
+    SequencerStatus,
     SimulatedMotMasterStatus,
 )
 from pytweezer.drivers.ni_hardware_file import (
@@ -165,6 +169,8 @@ class NICards:
         protected: Aliases that are never written or read.
         motmaster: The ``CONFIG["Devices"]`` name of the MOTMaster that drives
             this PC's pattern boards; ``None`` for no MOTMaster holds.
+        sequencer: The ``CONFIG["Devices"]`` name of the Sequencer that drives
+            this PC's pattern boards; ``None`` for no Sequencer holds.
         io: NI-DAQmx access; the real hardware when omitted.
         motmaster_status: How to ask MOTMaster whether it is running and what
             its last run ended on; over .NET remoting when omitted.
@@ -181,9 +187,11 @@ class NICards:
         reserved: dict,
         protected: list[str],
         motmaster: str | None = None,
+        sequencer: str | None = None,
         *,
         io: CardIO | None = None,
         motmaster_status: MotMasterStatus | None = None,
+        sequencer_status: MotMasterStatus | None = None,
         queue: Queue | None = None,
     ):
         if io is None:
@@ -224,7 +232,9 @@ class NICards:
         self._queue = queue
         self._closed = False
         self._motmaster_reachable = True
-        self._motmaster_setup_error = False
+        self._sequencer = sequencer
+        self._sequencer_status = None
+        self._sequencer_reachable = True
         self._manager_reachable = True
         self._motmaster_too_old = False
         self._last_seen_finished = -math.inf
@@ -239,6 +249,13 @@ class NICards:
             if self._queue is None:
                 self._queue = ManagerQueue()
             sources += [self._running_holds, self._queued_holds]
+        if sequencer is not None and self._pattern_boards:
+            self._sequencer_status = (
+                sequencer_status
+                if sequencer_status is not None
+                else SequencerStatus(sequencer)
+            )
+            sources.append(self._sequencer_holds)
         self.reservations = Reservations(sources)
         # Panel writes since MOTMaster's last run went with the previous server,
         # so that run's values may be stale: pattern channels stay unknown until
@@ -351,8 +368,8 @@ class NICards:
             for channel in card["channels"] + card["unaliased"]
         ]
 
-    def _hold_pattern_boards(self, why: str) -> Holds:
-        holder = f"{self._motmaster} ({why})"
+    def _hold_pattern_boards(self, why: str, owner: str | None = None) -> Holds:
+        holder = f"{owner or self._motmaster} ({why})"
         return Holds(
             dict.fromkeys(self._pattern_channels, holder),
             dict.fromkeys(self._pattern_boards, holder),
@@ -366,20 +383,31 @@ class NICards:
             logger.exception("%s failed unexpectedly", call)
 
     def _running_holds(self) -> Holds:
-        self._motmaster_reachable = True
+        holds, self._motmaster_reachable = self._holds_while_running(
+            self._motmaster, self._status, "running a sequence"
+        )
+        return holds
+
+    def _sequencer_holds(self) -> Holds:
+        holds, self._sequencer_reachable = self._holds_while_running(
+            self._sequencer, self._sequencer_status, "running a pattern"
+        )
+        return holds
+
+    def _holds_while_running(
+        self, owner: str, status: MotMasterStatus, running_why: str
+    ) -> tuple[Holds, bool]:
+        """The pattern boards held for ``owner``, and whether it answered."""
         try:
-            running = self._status.is_running()
+            running = status.is_running()
         except MotMasterNotAnswering:
-            return self._hold_pattern_boards("not answering")
+            return self._hold_pattern_boards("not answering", owner), True
         except Exception as error:
-            self._log_once(f"{self._motmaster} is_running", error)
-            return self._hold_pattern_boards("status error, see log")
-        if running is None:
-            self._motmaster_reachable = False
-            self._motmaster_setup_error = self._status.setup_error
+            self._log_once(f"{owner} is_running", error)
+            return self._hold_pattern_boards("status error, see log", owner), True
         if running:
-            return self._hold_pattern_boards("running a sequence")
-        return Holds()
+            return self._hold_pattern_boards(running_why, owner), True
+        return Holds(), running is not None
 
     def _queued_holds(self) -> Holds:
         try:
@@ -445,22 +473,33 @@ class NICards:
             }
 
     def _notices(self) -> list[str]:
-        if self._motmaster is None:
+        if self._motmaster is None and self._sequencer is None:
             return []
         if not self._pattern_boards:
             if self._error:
                 return []
             return [NO_PATTERN_BOARDS]
         notices = []
-        if not self._motmaster_reachable and self._motmaster_setup_error:
-            notices.append(
-                f"Cannot connect to {self._motmaster} (setup error, see log): "
-                "its runs are not greyed out"
-            )
-        elif not self._motmaster_reachable:
-            notices.append(
-                f"{self._motmaster} is not reachable: its runs are not greyed out"
-            )
+        for owner, status, reachable, what in (
+            (self._motmaster, self._status, self._motmaster_reachable, "runs"),
+            (
+                self._sequencer,
+                self._sequencer_status,
+                self._sequencer_reachable,
+                "patterns",
+            ),
+        ):
+            if reachable:
+                continue
+            if status.setup_error:
+                notices.append(
+                    f"Cannot connect to {owner} (setup error, see log): "
+                    f"its {what} are not greyed out"
+                )
+            else:
+                notices.append(
+                    f"{owner} is not reachable: its {what} are not greyed out"
+                )
         if self._motmaster_too_old:
             notices.append(
                 f"{self._motmaster} does not report end-of-run values: "
@@ -711,7 +750,8 @@ class SimulatedNICards(NICards):
 
     A lab-PC path to the hardware file that does not exist here falls back to the
     same file in a sibling EDMSuite checkout (``<repo>/../EDMSuite/DAQ/``).
-    MOTMaster never runs in simulation; the Experiment Manager's queue is real.
+    Neither MOTMaster nor the Sequencer ever holds the boards in simulation; the
+    Experiment Manager's queue is real.
     """
 
     def __init__(
@@ -720,6 +760,7 @@ class SimulatedNICards(NICards):
         reserved: dict,
         protected: list[str],
         motmaster: str | None = None,
+        sequencer: str | None = None,
     ):
         hardware_file = simulation_hardware_file(hardware_file)
         try:
@@ -731,7 +772,9 @@ class SimulatedNICards(NICards):
             reserved,
             protected,
             motmaster,
+            sequencer,
             io=SimulatedIO(aliased),
             motmaster_status=SimulatedMotMasterStatus(),
+            sequencer_status=SimulatedMotMasterStatus(),
             queue=ManagerQueue() if motmaster is not None else None,
         )
