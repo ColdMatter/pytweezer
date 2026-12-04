@@ -250,7 +250,8 @@ Load a skill when you need more than that:
 | How a panel should look, read and behave (layout, styling, wording) | `pytweezer-gui-design` |
 | Adding a driver / applet / analysis / database logger | `add-device-driver`, `add-applet`, `add-analysis-script`, `add-logger` |
 | Writing an `Experiment`, the Experiment Manager's internals | `add-experiment` |
-| Running/queuing experiments (`submit`/`run_local`, recipes), reading measurement files, saved parameters | `run-experiments` |
+| Running/queuing experiments (`submit`/`run_local`, recipes), saved parameters | `run-experiments` |
+| Loading a measurement's data (`Dataset`, `find_runs`, images, rids), in notebooks or scripts | `read-measurements` |
 | Writing or accepting an optimiser (`StagedScan`, `BayesianOptimisation`, `Fit`), the Optimisers tab | `add-optimiser` |
 | The Rb tweezer array: SLM array, `LoadTweezers`, trap sites, `FindTrapSites`, the tweezer-scored optimisers | `tweezer-array` |
 | Analysing a CaF tweezer run (`MergeCaFTweezer…`): light at the sites, Fresnel scans, on/off controls | `caf-tweezer-site-analysis` |
