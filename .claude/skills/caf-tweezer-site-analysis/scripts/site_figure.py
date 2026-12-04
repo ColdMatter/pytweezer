@@ -21,7 +21,7 @@ from pytweezer.analyses.default.caf_tweezer_sites import (
     needed_results,
     site_label,
 )
-from pytweezer.experiment.archive import fetch_measurement
+from pytweezer.experiment import Dataset
 
 APERTURE = 4
 
@@ -31,13 +31,13 @@ def standard_error(values, axis=0):
 
 
 def main(out_dir: str, rid: int) -> None:
-    header = fetch_measurement(rid, results=[])
+    header = Dataset(rid, results=[]).measurement
     reason = missing(header)
     if reason:
         sys.exit(f"rid {rid}: {reason}")
-    m = fetch_measurement(
+    m = Dataset(
         rid, results=[*needed_results(header), "uniformity", "min_max_ratio"]
-    )
+    ).measurement
     args = m.arguments
     wide = caf_tweezer_sites(m, SiteSettings())
     tight = caf_tweezer_sites(m, SiteSettings(ring_inner=5, ring_outer=8))

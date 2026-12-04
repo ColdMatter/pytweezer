@@ -97,3 +97,33 @@ def test_repeats_of_a_linked_sequence_are_stored_once_and_read_back_whole(tmp_pa
     assert len(set(dataset.motmaster_runs["sequence"])) == 1
     for point in (0, 1):
         assert dataset.motmaster_sequence(point) == _linked_record(None)
+
+
+@pytest.fixture
+def data_root(tmp_path):
+    root = tmp_path / "data"
+    for rid, day in [(5, "2026/12/02"), (6, "2026/12/03"), (7, "2026/12/03")]:
+        folder = root / day
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / f"{rid:06d}_Seen.h5"
+        experiment, points, writer = open_writer(
+            path,
+            Seen,
+            {},
+            Scan(axes=[ListAxis(argument="x", values=[1.0])]),
+            {"rid": rid},
+        )
+        run_points(experiment, points, writer, lambda progress: Action.CONTINUE)
+        writer.close()
+    return root
+
+
+def test_find_runs_lists_rids_newest_first_and_filters(data_root):
+    runs = Dataset.find_runs(root=data_root)
+    assert [run["rid"] for run in runs] == [7, 6, 5]
+    assert {run["class_name"] for run in runs} == {"Seen"}
+    assert [r["rid"] for r in Dataset.find_runs("2026/12/02", root=data_root)] == [5]
+    assert Dataset.find_runs(class_name="Unseen", root=data_root) == []
+    assert Dataset.find_runs(class_name="ee", root=data_root) == runs
+    assert Dataset.find_runs(status="running", root=data_root) == []
+    assert Dataset(runs[0]["rid"], root=data_root).rid == 7

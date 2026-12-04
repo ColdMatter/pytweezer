@@ -19,7 +19,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 from pytweezer.analyses.default.caf_tweezer_sites import missing, site_positions
-from pytweezer.experiment.archive import fetch_measurement
+from pytweezer.experiment import Dataset
 
 FIT_RADIUS = 12
 CROP = 13
@@ -46,9 +46,9 @@ def spot_fit(mean, x0, y0):
 
 
 def main(out_dir, rid, centre=None):
-    m = fetch_measurement(
+    m = Dataset(
         rid, results=["hamcam_image", "hamcam_background", "slm_array"]
-    )
+    ).measurement
     if centre is None:
         if missing(m):
             sys.exit(f"rid {rid}: {missing(m)} Give CENTRE_X CENTRE_Y.")

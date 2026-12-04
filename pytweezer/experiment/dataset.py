@@ -1,12 +1,12 @@
 """Load a measurement by rid and get its data out for analysis in a notebook."""
 
 from collections.abc import Iterable
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any, Literal
 
 import numpy as np
 
-from pytweezer.experiment.archive import default_archive
+from pytweezer.experiment.archive import ResultsArchive, default_archive
 from pytweezer.experiment.storage import (
     Measurement,
     find_measurement,
@@ -49,6 +49,45 @@ class Dataset:
             source = find_measurement(int(source), root)
         self.measurement = load_measurement(source, results)
         self._read_sequence = lambda digest: read_motmaster_sequence(source, digest)
+
+    @staticmethod
+    def find_runs(
+        days: str | Iterable[str] | None = None,
+        class_name: str | None = None,
+        status: str | None = None,
+        root: str | Path | None = None,
+    ) -> list[dict[str, Any]]:
+        """The measurements of ``days``, newest first, to pick rids from for ``Dataset(rid)``.
+
+        ``days`` is a ``"YYYY/MM/DD"`` string or a list of them (default: every
+        day). ``class_name`` keeps runs whose experiment class name contains it,
+        and ``status`` those with exactly that status (e.g. ``"done"``). Each
+        run is ``{"rid", "class_name", "day", "status", "label"}``. Works from
+        any PC, like ``Dataset(rid)``; ``root`` reads another data directory.
+        """
+        archive = default_archive() if root is None else ResultsArchive(root)
+        if days is None:
+            days = archive.days()
+        elif isinstance(days, str):
+            days = [days]
+        found = []
+        for day in days:
+            for run in archive.runs(day):
+                rid, _, name = PurePosixPath(run["path"]).stem.partition("_")
+                if class_name is not None and class_name not in name:
+                    continue
+                if status is not None and run["status"] != status:
+                    continue
+                found.append(
+                    {
+                        "rid": int(rid),
+                        "class_name": name,
+                        "day": day,
+                        "status": run["status"],
+                        "label": run["label"],
+                    }
+                )
+        return found
 
     def __getattr__(self, name: str) -> Any:
         if name == "measurement":
