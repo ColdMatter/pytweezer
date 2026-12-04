@@ -4,7 +4,7 @@ import numpy as np
 
 
 def pixel_bounds(pos, size, offset, resolution, shape):
-    """Convert one ROI's plot-coordinate ``(pos, size)`` to clipped pixel bounds.
+    """Convert one ROI's plot-coordinate ``(pos, size)`` to the clipped bounds of the pixels whose centres it holds.
 
     ``pos`` and ``size`` are in the coordinates the viewer draws the frame in:
     metres when the frame's header has ``_imgresolution``, pixels otherwise.
@@ -30,10 +30,12 @@ def pixel_bounds(pos, size, offset, resolution, shape):
     j0, j1 = sorted((x0, x1))
     i0, i1 = sorted((y0, y1))
 
-    j0 = int(np.clip(np.floor(j0), 0, w))
-    j1 = int(np.clip(np.ceil(j1), 0, w))
-    i0 = int(np.clip(np.floor(i0), 0, h))
-    i1 = int(np.clip(np.ceil(i1), 0, h))
+    # Pixel c's centre is at c + 0.5: counting by centre makes a box n pixels
+    # wide hold n pixels wherever it sits.
+    j0 = int(np.clip(np.ceil(j0 - 0.5), 0, w))
+    j1 = int(np.clip(np.ceil(j1 - 0.5), 0, w))
+    i0 = int(np.clip(np.ceil(i0 - 0.5), 0, h))
+    i1 = int(np.clip(np.ceil(i1 - 0.5), 0, h))
 
     if j1 <= j0 or i1 <= i0:
         return None

@@ -1284,3 +1284,27 @@ def test_recapture_rate_ignores_frames_not_tagged_with_a_run():
     feed_run(analysis, recapture_run(2))
 
     assert analysis.dataq.sent == []
+
+
+def test_rois_of_one_size_sum_the_same_number_of_pixels_wherever_they_sit():
+    shifted = roi_sums({"1": ((0, 0), (5, 5)), "2": ((2.4, 3.7), (5, 5))})
+
+    head = roi_sums_sent(shifted, TEN_BY_TEN)
+
+    assert head["roi_1_pixels"] == head["roi_2_pixels"] == 25
+
+
+def test_roi_sums_gives_an_roi_not_yet_saved_the_rois_own_default_size():
+    class CreatingProps(FakeProps):
+        """Like the real Properties, reading a missing key creates it with the default."""
+
+        def get(self, name, default=None):
+            return self.values.setdefault(name, default)
+
+    analysis = roi_sums({})
+    analysis._props = CreatingProps(analysis._props.values)
+    analysis._props.values[f"{ROI_MONITOR}/ROIs"] = ["1"]
+
+    roi_sums_sent(analysis, TEN_BY_TEN)
+
+    assert analysis._props.values[f"{ROI_MONITOR}/ROI/1/size"] == [30, 30]

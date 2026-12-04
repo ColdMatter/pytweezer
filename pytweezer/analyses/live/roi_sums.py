@@ -4,7 +4,7 @@ The ROIs are the numbered boxes drawn by hand in the ROI Monitor applet named in
 ``monitor`` (``pytweezer/GUI/viewers/roi_monitor.py``). Their positions are read
 from Properties on every frame, so moving a box reaches the sums within the
 ROI's ~1 s property publish interval. Each sum covers exactly the pixels the
-viewer draws under the box (:func:`pytweezer.analysis.roi.pixel_bounds`); a box
+viewer draws with their centres inside the box (:func:`pytweezer.analysis.roi.pixel_bounds`); a box
 partly off the frame sums the part on it. Counts are raw pixel values, with no
 offset subtraction or conversion to photons.
 
@@ -66,7 +66,8 @@ class RoiSums(ImageAnalysis):
         sums = []
         for roi in rois:
             pos = self._props.get(f"{monitor}/ROI/{roi}/pos", [0, 0])
-            size = self._props.get(f"{monitor}/ROI/{roi}/size", [0, 0])
+            # zmq_ROI's own default: reading a key creates it, maybe before the ROI does.
+            size = self._props.get(f"{monitor}/ROI/{roi}/size", [30, 30])
             bounds = pixel_bounds(pos, size, offset, resolution, data.shape)
             if bounds is None:
                 total, pixels = math.nan, 0
