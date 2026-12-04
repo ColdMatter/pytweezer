@@ -63,6 +63,11 @@ sequence_differences(seq, Dataset(1338).motmaster_sequence(0))  # where two runs
 
 `point=-1` picks runs outside any point (from `prepare()`).
 
+A `PatternExperiment`'s shots are in `/pattern` instead:
+`ds.pattern_sequence(point, run=0)` is the shot's record (the pattern's
+events, overrides, master and secondaries, each device's `describe()`), and
+`ds.pattern_runs` lists every shot.
+
 ## Notes
 
 - Older notebooks use the archive module directly (`fetch_measurement`,

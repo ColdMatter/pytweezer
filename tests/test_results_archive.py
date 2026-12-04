@@ -5,7 +5,15 @@ import numpy as np
 import pytest
 from sipyco.sync_struct import Notifier
 
-from pytweezer.experiment import Choice, Experiment, ListAxis, Number, Scan, run_local
+from pytweezer.experiment import (
+    Choice,
+    Dataset,
+    Experiment,
+    ListAxis,
+    Number,
+    Scan,
+    run_local,
+)
 from pytweezer.experiment.archive import (
     RPC_TARGET,
     ArchiveTarget,
@@ -14,6 +22,7 @@ from pytweezer.experiment.archive import (
     ResultsArchive,
     default_archive,
 )
+from pytweezer.experiment.runner import open_writer
 from pytweezer.servers.sync import SyncServer
 
 HOST = "127.0.0.1"
@@ -204,3 +213,22 @@ def test_one_points_result_reads_as_that_row_of_a_full_load(tmp_path, remote):
         np.testing.assert_array_equal(image, full.results["image"][2])
         assert image.dtype == np.uint16
         assert archive.point_result(relative, "note", 2) == full.results["note"][2]
+
+
+def test_a_pattern_shot_is_read_back_from_another_pc(tmp_path, remote, monkeypatch):
+    path = tmp_path / DAY / "000004_Mixed.h5"
+    _, points, writer = open_writer(path, Mixed, {}, SCAN, {"rid": 4})
+    shots = [
+        {"master": "CaF Sequencer", "pattern": {"events": [{"t": t}]}} for t in (10, 20)
+    ]
+    writer.begin_point(points[0])
+    for shot in shots:
+        writer.record_pattern_run(shot)
+    writer.end_point()
+    writer.close()
+    monkeypatch.setattr("pytweezer.experiment.dataset.default_archive", lambda: remote)
+
+    dataset = Dataset(4)
+    assert dataset.pattern_sequence(0, run=1) == shots[1]
+    with pytest.raises(IndexError):
+        dataset.pattern_sequence(1)

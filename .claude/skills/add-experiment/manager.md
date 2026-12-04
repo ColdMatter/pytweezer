@@ -11,7 +11,7 @@ experiment, class_name, label, submitter, status, error, times, `n_points`,
 `/points/{index,repetition,<axis>,t_start,t_end}`, `/results`, `/recorded`,
 `/constants`, `/source` (the module's code) and `/motmaster` (every MOTMaster
 run: `runs/{point,sequence,t}`, plus each distinct sequence record and script
-once, by sha256; read lazily by `Dataset.motmaster_sequence`). `/pattern` is the same for `run_pattern()` shots (`runs/{point,sequence,t}`, each distinct record once; `Dataset.pattern_runs`, `read_pattern_sequence`). Rows are planned points in run
+once, by sha256; read lazily by `Dataset.motmaster_sequence`). `/pattern` is the same for `run_pattern()` shots (`runs/{point,sequence,t}`, each distinct record once; listed by `Dataset.pattern_runs`, read by `Dataset.pattern_sequence`, from any PC through the archive's `pattern_sequence`). Rows are planned points in run
 order; only the first `n_done` ran. Never overwritten (mode `"x"`), readable
 mid-run (`locking=False`).
 

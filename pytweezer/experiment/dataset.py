@@ -12,6 +12,7 @@ from pytweezer.experiment.storage import (
     find_measurement,
     load_measurement,
     read_motmaster_sequence,
+    read_pattern_sequence,
 )
 from pytweezer.experiment.summary import aggregate, describe, display_value
 
@@ -44,11 +45,15 @@ class Dataset:
             self._read_sequence = lambda digest: archive.motmaster_sequence(
                 relpath, digest
             )
+            self._read_pattern = lambda digest: archive.pattern_sequence(
+                relpath, digest
+            )
             return
         if isinstance(source, (int, np.integer)):
             source = find_measurement(int(source), root)
         self.measurement = load_measurement(source, results)
         self._read_sequence = lambda digest: read_motmaster_sequence(source, digest)
+        self._read_pattern = lambda digest: read_pattern_sequence(source, digest)
 
     @staticmethod
     def find_runs(
@@ -106,22 +111,28 @@ class Dataset:
             IndexError: If point ``point`` has no run ``run``.
             LookupError: If MOTMaster could not record that run's sequence.
         """
-        runs = self.measurement.motmaster_runs
-        rows = [
-            row for row, index in enumerate(runs.get("point", ())) if index == point
-        ]
-        if not 0 <= run < len(rows):
-            raise IndexError(
-                f"point {point} has {len(rows)} MOTMaster run(s), not a run {run}"
-            )
-        row = rows[run]
-        digest = runs["sequence"][row]
+        digest = _run_digest(self.measurement.motmaster_runs, point, run, "MOTMaster")
         if not digest:
             raise LookupError(
                 f"MOTMaster could not record the sequence of run {run} of point "
                 f"{point}: it was built without GoCachedRecording"
             )
         return self._read_sequence(digest)
+
+    def pattern_sequence(self, point: int, run: int = 0) -> dict[str, Any]:
+        """The record of pattern shot ``run`` of point ``point``.
+
+        Runs count as in :meth:`motmaster_sequence`; ``pattern_runs`` lists
+        every shot. The record is what ``run_pattern()`` stored: the pattern's
+        events, the overrides, the master and secondaries, and each device's
+        ``describe()``.
+
+        Raises:
+            IndexError: If point ``point`` has no shot ``run``.
+        """
+        return self._read_pattern(
+            _run_digest(self.measurement.pattern_runs, point, run, "pattern")
+        )
 
     def __repr__(self) -> str:
         return (
@@ -274,3 +285,12 @@ class Dataset:
         if names is None:
             return self.results
         return {name: self.results[name] for name in names}
+
+
+def _run_digest(runs: dict[str, np.ndarray], point: int, run: int, kind: str) -> str:
+    rows = [row for row, index in enumerate(runs.get("point", ())) if index == point]
+    if not 0 <= run < len(rows):
+        raise IndexError(
+            f"point {point} has {len(rows)} {kind} run(s), not a run {run}"
+        )
+    return runs["sequence"][rows[run]]
