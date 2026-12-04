@@ -178,7 +178,7 @@ thread, so they work from threaded and Qt code; mutate a notifier only through
 A MOTMaster's scripts are in the `script_root_path` of its `config_file`
 (`rb_mm_config.json`, `caf_mm_config.json`), on the PC that hosts it. Script
 time parameters are ticks of the 100 kHz pattern clock (`MOTMASTER_TICK_S`).
-With no local EDMSuite clone, read the lab PCs' copy over SSH (`lab-pcs`;
+With no local EDMSuite clone, read the lab PCs' copy over SSH (`pytweezer-machines`;
 where EDMSuite is on them: `bay3:lab-map`).
 
 ## Logging

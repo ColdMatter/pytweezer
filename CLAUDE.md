@@ -256,11 +256,11 @@ Load a skill when you need more than that:
 | The Rb tweezer array: SLM array, `LoadTweezers`, trap sites, `FindTrapSites`, the tweezer-scored optimisers | `tweezer-array` |
 | Analysing a CaF tweezer run (`MergeCaFTweezer…`): light at the sites, Fresnel scans, on/off controls | `caf-tweezer-site-analysis` |
 | Saving a camera's frames with pycaf MOTMaster runs from a lab-book notebook (`PycafCamera`), MOTMaster zips | `notebook-rig` |
-| Reading data from, or working on, another lab PC (PH-BEAST, clients) over SSH | `lab-pcs` |
+| Reading data from, or working on, another lab PC (PH-BEAST, clients) over SSH | `pytweezer-machines` |
 | Running or screenshotting the GUI | `run-pytweezer` |
 | The phone web app (`pytweezer/web/`): pages, endpoints, its login check, trying it, putting it on the server PC | `pytweezer-web` |
 | Writing, reviewing or deleting tests | `write-tests` |
-| MOTMaster channels (which board/port/line a signal is on), scripts, the C# side | Read `../EDMSuite/.claude/skills/motmaster-controller/SKILL.md` — EDMSuite skills don't load from here. Channel maps: `../EDMSuite/DAQ/MoleculeMOTHardware.cs` (CaF), `../EDMSuite/DAQ/RbTweezerHardware.cs` (Rb). No local clone: read the lab PCs' copy over SSH (`lab-pcs`; where EDMSuite is on them: `bay3:lab-map`) |
+| MOTMaster channels (which board/port/line a signal is on), scripts, the C# side | Read `../EDMSuite/.claude/skills/motmaster-controller/SKILL.md` — EDMSuite skills don't load from here. Channel maps: `../EDMSuite/DAQ/MoleculeMOTHardware.cs` (CaF), `../EDMSuite/DAQ/RbTweezerHardware.cs` (Rb). No local clone: read the lab PCs' copy over SSH (`pytweezer-machines`; where EDMSuite is on them: `bay3:lab-map`) |
 
 Each skill is self-contained; there is no separate long-form documentation.
 
@@ -274,7 +274,7 @@ restarting processes (`pytweezer-machines` included), `git` changes in its
 checkout, writes to the lab database, data root or a hardware-facing path,
 touching the SLM or cameras, installing software, rebooting, or killing
 anything you didn't start. Reads and read-only queries are fine. Never assume
-something on another PC is out of reach: load the `lab-pcs` skill.
+something on another PC is out of reach: load the `pytweezer-machines` skill.
 
 <!-- lab-repos:start -->
 ## The experiment's repositories
