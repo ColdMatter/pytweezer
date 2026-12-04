@@ -1,0 +1,98 @@
+{
+  "host": "ph-bonesaw",
+  "when": "2026-12-04 07:58:48",
+  "args": {
+    "stage": "lifecycle",
+    "hardware_file": "C:\\ControlPrograms\\EDMSuite\\DAQ\\MoleculeMOTHardware.cs",
+    "sizes": [
+      60000
+    ],
+    "write_only_sizes": [],
+    "repeats": 2,
+    "start": true,
+    "yes": true,
+    "analogue_trigger": "DDS_Analog_Trg",
+    "out": "C:\\Users\\cafmot\\ni_pattern_benchmark\\ph-bonesaw_lifecycle_20261204_075846.json"
+  },
+  "channels": {
+    "ao": {
+      "PXI1Slot2": [
+        "BXAOM1att (PXI1Slot2/ao1) 10 V"
+      ]
+    },
+    "do": {
+      "PXI1Slot4": [
+        "slavePatternCardTrigger (PXI1Slot4/port0/line0) low with a pulse at tick 0",
+        "DDS_Analog_Trg (PXI1Slot4/port0/line2) low with a pulse at tick 0"
+      ],
+      "Dev1": [
+        "aoPatternTrigger (Dev1/port1/line0) low"
+      ]
+    },
+    "whole ports, other lines low": [
+      "Dev1/port0:1"
+    ]
+  },
+  "lifecycle": [
+    {
+      "ticks": 60000,
+      "raw_int16": false,
+      "started": true,
+      "ao_channels": 1,
+      "create_configure_s": 0.563448500004597,
+      "commit_s": 0.014354199985973537,
+      "write_s": 0.022048900020308793,
+      "ao_onboard_buffer": {
+        "PXI1Slot2": 65535
+      },
+      "start_s": 0.012740000034682453,
+      "run_s": 0.6001355999615043,
+      "run_overhead_s": 0.00013559996150436238,
+      "stop_s": 0.00015950005035847425,
+      "close_s": 0.007024900056421757
+    },
+    {
+      "ticks": 60000,
+      "raw_int16": false,
+      "started": true,
+      "ao_channels": 1,
+      "create_configure_s": 0.007225799956358969,
+      "commit_s": 0.009638400049880147,
+      "write_s": 0.00975940003991127,
+      "ao_onboard_buffer": {
+        "PXI1Slot2": 65535
+      },
+      "start_s": 0.013637900003232062,
+      "run_s": 0.6001785000553355,
+      "run_overhead_s": 0.0001785000553354843,
+      "stop_s": 0.00014080002438277006,
+      "close_s": 0.006060600047931075
+    },
+    {
+      "ticks": 60000,
+      "raw_int16": true,
+      "started": false,
+      "ao_channels": 1,
+      "create_configure_s": 0.004475199966691434,
+      "commit_s": 0.0075177999678999186,
+      "write_s": 0.01203059998806566,
+      "ao_onboard_buffer": {
+        "PXI1Slot2": 65535
+      },
+      "close_s": 0.00296920002438128
+    },
+    {
+      "ticks": 60000,
+      "raw_int16": true,
+      "started": false,
+      "ao_channels": 1,
+      "create_configure_s": 0.004318800056353211,
+      "commit_s": 0.006995300063863397,
+      "write_s": 0.015620299964211881,
+      "ao_onboard_buffer": {
+        "PXI1Slot2": 65535
+      },
+      "close_s": 0.0022737999679520726
+    }
+  ]
+}

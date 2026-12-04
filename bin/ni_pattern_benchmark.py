@@ -57,6 +57,7 @@ ANALOGUE_STARTS = {"PXI1Slot2": "/PXI1Slot2/PFI4"}
 #: The hardware file names both analogue start lines without saying which is
 #: wired to PXI1Slot2, so both are pulsed.
 TRIGGER_ALIASES = ("slavePatternCardTrigger", "aoPatternTrigger", "DDS_Analog_Trg")
+ANALOGUE_TRIGGERS = ("aoPatternTrigger", "DDS_Analog_Trg")
 #: Every channel opened, at the value every CaF MERGE script ends it on.
 HELD = {
     "slavePatternCardTrigger": False,
@@ -123,8 +124,13 @@ class Channels:
         return [p for chans in boards for p, _ in chans]
 
 
-def select_channels(hardware_file: str) -> Channels:
-    """``HELD``'s aliases, refusing any that is not on a pattern board or is out of range."""
+def select_channels(
+    hardware_file: str, pulsed: tuple[str, ...] = TRIGGER_ALIASES
+) -> Channels:
+    """``HELD``'s aliases, refusing any that is not on a pattern board or is out of range.
+
+    Only the trigger lines in ``pulsed`` get the tick-0 pulse; the rest stay held.
+    """
     from pytweezer.drivers.ni_hardware_file import read_hardware_file
 
     hardware = read_hardware_file(hardware_file)
@@ -150,7 +156,7 @@ def select_channels(hardware_file: str) -> Channels:
             if port is not None and port_bit(alias.physical, port) < 0:
                 raise SystemExit(f"{name} ({alias.physical}) is not on {port}")
             chosen.do.setdefault(device, []).append((alias.physical, bool(value)))
-            if name in TRIGGER_ALIASES:
+            if name in pulsed:
                 chosen.triggers.add(alias.physical)
         else:
             raise SystemExit(f"{name} is {alias.kind}, not an output")
@@ -615,7 +621,7 @@ def main() -> None:
     parser.add_argument(
         "--write-only-sizes",
         type=int,
-        nargs="+",
+        nargs="*",
         default=[3_200_000],
         help="sizes whose lifecycle is timed but never started: one channel of "
         "3.2M samples writes as much as 8 channels of 400k",
@@ -627,10 +633,22 @@ def main() -> None:
     parser.add_argument(
         "--yes", action="store_true", help="skip the --start confirmation"
     )
+    parser.add_argument(
+        "--analogue-trigger",
+        choices=("both", *ANALOGUE_TRIGGERS),
+        default="both",
+        help="which analogue start line to pulse; a card it is not wired to "
+        "never starts and is reported as not finished",
+    )
     parser.add_argument("--out", default="ni_pattern_benchmark.json")
     args = parser.parse_args()
 
-    channels = select_channels(args.hardware_file)
+    pulsed = (
+        TRIGGER_ALIASES
+        if args.analogue_trigger == "both"
+        else ("slavePatternCardTrigger", args.analogue_trigger)
+    )
+    channels = select_channels(args.hardware_file, pulsed)
     if args.stage == "channels":
         print(json.dumps(describe(channels, args.hardware_file), indent=2))
         return

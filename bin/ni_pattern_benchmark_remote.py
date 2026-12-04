@@ -66,7 +66,11 @@ def main() -> None:
 
     checked(machine, f'if not exist "{remote_dir}" mkdir "{remote_dir}"')
     scp(str(BENCHMARK), f"{target}:C:/Users/{machine.user}/ni_pattern_benchmark/")
-    print(checked(machine, f'"{python}" "{remote_script}" channels'))
+    print(
+        checked(
+            machine, f'"{python}" "{remote_script}" channels {" ".join(passthrough)}'
+        )
+    )
     if args.stage == "channels":
         return
 
