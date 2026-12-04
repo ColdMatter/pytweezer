@@ -203,6 +203,11 @@ contract:
 - `abort()` never raises and is a no-op when idle. `arm` on an armed device
   is a `RuntimeError`, so the first shot of every task aborts every pattern
   device first (a killed worker leaves them armed).
+- A sequencer ends a started shot by itself: a watcher thread releases the
+  cards and sets the safe state once the master and every card on its own
+  clock are done (a card on another card's clock is stopped then, not waited
+  for), so a worker killed mid-shot leaves no cards held. `wait_done` only
+  waits for that.
 
 The sequencer receives events, not buffers, and compiles them on the card PC,
 caching by share. Its CONFIG keys (`hardware_file`, `cards`, `trigger_lines`,

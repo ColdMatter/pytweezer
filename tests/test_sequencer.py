@@ -1,6 +1,7 @@
 """The Sequencer device: compiling a share, caching it and running it on NI cards."""
 
 import sys
+import time
 import types
 from functools import partial
 
@@ -43,6 +44,10 @@ CAF_HARDWARE = """
     AddDigitalOutputChannel("rbTrigger", masterBoard, 1, 6);
     AddAnalogOutputChannel("MOTCoilsCurrent", aoBoard + "/ao13");
     AddAnalogOutputChannel("TCoolSidebandVCO", "/PXI1Slot7/ao3");
+    Info.Add(DAQ.Analog.DAQMxAnalogSafeState.InfoKey, new Dictionary<string, double>
+    {
+        { "MOTCoilsCurrent", 0.0 },
+    });
 """
 
 
@@ -75,7 +80,11 @@ class FakeTask:
         self.daqmx.calls.append(("start", self.channels[0]))
 
     def is_task_done(self):
-        return self.daqmx.done
+        return self.daqmx.done and self.board not in self.daqmx.unfinished
+
+    @property
+    def board(self):
+        return self.channels[0].strip("/").split("/")[0]
 
     def stop(self):
         pass
@@ -84,7 +93,7 @@ class FakeTask:
         self.closed = True
 
     def write(self, data, auto_start=True, timeout=10.0):
-        pass
+        self.daqmx.calls.append(("safe state", self.channels, data))
 
     def __enter__(self):
         return self
@@ -122,6 +131,7 @@ class FakeDaqmx:
         self.calls: list[tuple] = []
         self.fail_writes = False
         self.done = True
+        self.unfinished: set[str] = set()
 
     def writes_to(self, board):
         return [
@@ -132,6 +142,9 @@ class FakeDaqmx:
 
     def open_tasks(self):
         return [task for task in self.tasks if not task.closed]
+
+    def safe_state_writes(self):
+        return [call[1:] for call in self.calls if call[0] == "safe state"]
 
 
 @pytest.fixture
@@ -242,8 +255,8 @@ def test_wait_done_releases_nothing_until_the_shot_is_over(daqmx, hardware_file)
     sequencer.arm(
         make_share(sequencer, lambda p: p.add_analog_value("tMOTcc", 10, 1.0))
     )
-    sequencer.fire()
     daqmx.done = False
+    sequencer.fire()
     assert sequencer.wait_done(0.01) is False
     assert sequencer.running() and len(daqmx.open_tasks()) == 2
     daqmx.done = True
@@ -337,3 +350,52 @@ def test_caf_cards_export_their_sample_clocks_as_motmaster_does(
         "PXI1Slot2": "/PXI1Slot2/PFI6",
         "PXI1Slot7": "/PXI1Slot7/PFI3",
     }
+
+
+def _caf_shot(sequencer):
+    p = PatternBuilder(ChannelMap.from_list(sequencer.describe()["channels"]))
+    p.pattern_length = 1000
+    p.pulse("cameraTrigger", 500, 10)
+    p.add_analog_value("MOTCoilsCurrent", 10, 1.0)
+    return p.split()["CaF Sequencer"]
+
+
+def test_shot_ends_without_the_card_on_the_masters_clock(daqmx, caf_hardware_file):
+    sequencer = caf_sequencer(caf_hardware_file)
+    sequencer.arm(_caf_shot(sequencer))
+    daqmx.unfinished = {"Dev1", "PXI1Slot2"}
+    sequencer.fire()
+    assert sequencer.wait_done(0.05) is False
+
+    daqmx.unfinished = {"Dev1"}
+    assert sequencer.wait_done(1.0) is True
+    assert daqmx.open_tasks() == []
+
+
+def _wait_until(condition, timeout_s=2.0):
+    deadline = time.monotonic() + timeout_s
+    while not condition():
+        assert time.monotonic() < deadline, "timed out"
+        time.sleep(0.001)
+
+
+def test_fired_shot_ends_by_itself_and_sets_the_safe_state(daqmx, caf_hardware_file):
+    sequencer = caf_sequencer(caf_hardware_file)
+    sequencer.arm(_caf_shot(sequencer))
+    daqmx.done = False
+    sequencer.fire()
+    assert sequencer.running()
+    assert daqmx.safe_state_writes() == []
+
+    daqmx.done = True
+    _wait_until(lambda: not sequencer.running())
+    assert daqmx.open_tasks() == []
+    assert daqmx.safe_state_writes() == [(["PXI1Slot2/ao13"], [0.0])]
+
+
+def test_abort_sets_the_safe_state(daqmx, caf_hardware_file):
+    sequencer = caf_sequencer(caf_hardware_file)
+    sequencer.arm(_caf_shot(sequencer))
+    sequencer.abort()
+    assert daqmx.open_tasks() == []
+    assert daqmx.safe_state_writes() == [(["PXI1Slot2/ao13"], [0.0])]

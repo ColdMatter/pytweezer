@@ -8,6 +8,13 @@ digital card on its own clock, the other cards started by a trigger the master
 gives. As a secondary, the master itself waits on ``external_start``, a
 trigger from another PC.
 
+A shot, once started, ends by itself: a thread watches the cards and, when the
+master and every card on its own onboard clock are done, stops and releases
+every task and sets the safe state. A card clocked from another card's
+exported clock (CaF's ``Dev1``) starts a tick late and may never report done,
+so it is stopped then rather than waited for. A worker killed mid-shot
+therefore leaves no cards held.
+
 Config entry shape (``CONFIG["Devices"][name]``)::
 
     {
@@ -34,6 +41,7 @@ Config entry shape (``CONFIG["Devices"][name]``)::
 
 import hashlib
 import json
+import threading
 import time
 from collections import OrderedDict
 from contextlib import contextmanager
@@ -87,7 +95,9 @@ class Sequencer:
             secondary; ``None`` if this sequencer is never a secondary.
         external_start_delay: Ticks from the primary's start to this one's,
             when armed as a secondary.
-        excluded: Aliases patterns may not use.
+        excluded: Aliases patterns may not use. This protects analogue
+            aliases only: every digital line of a card the shot drives is
+            written each tick, low unless the pattern says otherwise.
         safe_state: After every shot, set the hardware file's
             ``DAQMxAnalogSafeState`` aliases to their safe values.
         cache_bytes: Bound on the compiled buffers kept for repeated shares.
@@ -144,6 +154,12 @@ class Sequencer:
         self._cached_bytes = 0
         self._tasks: list[tuple[CardBuffer, object]] = []
         self._started_at: float | None = None
+        # Guards the tasks against the watcher thread ending the shot.
+        self._lock = threading.RLock()
+        self._shot = 0
+        self._awaited = False
+        self._ended = threading.Event()
+        self._shot_error: BaseException | None = None
         self._timings: dict[str, float] = {}
         self.last_buffers: list[CardBuffer] = []
 
@@ -189,12 +205,20 @@ class Sequencer:
                 configured ones.
             secondary: Start on ``external_start`` instead of on ``fire``.
         """
-        if self._tasks:
-            raise RuntimeError("Already armed: wait_done or abort first")
-        if secondary and self._external_start is None:
-            raise ValueError("This sequencer has no external_start to arm on")
-        self._timings = {}
-        buffers = self._buffers(share, secondary)
+        with self._lock:
+            if self._tasks:
+                raise RuntimeError("Already armed: wait_done or abort first")
+            if secondary and self._external_start is None:
+                raise ValueError("This sequencer has no external_start to arm on")
+            self._shot += 1
+            self._awaited = True
+            self._ended.clear()
+            self._shot_error = None
+            self._timings = {}
+            buffers = self._buffers(share, secondary)
+            self._open_and_start(buffers, secondary)
+
+    def _open_and_start(self, buffers: list[CardBuffer], secondary: bool) -> None:
         try:
             with _timed(self._timings, "configure"):
                 for buffer in sorted(buffers, key=lambda b: b.board == self._master):
@@ -217,54 +241,54 @@ class Sequencer:
 
     def fire(self) -> None:
         """Start the master card, and with it the shot."""
-        if not self._tasks:
-            raise RuntimeError("Not armed")
-        if self._started_at is not None:
-            raise RuntimeError(
-                "The master is already started (fired, or armed as a secondary "
-                "waiting on external_start)"
-            )
-        with _timed(self._timings, "start"):
-            self._start_master()
+        with self._lock:
+            if not self._tasks:
+                raise RuntimeError("Not armed")
+            if self._started_at is not None:
+                raise RuntimeError(
+                    "The master is already started (fired, or armed as a secondary "
+                    "waiting on external_start)"
+                )
+            with _timed(self._timings, "start"):
+                self._start_master()
 
     def wait_done(self, timeout_s: float) -> bool:
-        """Wait up to ``timeout_s`` for every card to finish.
+        """Wait up to ``timeout_s`` for the shot to end.
+
+        The shot ends by itself once the master and every card on its own
+        clock are done (see the module docstring); this only waits for that.
 
         Returns:
-            True once the shot has finished: the tasks are released and the safe
+            True once the shot has ended: the tasks are released and the safe
             state set. False if it is still running; nothing is released, and
             the caller asks again (or calls ``abort``).
 
         Raises:
-            Any error a task reports, after releasing every task.
+            Any error a task reported, after every task was released.
         """
-        if not self._tasks:
+        if not self._awaited:
             raise RuntimeError("Not armed")
-        deadline = time.monotonic() + timeout_s
-        try:
-            while not all(task.is_task_done() for _, task in self._tasks):
-                if time.monotonic() >= deadline:
-                    return False
-                time.sleep(DONE_POLL_S)
-            if self._started_at is not None:
-                self._timings["run"] = time.perf_counter() - self._started_at
-        except BaseException:
-            self._end_shot("failed")
-            raise
-        self._end_shot("done")
+        if not self._ended.wait(timeout_s):
+            return False
+        self._awaited = False
+        if (error := self._shot_error) is not None:
+            self._shot_error = None
+            raise error
         return True
 
     def abort(self) -> None:
         """Stop and release every task, then set the safe state; never raises."""
-        if not self._tasks:
-            return
-        try:
-            self._end_shot("aborted")
-        except Exception:
-            logger.exception("Could not set the safe state after aborting")
+        with self._lock:
+            self._awaited = False
+            if not self._tasks:
+                return
+            try:
+                self._end_shot("aborted")
+            except Exception:
+                logger.exception("Could not set the safe state after aborting")
 
     def running(self) -> bool:
-        """True from ``arm`` until ``wait_done`` or ``abort`` releases the cards."""
+        """True from ``arm`` until the shot ends or is aborted and the cards are released."""
         return bool(self._tasks)
 
     def last_timings(self) -> dict[str, float]:
@@ -325,6 +349,47 @@ class Sequencer:
         )
         master_task.start()
         self._started_at = time.perf_counter()
+        threading.Thread(
+            target=self._watch,
+            args=(self._shot,),
+            name="sequencer shot watcher",
+            daemon=True,
+        ).start()
+
+    def _watch(self, shot: int) -> None:
+        while True:
+            with self._lock:
+                if shot != self._shot or not self._tasks:
+                    return
+                try:
+                    done = self._shot_done()
+                except BaseException as error:
+                    self._finish_shot("failed", error)
+                    return
+                if done:
+                    self._timings["run"] = time.perf_counter() - self._started_at
+                    self._finish_shot("done")
+                    return
+            time.sleep(DONE_POLL_S)
+
+    def _shot_done(self) -> bool:
+        return all(
+            task.is_task_done()
+            for buffer, task in self._tasks
+            if buffer.board == self._master
+            or self._cards[buffer.board]["clock"] is None
+        )
+
+    def _finish_shot(self, outcome: str, error: BaseException | None = None) -> None:
+        try:
+            self._end_shot(outcome)
+        except Exception as end_error:
+            if error is None:
+                error = end_error
+            else:
+                logger.exception("Could not set the safe state after a failed shot")
+        self._shot_error = error
+        self._ended.set()
 
     def _end_shot(self, outcome: str) -> None:
         logger.info(
@@ -444,9 +509,7 @@ class _IdleTask:
 
 @simulate(Sequencer)
 class SimulatedSequencer(Sequencer):
-    """``Sequencer`` without cards: it compiles and caches, and every shot ends at once.
-
-    ``wait_done`` returns True on its first call.
+    """``Sequencer`` without cards: it compiles and caches, and every shot ends once started.
 
     The compiled buffers of the last shot are in ``last_buffers``. A lab-PC
     path to the hardware file that does not exist here falls back to the same
