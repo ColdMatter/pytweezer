@@ -47,7 +47,7 @@ add-optimiser.
    (`experiments/merge_caf_tweezer_sequenced.py`) runs the same shot as one
    pattern on both PCs; the cameras, SLM and `site_*` half both share is the
    `CaFTweezerImaging` mixin. The HamCam set-up is
-   the function `set_up_hamcam` in `tweezer_camera.py`.
+   the function `set_up_hamcam` in `rb_tweezer_imaging.py`.
    `update_slm_array` records each point's `slm_array` (an index), and
    `record_slm_arrays()` (in `finish`) the constant `slm_arrays`: per array
    written, trap positions, weights, blaze and the simulated trap plane
@@ -67,12 +67,12 @@ add-optimiser.
 
 ## Trap sites
 
-`TRAP_SITE_KEYS` (`experiments/tweezer_camera.py`): `trap_sites` (full-sensor
+`TRAP_SITE_KEYS` (`experiments/rb_tweezer_imaging.py`): `trap_sites` (full-sensor
 pixels, `(y, x)`), `trap_threshold` (photons), `trap_window_size`,
 `trap_feature_size` (top-hat size), `trap_geometry` (the array in µm it was
 fitted to).
 
-`LoadTweezers.prepare()` calls `read_trap_sites()` (a method of the `TweezerCamera`
+`LoadTweezers.prepare()` calls `read_trap_sites()` (a method of the `RbTweezerImaging`
 mixin, which `LoadTweezersSequenced` shares), which calls
 `get_trap_site_positions(saved)` → `(TrapSites | None, reason)`. It moves the
 sites into the ROI by the origin `set_roi` actually returned
@@ -91,8 +91,8 @@ batch → `BatchLoading` with `loading`, `fidelity`, `threshold`, `photons`) and
 
 `LoadTweezers` (`MotMasterExperiment`, `hamcam = Device("Rb HamCam")`,
 `rig = Device("Rb Rearrangement Rig")`) takes one shot of two HamCam frames per
-point. Its HamCam and trap-site half is the `TweezerCamera` mixin
-(`experiments/tweezer_camera.py`: `set_up_hamcam`, `read_trap_sites`,
+point. Its HamCam and trap-site half is the `RbTweezerImaging` mixin
+(`experiments/rb_tweezer_imaging.py`: `set_up_hamcam`, `read_trap_sites`,
 `get_trap_site_positions`, `record_data`), shared with
 `LoadTweezersSequenced` (`load_tweezers_sequenced.py`), which runs the same
 shot as a pattern on the `Rb Sequencer` (`RbTweezerSequence`, see

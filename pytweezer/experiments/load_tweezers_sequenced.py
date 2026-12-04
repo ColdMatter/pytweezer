@@ -8,15 +8,18 @@ import numpy as np
 
 from pytweezer.drivers.imagemX2 import ImagEMX2Camera
 from pytweezer.experiment.arguments import Bool, Device, Number
+from pytweezer.experiments.rb_tweezer_imaging import (
+    RbTweezerImaging,
+    hamcam_roi_argument,
+)
 from pytweezer.experiments.rb_tweezer_sequence import RbTweezerSequence
-from pytweezer.experiments.tweezer_camera import TweezerCamera, hamcam_roi_argument
 
 if TYPE_CHECKING:
     # Imports cupy where it is installed, so only for the annotation.
     from pytweezer.coordinators.rearrangement import Rearrangement
 
 
-class LoadTweezersSequenced(TweezerCamera, RbTweezerSequence):
+class LoadTweezersSequenced(RbTweezerImaging, RbTweezerSequence):
     """Run the Rb tweezer-loading sequence and image the tweezers twice per point.
 
     Each shot takes two frames on ``hamcam``, exposed by the trigger pulse, with

@@ -58,7 +58,7 @@ def set_up_hamcam(
     return origin
 
 
-class TweezerCamera:
+class RbTweezerImaging:
     """Image the tweezers twice per shot on the HamCam and score the trap sites.
 
     A mixin for an experiment that declares the devices ``hamcam`` and ``rig``

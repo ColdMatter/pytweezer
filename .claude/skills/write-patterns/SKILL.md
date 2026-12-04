@@ -121,7 +121,7 @@ only if the shot gives one of its channels an event or `add_channel`.
 (`time_zero` 0); stages `load_mot`, `compress_mot`, `molasses`, `image_1`,
 `image_2`, `tweezer_imaging_power`, `back_to_mot`, `d2_light`.
 `LoadTweezersSequenced` (`load_tweezers_sequenced.py`) adds the HamCam through
-the `TweezerCamera` mixin (tweezer-array).
+the `RbTweezerImaging` mixin (tweezer-array).
 
 **CaF** — `CaFSequence` (`experiments/caf_sequence.py`): **t = 0 is the
 Q-switch**, the pre-Q part of the shot at negative times.

@@ -10,8 +10,8 @@ from pytweezer.drivers.imagemX2 import ImagEMX2Camera
 from pytweezer.drivers.orca_fusion import ORCAFusionCamera
 from pytweezer.experiment import Choice, Device, Number
 from pytweezer.experiment.motmaster import MotMaster, MotMasterExperiment
+from pytweezer.experiments.rb_tweezer_imaging import hamcam_roi_argument, set_up_hamcam
 from pytweezer.experiments.slm_tweezer_array import SlmArray
-from pytweezer.experiments.tweezer_camera import hamcam_roi_argument, set_up_hamcam
 
 #: The Λ imaging light of CaFTweezer, sent from saved
 #: parameters of the same names.

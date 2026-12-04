@@ -163,7 +163,7 @@ saved-key names and comparing with MOTMaster.
 
 There is no camera base class: declare the camera as a `Device`, set it up in
 `prepare()` (after `super().prepare()`) and read it in your shot.
-`TweezerCamera.set_up_hamcam` (`experiments/tweezer_camera.py`) and
+`RbTweezerImaging.set_up_hamcam` (`experiments/rb_tweezer_imaging.py`) and
 `LoadTweezersMOTImage` (`experiments/load_tweezers.py`) are the examples to copy. Camera APIs differ
 between drivers — check the driver, not old notebooks.
 

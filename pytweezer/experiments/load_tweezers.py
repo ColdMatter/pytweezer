@@ -10,8 +10,11 @@ from pytweezer.analysis.cloud_fit import SPECIES_MASS_AMU, fit_frames
 from pytweezer.drivers.imagemX2 import ImagEMX2Camera
 from pytweezer.experiment.arguments import Bool, Device, Number
 from pytweezer.experiment.motmaster import MotMaster, MotMasterExperiment
+from pytweezer.experiments.rb_tweezer_imaging import (
+    RbTweezerImaging,
+    hamcam_roi_argument,
+)
 from pytweezer.experiments.slm_tweezer_array import SlmArray
-from pytweezer.experiments.tweezer_camera import TweezerCamera, hamcam_roi_argument
 from pytweezer.servers.device_client import get_device_config
 
 if TYPE_CHECKING:
@@ -40,7 +43,7 @@ _SAVED_UNDER_OWN_NAME = (
 )
 
 
-class LoadTweezers(TweezerCamera, MotMasterExperiment):
+class LoadTweezers(RbTweezerImaging, MotMasterExperiment):
     """Run the Rb tweezer-loading sequence and image the tweezers twice per point.
 
     Every shot runs the sequence at the saved parameters ``rb`` binds
