@@ -7,7 +7,7 @@ from pytweezer.analysis.trap_sites import default_geometry, geometry_to_pixels
 from pytweezer.drivers.motmaster import SIMULATED_SCRIPT_PARAMETERS
 from pytweezer.experiment import ListAxis, Scan, motmaster, optimisers, run_local
 from pytweezer.experiment.client import ManagerUnavailable
-from pytweezer.experiments import load_tweezers
+from pytweezer.experiments import rb_tweezer_imaging
 from pytweezer.experiments.load_tweezers import LoadTweezers, LoadTweezersMOTImage
 from pytweezer.experiments.trap_frequency import TrapFrequencyScan
 from pytweezer.experiments.trap_lifetime import TrapLifetimeScan
@@ -214,7 +214,7 @@ def rig(monkeypatch):
     )
     saved = dict(SAVED)
     sequencer.saved = saved
-    for module in (motmaster, optimisers, load_tweezers):
+    for module in (motmaster, optimisers, rb_tweezer_imaging):
         monkeypatch.setattr(module, "get_saved_parameters", lambda: saved)
     return sequencer
 

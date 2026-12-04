@@ -61,8 +61,8 @@ host to do it (see the `pytweezer-gui-internals` skill).
   PCs; it reads the data root directly, so it runs on the manager's PC.
 - `CONFIG["Devices"]` — one entry per physical device, each with its own `host`.
   An entry that depends on another device names it by its key
-  (`"motmaster": "CaF MotMaster"` on the NI Cards entries, `"linked_partner"`
-  on a linked MotMaster).
+  (`"motmaster": "CaF MotMaster"` and `"sequencer": "Rb Sequencer"` on the NI
+  Cards entries, `"linked_partner"` on a linked MotMaster).
 - `"run_at_startup"` (Servers, Devices, Loggers) only says whether the GUI starts
   the entry when it opens. It is not whether it is running, and the lab
   changes it freely from one day to the next, so no code or design decision may

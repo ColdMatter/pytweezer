@@ -31,8 +31,12 @@ Layout of ``{data_root}/YYYY/MM/DD/{rid:06d}_{ClassName}.h5``::
                                      successive differences of their float64 bit
                                      patterns
     /motmaster/scripts/<sha256>      gzipped text of a script those sequences compiled
+    /pattern/runs/<column>           point, sequence, t: one row per shot of a
+                                     pattern experiment, as /motmaster/runs
+    /pattern/sequences/<sha256>      gzipped canonical JSON of a shot's record:
+                                     its pattern, overrides and devices
 
-``/motmaster`` exists only once a MOTMaster run is recorded. A sequence's
+``/motmaster`` and ``/pattern`` exist only once a run is recorded. A sequence's
 record is MOTMaster's own (``SequenceRecord.cs`` in EDMSuite), which samples
 every ramp on every tick. Storing each channel's events once per file, as
 bit-pattern differences, keeps them exact: gzip shrinks a ramp's near-constant
@@ -342,6 +346,27 @@ class MeasurementWriter:
                     if len(channel["ticks"]) >= _MIN_STORED_EVENTS:
                         channel["events"] = _store_events(events_group, channel)
                 _store_text(sequences_group, digest, _canonical_json(sequence))
+        self._append_run(group, digest)
+        return digest
+
+    def record_pattern_run(self, record: dict[str, Any]) -> str:
+        """Record one shot of a pattern; return the sha256 of ``record``.
+
+        ``record`` is what :meth:`~pytweezer.experiment.pattern.PatternExperiment.run_pattern`
+        sent: the pattern's events, the overrides, the master and secondaries,
+        and each device's ``describe()`` (clock rate, hardware file hash). The run belongs to the current point, or to none (-1) outside a
+        point.
+        """
+        group = self.file.require_group("pattern")
+        sequences_group = group.require_group("sequences")
+        text = _canonical_json(record)
+        digest = hashlib.sha256(text.encode()).hexdigest()
+        if digest not in sequences_group:
+            _store_text(sequences_group, digest, text)
+        self._append_run(group, digest)
+        return digest
+
+    def _append_run(self, group: h5py.Group, digest: str) -> None:
         runs = group.require_group("runs")
         if "point" not in runs:
             for name, dtype in (
@@ -370,7 +395,6 @@ class MeasurementWriter:
             runs[name].resize((row + 1,))
             runs[name][row] = value
         self.file.flush()
-        return digest
 
     def finalise(self, status: str, error: str | None = None) -> None:
         self.file.attrs.update(status=str(status), error=error or "", t_end=_now_iso())
@@ -501,12 +525,24 @@ def read_motmaster_sequence(path: Path | str, digest: str) -> dict[str, Any]:
         return _join_scripts(record, f["motmaster/scripts"])
 
 
-def _read_motmaster_runs(f: h5py.File) -> dict[str, np.ndarray]:
-    if "motmaster" not in f:
+def read_pattern_sequence(path: Path | str, digest: str) -> dict[str, Any]:
+    """The record of pattern shot ``digest`` in the file at ``path``.
+
+    Raises:
+        KeyError: If the file holds no pattern ``digest``.
+    """
+    with h5py.File(path, "r", locking=False) as f:
+        if "pattern" not in f or digest not in f["pattern/sequences"]:
+            raise KeyError(f"{path} holds no pattern {digest!r}")
+        return json.loads(_read_text(f["pattern/sequences"][digest]))
+
+
+def _read_runs(f: h5py.File, group: str) -> dict[str, np.ndarray]:
+    if group not in f:
         return {}
     return {
         name: _decode(dataset, dataset[()])
-        for name, dataset in f["motmaster/runs"].items()
+        for name, dataset in f[group]["runs"].items()
     }
 
 
@@ -570,6 +606,9 @@ class Measurement:
     #: MOTMaster run, in the order run; empty if there were none. The sequences
     #: themselves are read on demand (:func:`read_motmaster_sequence`).
     motmaster_runs: dict[str, np.ndarray] = field(default_factory=dict)
+    #: ``/pattern/runs``, as ``motmaster_runs`` for the shots of a pattern
+    #: experiment (:func:`read_pattern_sequence`).
+    pattern_runs: dict[str, np.ndarray] = field(default_factory=dict)
     path: Path | None = None
 
     @property
@@ -669,7 +708,8 @@ def _read(f: h5py.File, path: Path | None, wanted: set[str] | None) -> Measureme
         result_shapes=shapes,
         result_kinds=kinds,
         source={name: ds[()].decode() for name, ds in f["source"].items()},
-        motmaster_runs=_read_motmaster_runs(f),
+        motmaster_runs=_read_runs(f, "motmaster"),
+        pattern_runs=_read_runs(f, "pattern"),
         path=path,
     )
 

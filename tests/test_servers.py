@@ -87,6 +87,22 @@ def test_build_spec_simulation_uses_sim_class_else_a_generated_stand_in():
     assert stand_in.update_mask(object()) is None
 
 
+class Named:
+    """A backend that asks for its own CONFIG name."""
+
+    def __init__(self, name):
+        self.name = name
+
+
+def test_backend_with_a_name_parameter_gets_its_config_name():
+    named = {"class": f"{__name__}:Named"}
+    assert device_server.build_spec("Rb Named", conf=named).target.name == "Rb Named"
+    rig = device_server.build_spec(
+        "Rig", conf={"host": "h", "port": 1, "devices": {"Rig Named": named}}
+    )
+    assert rig.targets["rignamed"].name == "Rig Named"
+
+
 #: A sub-device whose backend cannot even be imported, standing in for any device
 #: absent at build time (no hardware, missing driver library, ...).
 _UNAVAILABLE = {"class": "no.such.module:Nope"}

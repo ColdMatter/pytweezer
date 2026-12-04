@@ -29,6 +29,7 @@ from pytweezer.experiment.storage import (
     load_measurement,
     read_header,
     read_motmaster_sequence,
+    read_pattern_sequence,
     read_planned_points,
     read_point_result,
 )
@@ -107,6 +108,10 @@ class ResultsArchive:
         """The record of MOTMaster sequence ``digest`` in the file at ``path``."""
         return read_motmaster_sequence(self._file(path), digest)
 
+    def pattern_sequence(self, path: str, digest: str) -> dict[str, Any]:
+        """The record of pattern shot ``digest`` in the file at ``path``."""
+        return read_pattern_sequence(self._file(path), digest)
+
     def _file(self, path: str) -> Path:
         file = self._inside(path)
         if file.suffix != ".h5":
@@ -166,6 +171,10 @@ class ArchiveTarget:
         record = await asyncio.to_thread(self._archive.motmaster_sequence, path, digest)
         return json.dumps(record)
 
+    async def pattern_sequence(self, path: str, digest: str) -> str:
+        record = await asyncio.to_thread(self._archive.pattern_sequence, path, digest)
+        return json.dumps(record)
+
 
 class RemoteArchive:
     """A :class:`ResultsArchive` on the Experiment Manager's PC, over sipyco RPC.
@@ -216,6 +225,9 @@ class RemoteArchive:
 
     def motmaster_sequence(self, path: str, digest: str) -> dict[str, Any]:
         return json.loads(self._call("motmaster_sequence", path, digest))
+
+    def pattern_sequence(self, path: str, digest: str) -> dict[str, Any]:
+        return json.loads(self._call("pattern_sequence", path, digest))
 
     def close(self) -> None:
         with self._lock:
@@ -287,6 +299,8 @@ def _measurement_to_wire(measurement: Measurement) -> dict:
     # file without them.
     if measurement.motmaster_runs:
         wire["motmaster_runs"] = measurement.motmaster_runs
+    if measurement.pattern_runs:
+        wire["pattern_runs"] = measurement.pattern_runs
     return to_wire(wire)
 
 

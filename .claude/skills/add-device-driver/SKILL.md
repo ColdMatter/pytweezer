@@ -21,7 +21,8 @@ code:
    `"class"` (a `"module.path:ClassName"` string), or by `"sim_class"` when
    `"simulate": True`.
 2. It inspects that class's `__init__` signature and passes **only the config
-   keys whose names match a parameter**. Everything else in the entry
+   keys whose names match a parameter**, plus the device's own CONFIG name if
+   the constructor declares a `name` parameter. Everything else in the entry
    (`host`, `port`, `class`, …) is dropped simply by not matching.
 3. It calls `cls(**those_kwargs)` — immediately, at server startup.
 4. `serve()` (sipyco's `simple_server_loop`, logging every call that raises)
@@ -155,7 +156,8 @@ rejects this for composites but a plain device would fail confusingly at runtime
 programs. It enforces its `reserved` and `protected` channels itself, not only
 in its GUI tab, and takes them as parameters with no default, so a misspelt
 config key fails construction instead of leaving channels unguarded. It names
-the MotMaster it defers to by its CONFIG key (`"motmaster"`) and imports
+the MotMaster it defers to by its CONFIG key (`"motmaster"`) and the Sequencer
+it defers to likewise (`"sequencer"`, asked through `SequencerStatus`), and imports
 `pytweezer.drivers.motmaster` only on first use (`ni_cards_sources.py`), since
 importing that module without .NET prints pythonnet's errors in every process
 that loads the driver. Errors that come back through .NET reflection arrive
@@ -214,7 +216,8 @@ Add to `CONFIG["Devices"]` in `pytweezer/configuration/config.py`:
   composite `"devices"` blocks — they share one flat namespace so
   `get_device("Rb SLM")` is unambiguous.
 - Remaining keys are your constructor's arguments, and must spell its parameter
-  names exactly.
+  names exactly. (`name`, the device's CONFIG key, is not a config key: declare a
+  `name` parameter and the server passes it, so the entry must not set one.)
 
 For multi-device rigs sharing one process and a coordinator, load the
 `pytweezer-device-framework` skill — that's a different shape than covered here.

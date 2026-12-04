@@ -13,6 +13,7 @@ from pytweezer.drivers.ni_cards_sources import (
     MotMasterNotAnswering,
     MotMasterTooOld,
     RemotingMotMasterStatus,
+    SequencerStatus,
     last_run_from_report,
 )
 
@@ -248,3 +249,68 @@ def test_missing_dll_does_not_grow_sys_path_on_every_attempt(monkeypatch):
             motmaster._add_reference("C:/mm/Missing.dll")
 
     assert sys.path.count(str(pathlib.Path("C:/mm"))) == 1
+
+
+class _FakeSequencerClient:
+    def __init__(self, outcome):
+        self._outcome = outcome
+        self.closed = False
+
+    def running(self):
+        if isinstance(self._outcome, Exception):
+            raise self._outcome
+        return self._outcome
+
+    def close_rpc(self):
+        self.closed = True
+
+
+@pytest.mark.parametrize(
+    "outcome, expected",
+    [(True, True), (False, False), (ConnectionResetError(), None)],
+)
+def test_sequencer_status_reports_running_or_unreachable(
+    monkeypatch, outcome, expected
+):
+    client = _FakeSequencerClient(outcome)
+    monkeypatch.setattr(ni_cards_sources, "get_device", lambda *a, **k: client)
+    status = SequencerStatus("Rb Sequencer")
+    assert status.is_running() is expected
+    assert client.closed is isinstance(outcome, Exception)
+    assert status.last_run() is None
+
+
+def test_sequencer_status_timeout_means_a_shot_is_blocking_the_server(monkeypatch):
+    client = _FakeSequencerClient(TimeoutError("timed out"))
+    monkeypatch.setattr(ni_cards_sources, "get_device", lambda *a, **k: client)
+    with pytest.raises(MotMasterNotAnswering):
+        SequencerStatus("Rb Sequencer").is_running()
+    assert client.closed
+
+
+def test_sequencer_status_still_not_answering_when_reconnecting(monkeypatch):
+    client = _FakeSequencerClient(TimeoutError("timed out"))
+    connects = []
+
+    def connect(*args, **kwargs):
+        connects.append(1)
+        if len(connects) > 1:
+            raise TimeoutError("handshake timed out")
+        return client
+
+    monkeypatch.setattr(ni_cards_sources, "get_device", connect)
+    status = SequencerStatus("Rb Sequencer")
+    for _ in range(2):
+        with pytest.raises(MotMasterNotAnswering):
+            status.is_running()
+    assert len(connects) == 2
+
+
+def test_sequencer_status_unaddressable_device_is_a_setup_error(monkeypatch):
+    def unknown(*a, **k):
+        raise KeyError("Rb Sequencer")
+
+    monkeypatch.setattr(ni_cards_sources, "get_device", unknown)
+    status = SequencerStatus("Rb Sequencer")
+    assert status.is_running() is None
+    assert status.setup_error

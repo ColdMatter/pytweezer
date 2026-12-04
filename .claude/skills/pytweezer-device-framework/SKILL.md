@@ -7,7 +7,8 @@ description: How pytweezer's generic device server and client work — device_se
 
 Every device runs the same launcher. `pytweezer/servers/device_server.py` reads
 `CONFIG["Devices"][name]["class"]` (a `"module.path:ClassName"` string), imports
-it, constructs it from the matching config keys, and serves it with `serve()`
+it, constructs it from the matching config keys (plus `name`, the device's CONFIG
+name, for a constructor with a `name` parameter), and serves it with `serve()`
 (sipyco's `simple_server_loop`, with the `RPCServer` below). There is no
 per-driver server script and no registry — `"class"` is the only thing that
 differentiates one device from another.
@@ -171,12 +172,51 @@ Experiment Manager (detail in `add-experiment`):
 - A device that must stay off hardware a task is using reads the manager's
   state itself: the NI Cards driver holds MOTMaster's pattern boards while that
   MotMaster runs or a running task reserves it (`ManagerQueue` and
-  `RemotingMotMasterStatus` in `pytweezer/drivers/ni_cards_sources.py`).
+  `RemotingMotMasterStatus` in `pytweezer/drivers/ni_cards_sources.py`), and
+  while its `"sequencer"` device runs a pattern or a running task reserves it
+  (`SequencerStatus`, which treats a `running()` call or connection that times
+  out as "not answering" and holds the boards).
 - In simulation (the manager's `simulate`, or `run_local(..., simulate=True)`),
   `Experiment.device()` returns backends built in-process by `build_spec`
   (`pytweezer/experiment/simulation.py`), one per owning entry so sub-devices
   share a rig. Calls are plain Python, so a return value that would not survive
   PYON still passes there.
+
+## Pattern devices: the sequencers and the DDS
+
+`PatternExperiment.run_pattern()` (patterns themselves: `write-patterns`)
+drives every declared device that has a `describe()`: today `Rb Sequencer`,
+`CaF Sequencer` (`drivers/sequencer.py`, MOTMaster's replacement on each card
+PC) and `CaF DDS` (`drivers/spectrum_dds.py`). A new one must keep the same
+contract:
+
+- `describe()` → `channels` (`Channel` dicts naming the device, so the device
+  takes its CONFIG `name`), `clock_hz` (`None` for a device that is not a
+  sequencer), `device_triggers` (`{device: alias}` it can start),
+  `external_start` (bool), plus whatever the shot record should keep.
+- A sequencer's `arm(share, secondary=False)`, `fire()`; any other device's
+  `arm(share, clock_hz)`. `run_pattern` arms the secondaries, then the
+  triggered devices, then the master, and fires only the master.
+- `wait_done(timeout_s) -> bool` waits **at most `timeout_s`** and says
+  whether the shot is over; `run_pattern` asks in 0.2 s slices, so no device
+  server stalls for a whole shot (see "What blocks what").
+- `abort()` never raises and is a no-op when idle. `arm` on an armed device
+  is a `RuntimeError`, so the first shot of every task aborts every pattern
+  device first (a killed worker leaves them armed).
+- A sequencer ends a started shot by itself: a watcher thread releases the
+  cards and sets the safe state once the master and every card on its own
+  clock are done (a card on another card's clock is stopped then, not waited
+  for), so a worker killed mid-shot leaves no cards held. `wait_done` only
+  waits for that.
+
+The sequencer receives events, not buffers, and compiles them on the card PC,
+caching by share. Its CONFIG keys (`hardware_file`, `clock_hz`, `cards`,
+`trigger_lines`, `device_triggers`, `external_start`, `external_start_delay`,
+`excluded`, `safe_state`, `cache_bytes`) are described in the module docstring. `SimulatedSequencer`
+runs no cards, ends every shot at once, and finds a lab-PC hardware-file path
+in a sibling EDMSuite checkout. Only one process can hold the DDS card, so
+`CaF DDS` and `SpectrumDDSController` take turns, as MOTMaster and a sequencer
+take turns on the NI cards; swapping them is the user's step, between runs.
 
 ## What blocks what
 
