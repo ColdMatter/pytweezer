@@ -1,8 +1,7 @@
 """Background-subtracted counts in the array's ROI, and the background counts outside it.
 
-Like ``tweezer_counts.py``, but the array is whatever ROI (or ROIs) you drew
-in an image viewer, not the saved ``trap_sites``: nothing is read from the
-Experiment Manager.
+Like ``tweezer_counts.py``, but the array is one configured box, not the saved
+``trap_sites``: nothing is read from the Experiment Manager.
 
 Input:
     One image stream: the tweezer camera.
@@ -19,15 +18,13 @@ Output:
 
 Properties:
     *   imagestreams: ([str]) input image streams.
-    *   roipaths: ([str]) absolute Property paths of the ROIs that make up the
-        array, as for ``roi_slice.py``, e.g. ``/Image Monitor/ROI/array``;
-        ``--None--`` entries are ignored. Overlapping ROIs count each pixel once.
+    *   roi_pos: ([x, y]) the ROI's corner, in full-sensor pixels.
+    *   roi_size: ([width, height]) the ROI's size, in full-sensor pixels.
     *   image_index: (int) which frame of a shot to count, by its ``index``
         header; negative counts every frame.
 
-Each ROI's ``pos`` (x, y) and ``size`` (width, height) are in full-sensor
-pixels, as the Image Monitor shows them for a camera frame without a pixel
-size. They are placed in the frame by its ``roi_x0``/``roi_y0`` and ``binning``
+``roi_pos`` and ``roi_size`` are as the Image Monitor shows an ROI on a camera
+frame without a pixel size, so can be pasted from it. They are placed in the frame by its ``roi_x0``/``roi_y0`` and ``binning``
 headers (0 and 1 when missing), rounded outwards to whole frame pixels and cut
 at the frame's edge. Counts are raw pixel values, with no conversion to photons.
 """
@@ -37,7 +34,7 @@ import numpy as np
 from pytweezer.analysis.analysis_base import ImageAnalysis, run_analysis
 from pytweezer.servers import DataClient, PropertyAttribute
 
-NO_ROI = "No ROI from roipaths lies on the frame"
+NO_ROI = "The ROI lies off the frame"
 
 
 def sensor_box_in_frame(pos, size, roi_x0, roi_y0, binning, shape):
@@ -50,14 +47,6 @@ def sensor_box_in_frame(pos, size, roi_x0, roi_y0, binning, shape):
     if j1 <= j0 or i1 <= i0:
         return None
     return i0, i1, j0, j1
-
-
-def roi_mask(shape, bounds):
-    """Boolean mask of ``shape``, true inside every ``(i0, i1, j0, j1)`` of ``bounds``."""
-    mask = np.zeros(shape, dtype=bool)
-    for i0, i1, j0, j1 in bounds:
-        mask[i0:i1, j0:j1] = True
-    return mask
 
 
 def roi_background_counts(frame, mask):
@@ -79,28 +68,14 @@ def roi_background_counts(frame, mask):
 
 
 class RoiCounts(ImageAnalysis):
-    _roipaths = PropertyAttribute("roipaths", ["--None--"])
+    _roi_pos = PropertyAttribute("roi_pos", [162, 292])
+    _roi_size = PropertyAttribute("roi_size", [12, 11])
     _image_index = PropertyAttribute("image_index", 0)
 
     def __init__(self, name):
         super().__init__(name)
         # Scalars, not a frame, so they go out on the Data hub.
         self.dataq = DataClient(name.split("/")[-1])
-
-    def _roi_bounds(self, head, shape):
-        origin = (head.get("roi_x0", 0), head.get("roi_y0", 0))
-        binning = head.get("binning", 1)
-        bounds = []
-        for path in self._roipaths:
-            if not path or path == "--None--":
-                continue
-            base = path.rstrip("/")
-            pos = self._props.get(base + "/pos", [0, 0])
-            size = self._props.get(base + "/size", [0, 0])
-            roi = sensor_box_in_frame(pos, size, *origin, binning, shape)
-            if roi is not None:
-                bounds.append(roi)
-        return bounds
 
     def process(self, head, data):
         image_index = int(self._image_index)
@@ -112,8 +87,15 @@ class RoiCounts(ImageAnalysis):
         out_head = {
             key: head[key] for key in ("index", "timestamp", "rid") if key in head
         }
-        bounds = self._roi_bounds(head, data.shape)
-        if not bounds:
+        bounds = sensor_box_in_frame(
+            self._roi_pos,
+            self._roi_size,
+            head.get("roi_x0", 0),
+            head.get("roi_y0", 0),
+            head.get("binning", 1),
+            data.shape,
+        )
+        if bounds is None:
             self.dataq.send(
                 out_head
                 | dict.fromkeys(
@@ -124,7 +106,9 @@ class RoiCounts(ImageAnalysis):
             )
             return
 
-        mask = roi_mask(data.shape, bounds)
+        i0, i1, j0, j1 = bounds
+        mask = np.zeros(data.shape, dtype=bool)
+        mask[i0:i1, j0:j1] = True
         roi_pixels = int(mask.sum())
         roi_counts, background_counts, atom_counts = roi_background_counts(data, mask)
         background_pixels = mask.size - roi_pixels

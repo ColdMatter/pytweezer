@@ -1191,15 +1191,10 @@ def test_recapture_rate_ignores_frames_not_tagged_with_a_run():
 # --------------------------------------------------------------------------- #
 
 
-def roi_counts_analysis(**roi):
+def roi_counts_analysis(**properties):
     from pytweezer.analyses.live.roi_counts import RoiCounts
 
-    return build(
-        RoiCounts,
-        {"roipaths": ["/Monitor/ROI/array"], "/Monitor/ROI/array/pos": [2, 3]}
-        | {"/Monitor/ROI/array/size": [2, 2]}
-        | roi,
-    )
+    return build(RoiCounts, {"roi_pos": [2, 3], "roi_size": [2, 2]} | properties)
 
 
 def test_roi_counts_subtracts_the_level_outside_the_roi():
@@ -1237,7 +1232,7 @@ def test_roi_counts_places_a_full_sensor_roi_by_the_frame_origin_and_binning():
 
 
 def test_roi_counts_reports_an_error_when_no_roi_is_on_the_frame():
-    analysis = roi_counts_analysis(roipaths=["--None--"])
+    analysis = roi_counts_analysis(roi_pos=[50, 50])
 
     analysis.process({}, np.ones((8, 8)))
 
