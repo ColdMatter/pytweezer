@@ -362,7 +362,7 @@ def test_unknown_analysis_is_listed_disabled(qapp, tmp_path):
     assert analysis_items(panel) == [("Plot against", True), ("from_the_future", False)]
 
 
-def test_analyses_are_disabled_while_the_measurement_runs(qapp, tmp_path):
+def test_analyses_of_a_running_measurement_are_offered(qapp, tmp_path):
     path = make_histogram_file(tmp_path, 1, status="running")
     panel = ResultsPanel(root=tmp_path)
     panel.show_unfinished.setChecked(True)
@@ -370,7 +370,9 @@ def test_analyses_are_disabled_while_the_measurement_runs(qapp, tmp_path):
 
     select(panel, qapp, path)
 
-    assert analysis_items(panel)[1] == ("Tweezer loading histogram (counts)", False)
+    assert analysis_items(panel)[1] == ("Tweezer loading histogram (counts)", True)
+    tooltip = panel.analysis_choice.model().item(1).toolTip()
+    assert tooltip == "Updates as points are measured"
 
 
 def test_choosing_an_analysis_shows_its_view(qapp, tmp_path):

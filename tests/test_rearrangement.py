@@ -52,19 +52,34 @@ def rig():
 
 @pytest.fixture
 def fake_gpu(monkeypatch):
-    """Stands in for the GPU hologram: a mask filled with the number of traps."""
+    """Stands in for the GPU hologram: a mask filled with the number of traps.
 
-    def hologram(generator, x_um, y_um, **_):
+    Returns the weights of each optimisation run, and the layers each mask was
+    composed with.
+    """
+    calls = {"optimised": [], "composed": []}
+
+    def optimise(generator, x_um, y_um, weights, **_):
+        calls["optimised"].append(np.asarray(weights, dtype=float))
         return {
-            "mask": np.full((1024, 1024), len(x_um), dtype=np.uint8),
+            "phase": object(),
             "x_um": np.asarray(x_um, dtype=float),
             "y_um": np.asarray(y_um, dtype=float),
-            "weights": np.ones(len(x_um)),
+            "weights": np.asarray(weights, dtype=float),
+        }
+
+    def compose(generator, array, **layers):
+        calls["composed"].append(layers)
+        return {
+            **{key: value for key, value in array.items() if key != "phase"},
+            "mask": np.full((1024, 1024), len(array["x_um"]), dtype=np.uint8),
         }
 
     monkeypatch.setattr(rearrangement, "_HAS_CUPY", True)
     monkeypatch.setattr(array_hologram, "make_generator", lambda settings: object())
-    monkeypatch.setattr(array_hologram, "layout_hologram", hologram)
+    monkeypatch.setattr(array_hologram, "optimise_array", optimise)
+    monkeypatch.setattr(array_hologram, "compose_hologram", compose)
+    return calls
 
 
 ARRAY = {"rows": 3, "columns": 4, "spacing_um": 5.0, "angle_deg": 2.5}
@@ -189,19 +204,73 @@ def test_rig_puts_the_computed_hologram_on_the_slm(rig):
     assert rig.get_array()["sites"] == 6
 
 
-def test_rig_builds_a_new_generator_only_when_the_optics_change(
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"fresnel_focal_length_mm": 1000.0},
+        {"blaze_um": (50.0, 4.0)},
+        {"zernike": True},
+        {"pupil_radius_um": 5000.0, "pupil_dump_um": (0.0, 100.0)},
+    ],
+    ids=["fresnel", "blaze", "zernike", "pupil"],
+)
+def test_rig_lays_new_optics_over_the_array_it_already_optimised(rig, fake_gpu, change):
+    rig.make_array(**ARRAY, **OPTICS)
+
+    rig.make_array(**ARRAY, **(OPTICS | change))
+
+    assert len(fake_gpu["optimised"]) == 1
+    last = fake_gpu["composed"][-1]
+    assert {key: last[key] for key in change} == change
+
+
+def test_rig_reoptimises_when_the_blaze_moves_the_traps_across_the_envelope(
+    rig, fake_gpu
+):
+    envelope = {
+        "amplitude": -2141.98,
+        "offset": 2142.40,
+        "centre_um": (28.9, -5.9),
+        "sigma_um": (2950.0, 2643.0),
+    }
+    rig.make_array(**ARRAY, **(OPTICS | {"envelope": envelope}))
+
+    rig.make_array(
+        **ARRAY, **(OPTICS | {"envelope": envelope, "blaze_um": (58.0, 4.0)})
+    )
+
+    first, second = fake_gpu["optimised"]
+    assert not np.allclose(first, second)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [{"rows": 4}, {"spacing_um": 6.0}, {"iterations": 10}],
+    ids=["rows", "spacing", "iterations"],
+)
+def test_rig_reoptimises_when_the_array_changes(rig, fake_gpu, change):
+    rig.make_array(**ARRAY, **OPTICS)
+
+    rig.make_array(**{**ARRAY, **OPTICS, **change})
+
+    assert len(fake_gpu["optimised"]) == 2
+
+
+def test_new_zernike_coefficients_build_a_new_generator_but_keep_the_array(
     rig, fake_gpu, monkeypatch
 ):
     built = []
     monkeypatch.setattr(
         array_hologram, "make_generator", lambda settings: built.append(settings) or 1
     )
+    zernike = OPTICS["generator_settings"] | {"zernike_coeff_dict": {5: 0.5}}
 
     rig.make_array(**ARRAY, **OPTICS)
-    rig.make_array(**ARRAY, **OPTICS)
-    rig.make_array(**ARRAY, **(OPTICS | {"blaze_um": (50.0, 4.0)}))
+    rig.make_array(**ARRAY, **(OPTICS | {"fresnel_focal_length_mm": 1000.0}))
+    rig.make_array(**ARRAY, **(OPTICS | {"generator_settings": zernike}))
 
-    assert [settings["blaze_dx_dy_um"] for settings in built] == [
-        (48.0, 4.0),
-        (50.0, 4.0),
+    assert [settings["zernike_coeff_dict"] for settings in built] == [
+        {5: 1.195},
+        {5: 0.5},
     ]
+    assert len(fake_gpu["optimised"]) == 1

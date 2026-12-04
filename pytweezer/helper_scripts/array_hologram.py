@@ -2,9 +2,10 @@
 
 The traps sit at given positions about the blaze offset (a rectangle comes from
 :func:`pytweezer.experiment.layouts.rectangle`). The mask is the
-weighted-superposition optimum for those traps,
-plus a Fresnel lens, the blaze and optionally the Zernike correction, inside a
-circular pupil; light outside the pupil is steered off by the dump grating.
+weighted-superposition optimum for those traps (:func:`optimise_array`, the slow
+step), plus a Fresnel lens, the blaze and optionally the Zernike correction,
+inside a circular pupil; light outside the pupil is steered off by the dump
+grating (:func:`compose_hologram`, fast).
 
 Trap positions, and the grids the mask's light is simulated on, are in µm in
 the focal plane, relative to the blaze spot. The GPU stack (cupy, and lap
@@ -25,7 +26,7 @@ DEPTHS_OF_FOCUS = 6
 #: Cap on the trap spacing the simulated image's margin is made from, so sparse
 #: hand-drawn layouts don't blow up the simulation grid.
 MAX_MARGIN_SPACING_UM = 10.0
-#: The rows of a :func:`layout_hologram`'s ``convergence``: each quantity per
+#: The rows of an :func:`optimise_array`'s ``convergence``: each quantity per
 #: iteration of the weight optimisation.
 CONVERGENCE = ("uniformity", "min_max_ratio", "mse")
 
@@ -90,7 +91,7 @@ def envelope_weights(envelope: dict, x_um: np.ndarray, y_um: np.ndarray) -> np.n
 
 
 def make_generator(settings: dict):
-    """A generator for ``settings``: :func:`generator_settings` plus the Fresnel lens and blaze."""
+    """A phase-mask generator for ``settings``, as :func:`generator_settings` gives them."""
     from pytweezer.helper_scripts.phasemask import (
         OptimisationBasedPhasemaskGeneratorGPU,
     )
@@ -191,37 +192,37 @@ def reachable_field_um(saved: dict) -> tuple[float, float, float, float]:
     return (zeroth_x_um - side_um / 2, zeroth_y_um - side_um / 2, side_um, side_um)
 
 
-def layout_hologram(
+def trap_weights(
+    envelope: dict | None,
+    x_um: np.ndarray,
+    y_um: np.ndarray,
+    blaze_um: tuple[float, float],
+) -> np.ndarray:
+    """The target weight of each trap: the ``envelope`` (see :func:`envelope`) at its spot, or all ones."""
+    if envelope is None:
+        return np.ones(len(x_um))
+    return envelope_weights(envelope, x_um + blaze_um[0], y_um + blaze_um[1])
+
+
+def optimise_array(
     generator,
     x_um: np.ndarray,
     y_um: np.ndarray,
+    weights: np.ndarray,
     *,
-    envelope: dict | None,
-    blaze_um: tuple[float, float],
-    fresnel_focal_length_mm: float,
-    zernike: bool,
-    pupil_radius_um: float,
-    pupil_dump_um: tuple[float, float],
     iterations: int,
     damping: float,
     phase_randomness: float,
 ) -> dict:
-    """The 8-bit mask for traps at ``x_um``/``y_um``, and how well it converged.
+    """The weighted-superposition phase for traps at ``x_um``/``y_um``, and how well it converged.
 
-    With an ``envelope`` (see :func:`envelope`) the traps are weighted by it.
-    Also simulates the light the mask makes (see :func:`simulate`), on a grid
-    of pixel centres ``grid_x_um``/``grid_y_um`` around the traps and planes
-    ``grid_z_um`` either side of them: ``simulated_trap_plane`` (row index
-    along y) and ``simulated_top_down`` (row index along z).
+    This is the slow step. The phase is the array alone, without the
+    Fresnel lens, blaze, Zernike correction or pupil, so it can be reused
+    under any of them (see :func:`compose_hologram`).
     """
     x_um = np.asarray(x_um, dtype=float)
     y_um = np.asarray(y_um, dtype=float)
-    if envelope is None:
-        weights = np.ones(len(x_um))
-    else:
-        weights = envelope_weights(envelope, x_um + blaze_um[0], y_um + blaze_um[1])
     phases = np.random.rand(len(x_um)) * phase_randomness * 2 * np.pi
-
     array_phase, _, (uniformity, min_max, mse, _) = (
         generator.superposition_optimization(
             [weights, phases, x_um, y_um],
@@ -230,6 +231,37 @@ def layout_hologram(
             verbose=False,
         )
     )
+    return {
+        "phase": array_phase,
+        "x_um": x_um,
+        "y_um": y_um,
+        "weights": np.asarray(weights, dtype=float),
+        "uniformity": float(uniformity[-1]),
+        "min_max_ratio": float(min_max[-1]),
+        "mse": float(mse[-1]),
+        "convergence": np.vstack([uniformity, min_max, mse]).astype(float),
+    }
+
+
+def compose_hologram(
+    generator,
+    array: dict,
+    *,
+    blaze_um: tuple[float, float],
+    fresnel_focal_length_mm: float,
+    zernike: bool,
+    pupil_radius_um: float,
+    pupil_dump_um: tuple[float, float],
+) -> dict:
+    """The 8-bit mask: an :func:`optimise_array` phase under the Fresnel lens, blaze and optional Zernike, in the pupil.
+
+    Returns ``array``'s trap positions, weights and convergence alongside the
+    mask. Also simulates the light the mask makes (see :func:`simulate`), on a
+    grid of pixel centres ``grid_x_um``/``grid_y_um`` around the traps and
+    planes ``grid_z_um`` either side of them: ``simulated_trap_plane`` (row
+    index along y) and ``simulated_top_down`` (row index along z).
+    """
+    x_um, y_um, array_phase = array["x_um"], array["y_um"], array["phase"]
     layers = [
         array_phase,
         generator.generate_fresnel_lens_phasemask(fresnel_focal_length_mm),
@@ -269,20 +301,14 @@ def layout_hologram(
         grid_z_um,
     )
     return {
+        **{key: value for key, value in array.items() if key != "phase"},
         "mask": generator.transform_phase_8bit(phase).get(),
-        "x_um": x_um,
-        "y_um": y_um,
-        "weights": np.asarray(weights, dtype=float),
         "focal_pixel_um": float(generator.dx_f),
         "grid_x_um": grid_x_um,
         "grid_y_um": grid_y_um,
         "grid_z_um": grid_z_um,
         "simulated_trap_plane": trap_plane,
         "simulated_top_down": top_down,
-        "uniformity": float(uniformity[-1]),
-        "min_max_ratio": float(min_max[-1]),
-        "mse": float(mse[-1]),
-        "convergence": np.vstack([uniformity, min_max, mse]).astype(float),
     }
 
 
@@ -299,7 +325,7 @@ def placement(grid_x_um: np.ndarray, grid_y_um: np.ndarray) -> dict:
 def monitor_images(
     hologram: dict, blaze_um: tuple[float, float], slm_pitch_um: float
 ) -> dict[str, tuple[dict, np.ndarray]]:
-    """The SLM Monitor's images of an :func:`array_hologram` result, as ``{channel: (header, image)}``.
+    """The SLM Monitor's images of a :func:`compose_hologram` result, as ``{channel: (header, image)}``.
 
     The channels are ``_simulated`` (the simulated trap plane), ``_top_down``
     (the simulated intensity summed over y, z along the rows) and

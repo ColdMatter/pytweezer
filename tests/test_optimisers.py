@@ -16,6 +16,7 @@ from pytweezer.experiment import (
     run_local,
 )
 from pytweezer.experiment.client import _resolve, recipes, save_recipe
+from pytweezer.experiment.optimiser_curves import evaluation_curves
 from pytweezer.experiment.optimisers import (
     BayesianOptimisation,
     Dimension,
@@ -321,6 +322,68 @@ def test_a_spanned_dimension_searches_only_around_its_saved_value(monkeypatch):
     assert m.status == "completed", m.attrs["error"]
     assert np.all(np.abs(m.results["detuning"] - 2.0) <= 0.25)
     assert list(m.constants["search_bounds"]["detuning"]) == [1.75, 2.25]
+
+
+class SpyBayesian(DemoBayesian):
+    seen: ClassVar[list[set[str]]] = []
+
+    def measure(self, **settings):
+        SpyBayesian.seen.append(set(settings))
+        return super().measure(**settings)
+
+
+def test_a_dimension_switched_off_is_not_searched_passed_or_proposed():
+    SpyBayesian.seen.clear()
+    m = run_local(SpyBayesian, n_calls=4, n_initial=2, power_run=False)
+    assert m.status == "completed", m.attrs["error"]
+    assert SpyBayesian.seen == [{"detuning"}] * 4
+    assert "power" not in m.results
+    assert set(m.constants["search_bounds"]) == {"detuning"}
+    assert "proposed.demo_resonance" in m.constants
+    assert "proposed.demo_power" not in m.constants
+
+
+def test_a_bayesian_run_with_no_dimension_enabled_is_refused():
+    m = run_local(DemoBayesian, detuning_run=False, power_run=False)
+    assert m.status == "failed"
+    assert "detuning_run" in m.attrs["error"]
+    assert "power_run" in m.attrs["error"]
+
+
+def test_a_switched_off_span_dimension_needs_no_saved_parameter(monkeypatch):
+    monkeypatch.setattr(optimisers, "get_saved_parameters", dict)
+    m = run_local(AroundSavedResonance, n_calls=3, n_initial=2, detuning_run=False)
+    assert m.status == "completed", m.attrs["error"]
+
+
+def test_dimension_run_defaults_follow_the_declaration():
+    cls = _bayesian(
+        [
+            Dimension("detuning", low=0, high=1, save_as="a", run=False),
+            Dimension("power", low=0, high=1, save_as="b"),
+        ]
+    )
+    arguments = cls.schema()["arguments"]
+    assert arguments["detuning_run"]["default"] is False
+    assert arguments["power_run"]["default"] is True
+
+
+class RequiresPower(DemoBayesian):
+    required_settings = frozenset({"power"})
+
+
+def test_a_required_setting_switched_off_is_refused():
+    m = run_local(RequiresPower, power_run=False)
+    assert m.status == "failed"
+    assert "power_run" in m.attrs["error"]
+    assert "KeyError" not in m.attrs["error"]
+
+
+def test_the_curves_of_a_setting_with_no_results_are_empty():
+    optimiser = {"goal": "max", "settings": ["a", "b"], "proposes": ["A", "B"]}
+    curves = evaluation_curves(optimiser, {"objective": [1.0, 2.0], "a": [0.1, 0.2]})
+    assert len(curves["settings"][1]["x"]) == 0
+    assert curves["settings"][1]["best_index"] is None
 
 
 class AtTheRail(DemoBayesian):

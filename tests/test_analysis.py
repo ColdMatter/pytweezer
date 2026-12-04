@@ -1308,3 +1308,58 @@ def test_roi_sums_gives_an_roi_not_yet_saved_the_rois_own_default_size():
     roi_sums_sent(analysis, TEN_BY_TEN)
 
     assert analysis._props.values[f"{ROI_MONITOR}/ROI/1/size"] == [30, 30]
+
+
+# --------------------------------------------------------------------------- #
+# roi_counts
+# --------------------------------------------------------------------------- #
+
+
+def roi_counts_analysis(**properties):
+    from pytweezer.analyses.live.roi_counts import RoiCounts
+
+    return build(RoiCounts, {"roi_pos": [2, 3], "roi_size": [2, 2]} | properties)
+
+
+def test_roi_counts_subtracts_the_level_outside_the_roi():
+    analysis = roi_counts_analysis()
+    frame = np.full((8, 8), 10.0)
+    frame[3:5, 2:4] += 100.0
+
+    assert analysis.process({"index": 0, "rid": 5}, frame) is None
+
+    ((head, data, _),) = analysis.dataq.sent
+    assert data is None
+    assert head["roi_pixels"] == 4
+    assert head["background_pixels"] == 60
+    assert head["background_counts"] == pytest.approx(600.0)
+    assert head["atom_counts"] == pytest.approx(400.0)
+    assert head["rid"] == 5
+
+
+def test_roi_counts_places_a_full_sensor_roi_by_the_frame_origin_and_binning():
+    analysis = roi_counts_analysis()
+    frame = np.zeros((8, 8))
+    frame[3:5, 2:4] = 1.0
+
+    analysis.process({"roi_x0": 100, "roi_y0": 200}, frame)
+    analysis.process({"roi_x0": 0, "roi_y0": 0}, frame)
+
+    ((off_frame, _, _), (on_frame, _, _)) = analysis.dataq.sent
+    assert "error" in off_frame
+    assert on_frame["roi_counts"] == 4.0
+
+    analysis.dataq.sent.clear()
+    analysis.process({"roi_x0": 0, "roi_y0": 0, "binning": 2}, frame)
+    ((head, _, _),) = analysis.dataq.sent
+    assert head["roi_pixels"] == 2
+
+
+def test_roi_counts_reports_an_error_when_no_roi_is_on_the_frame():
+    analysis = roi_counts_analysis(roi_pos=[50, 50])
+
+    analysis.process({}, np.ones((8, 8)))
+
+    ((head, _, _),) = analysis.dataq.sent
+    assert np.isnan(head["atom_counts"])
+    assert head["error"]

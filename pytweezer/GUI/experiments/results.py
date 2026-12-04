@@ -1,8 +1,9 @@
 """The Results tab: browse measurement files, inspect them, quick-plot a result.
 
 The Analysis dropdown offers "Plot against" for every measurement, then the
-analyses its experiment declares (:mod:`pytweezer.GUI.experiments.analyses`),
-which become available once the measurement finishes. An optimiser's run is
+analyses its experiment declares (:mod:`pytweezer.GUI.experiments.analyses`).
+They work on a running measurement too: as the feed reports its points, the
+open analysis is redone at most every couple of seconds. An optimiser's run is
 offered "Optimisation" first, its plots as the Optimisers tab draws them, from
 the optimiser's description in the file (or, for a file from before files
 recorded it, the Optimisers tab's catalogue).
@@ -11,9 +12,9 @@ Reads files through an archive (:mod:`pytweezer.experiment.archive`): on the
 Experiment Manager's PC directly, elsewhere fetched from the manager over RPC.
 With an :class:`~pytweezer.GUI.experiments.feed.ExperimentFeed` connected, a
 running measurement is plotted from the points the manager publishes rather
-than by re-reading its file (which HDF5 does not support while it is being
-written); its file is read once for its metadata, and again when the manager
-reports it finished. The tree updates whenever the queue changes, every couple
+than by re-reading its file; its file is read once for its metadata, and again
+when the manager reports it finished. (A file being written is readable, up to
+its last finished point; reading it for every plot would just be slow.) The tree updates whenever the queue changes, every couple
 of seconds while a running task's file has yet to appear (a worker creates it
 after the queue reports the task running), and on a slow poll for files
 written outside the manager.
@@ -85,6 +86,8 @@ logger = get_logger("pytweezer.GUI.experiments.results")
 _PATH = QtCore.Qt.ItemDataRole.UserRole
 _FILLED = QtCore.Qt.ItemDataRole.UserRole + 1
 _POLL_MS = 2000
+#: How often, at most, the open analysis of a running measurement is redone.
+_LIVE_ANALYSIS_REFRESH_MS = 2000
 #: With a connected feed, how often to look for files the manager didn't write.
 _FALLBACK_POLL_S = 30.0
 _NONE = "(none)"
@@ -265,6 +268,10 @@ class ResultsPanel(QWidget):
         self._poll = QtCore.QTimer(self)
         self._poll.timeout.connect(self._poll_tick)
         self._poll.start(_POLL_MS)
+        self._live_analysis = QtCore.QTimer(self)
+        self._live_analysis.setSingleShot(True)
+        self._live_analysis.setInterval(_LIVE_ANALYSIS_REFRESH_MS)
+        self._live_analysis.timeout.connect(self._refresh_live_analysis)
         if feed is not None:
             feed.queue_changed.connect(self._queue_changed)
             feed.point_received.connect(self._point_received)
@@ -326,6 +333,8 @@ class ResultsPanel(QWidget):
             self._fill_choices(keep_selection=True)
             self.replot()
             self._plot_optimisation()
+            if not self._live_analysis.isActive():
+                self._live_analysis.start()
 
     def _live_rows(self):
         """The feed's points for the selected measurement, if it is running."""
@@ -586,8 +595,7 @@ class ResultsPanel(QWidget):
                 item.setEnabled(False)
                 item.setToolTip("Not known to this GUI; update pytweezer")
             elif m.status == "running":
-                item.setEnabled(False)
-                item.setToolTip("Available when the measurement finishes")
+                item.setToolTip("Updates as points are measured")
         class_name = m.attrs.get("class_name")
         index = (
             combo.findData(self._chosen[class_name])
@@ -633,6 +641,31 @@ class ResultsPanel(QWidget):
         self.plot_region.set_hint("")
         if self.measurement is not None:
             view.set_measurement(self.archive, self.path, self.measurement)
+
+    def _refresh_live_analysis(self):
+        """Give the open analysis the running measurement's latest header."""
+        m, path = self.measurement, self.path
+        view = self._views.get(self.analysis_choice.currentData())
+        if m is None or m.status != "running" or view is None:
+            return
+        self._read_in_background(
+            "live analysis",
+            lambda: self._loader.load(path, results=[]),
+            lambda outcome: self._show_live_header(view[0], path, outcome),
+        )
+
+    def _show_live_header(self, view, path, outcome):
+        current = self._views.get(self.analysis_choice.currentData())
+        if (
+            isinstance(outcome, Exception)
+            or path != self.path
+            or self.measurement is None
+            or self.measurement.status != "running"
+            or current is None
+            or current[0] is not view
+        ):
+            return
+        view.set_measurement(self.archive, path, outcome)
 
     def _optimiser_schema(self, m):
         """The schema of the optimiser that made ``m``, or ``None`` if it is not an optimiser's."""

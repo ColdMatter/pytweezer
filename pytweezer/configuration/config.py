@@ -162,6 +162,14 @@ CONFIG = {
             # Seconds a worker keeps running without reaching the manager.
             "orphan_timeout": 30.0,
         },
+        # Computes the Results tab's analyses for the GUIs (sipyco RPC). It reads
+        # the measurement files directly, so it runs on the Experiment Manager's PC.
+        "Results Analysis": {
+            "run_at_startup": True,
+            "script": "../pytweezer/servers/results_analysis.py",
+            "host": SERVER_HOST,
+            "port": get_next_port(),
+        },
         # The phone web app. It listens on this PC's loopback only and is reached
         # through `tailscale serve`; its key is "http_port", not "port", so GUIs
         # on other PCs don't probe a port they can never reach.

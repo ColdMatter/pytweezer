@@ -50,6 +50,8 @@ class OptimiseMolassesLight(TweezerOptimisation, LoadTweezers):
 class OptimiseMolassesLightMinTime(OptimiseMolassesLight):
     """Find the shortest molasses, with the light of both stages, that keeps loading and drop survival above their thresholds."""
 
+    required_settings = frozenset({"molasses_time"})
+
     dimensions: ClassVar[list[Dimension]] = [
         *OptimiseMolassesLight.dimensions,
         MOLASSES_TIME,

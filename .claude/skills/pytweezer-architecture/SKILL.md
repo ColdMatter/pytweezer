@@ -56,7 +56,9 @@ host to do it (see the `pytweezer-gui-internals` skill).
   sipyco RPC so no PC needs a share of its disk); plus `simulate`, `data_root`
   (`PYTWEEZER_DATA_DIR` overrides it), `copy_root` (where each finished file is
   copied — the router's `g` share — by `pytweezer/experiment/copier.py`) and
-  `orphan_timeout`.
+  `orphan_timeout`. `Results Analysis` (`pytweezer/servers/results_analysis.py`,
+  sipyco RPC on `port`) computes the Results tab's analyses for GUIs on other
+  PCs; it reads the data root directly, so it runs on the manager's PC.
 - `CONFIG["Devices"]` — one entry per physical device, each with its own `host`.
   An entry that depends on another device names it by its key
   (`"motmaster": "CaF MotMaster"` on the NI Cards entries, `"linked_partner"`
@@ -176,7 +178,7 @@ thread, so they work from threaded and Qt code; mutate a notifier only through
 A MOTMaster's scripts are in the `script_root_path` of its `config_file`
 (`rb_mm_config.json`, `caf_mm_config.json`), on the PC that hosts it. Script
 time parameters are ticks of the 100 kHz pattern clock (`MOTMASTER_TICK_S`).
-With no local EDMSuite clone, read the lab PCs' copy over SSH (`lab-pcs`;
+With no local EDMSuite clone, read the lab PCs' copy over SSH (`pytweezer-machines`;
 where EDMSuite is on them: `bay3:lab-map`).
 
 ## Logging

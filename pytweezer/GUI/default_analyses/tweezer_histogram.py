@@ -13,12 +13,11 @@ from PyQt6.QtWidgets import (
 
 from pytweezer.analyses.default.tweezer_histogram import (
     HistogramSettings,
-    needed_results,
     point_groups,
     source,
-    tweezer_histogram,
 )
 from pytweezer.GUI.components import CompactDoubleSpinBox
+from pytweezer.GUI.default_analyses.cloud import refill_shots_from
 from pytweezer.GUI.experiments.analyses import AnalysisEntry, ComputedAnalysisView
 from pytweezer.GUI.views.tweezer_loading import TweezerLoadingPlots
 
@@ -27,7 +26,8 @@ class TweezerHistogramView(ComputedAnalysisView):
     """The tweezer loading histogram of a file, as the live viewer draws it, in ``unit``."""
 
     def __init__(self, unit="counts", parent=None):
-        super().__init__(parent)
+        name = "tweezer_histogram" if unit == "counts" else "tweezer_photon_histogram"
+        super().__init__(name, parent)
         self.unit = unit
 
         defaults = HistogramSettings()
@@ -96,20 +96,17 @@ class TweezerHistogramView(ComputedAnalysisView):
         kind = source(measurement)
         for widget in self._frames_only:
             widget.setVisible(kind == "frames")
-        self.shots_from.blockSignals(True)
-        self.shots_from.clear()
-        self.shots_from.addItem("all points")
-        self.shots_from.addItems([label for label, _ in point_groups(measurement)])
-        self.shots_from.blockSignals(False)
+        refill_shots_from(
+            self.shots_from,
+            [label for label, _ in point_groups(measurement)],
+            keep=self.is_refresh(path),
+        )
         super().set_measurement(archive, path, measurement)
 
     def unavailable_reason(self, measurement):
         if source(measurement) is None:
             return "This file recorded no tweezer images, counts or photons."
         return None
-
-    def needed_results(self, measurement):
-        return needed_results(measurement)
 
     def settings(self):
         group = self.shots_from.currentIndex() - 1
@@ -122,9 +119,6 @@ class TweezerHistogramView(ComputedAnalysisView):
             window_size=self.window_size.value(),
             detection_step=self.detection_step.value(),
         )
-
-    def compute(self, loaded, settings):
-        return tweezer_histogram(loaded, settings)
 
     def show_result(self, result):
         if result is None:

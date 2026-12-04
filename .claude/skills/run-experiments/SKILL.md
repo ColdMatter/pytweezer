@@ -1,6 +1,6 @@
 ---
 name: run-experiments
-description: Run, queue and read back pytweezer experiments that already exist — the Experiments and Results tabs, submit/wait/run_local from a notebook, scans, the queue controls, recipes, reading measurement files (Dataset, fetch_measurement) and getting or setting saved parameters. Use whenever the user wants to run, queue, submit, scan, resubmit, pause or terminate an experiment, save or use a recipe, load or plot a measurement or a rid, or read, set or look up the history of a saved parameter — even if they only say "scan the load time" or "what did rid 1015 give". To write or change an experiment class use add-experiment; for optimisers use add-optimiser.
+description: Run, queue and read back pytweezer experiments that already exist — the Experiments and Results tabs, submit/wait/run_local from a notebook, scans, the queue controls, recipes, reading a measurement back with Dataset (details in read-measurements) and getting or setting saved parameters. Use whenever the user wants to run, queue, submit, scan, resubmit, pause or terminate an experiment, save or use a recipe, load or plot a measurement or a rid, or read, set or look up the history of a saved parameter — even if they only say "scan the load time" or "what did rid 1015 give". To write or change an experiment class use add-experiment; for optimisers use add-optimiser.
 ---
 
 # Running experiments
@@ -17,8 +17,7 @@ scan axis (live from the manager's published points while running), and
 "Resubmit" reloads a run's arguments.
 
 ```python
-from pytweezer.experiment import LinearAxis, ListAxis, Scan, run_local
-from pytweezer.experiment.archive import fetch_measurement
+from pytweezer.experiment import Dataset, LinearAxis, ListAxis, Scan, run_local
 from pytweezer.experiment.client import ExperimentManagerClient, submit, wait
 from pytweezer.experiments.loading import LoadingCurve  # any experiment class
 
@@ -29,8 +28,8 @@ scan = Scan(
 )
 rid = submit(LoadingCurve, scan, shots=2, label="after realignment", pipeline="main")
 task = wait(rid)  # Task: status, error, h5_path
-m = fetch_measurement(rid)  # any PC; results=[...] to load a subset
-m.results["atom_number"], m.points["load_time"], m.arguments, m.constants
+ds = Dataset(rid)  # any PC; results=[...] to load a subset
+ds.results["atom_number"], ds.points["load_time"], ds.arguments, ds.constants
 
 m = run_local(LoadingCurve, scan)  # in-process, no queue, in memory
 m.status, m.attrs["error"]  # a failure is recorded, not raised
@@ -48,25 +47,9 @@ m.status, m.attrs["error"]  # a failure is recorded, not raised
   catalogues, recipes, tweezer layouts (`layouts`, `save_layout`,
   `delete_layout`; see tweezer-array) and saved parameters.
 
-For analysis, `Dataset` reads a file by rid (or path) on any PC:
-
-```python
-from pytweezer.experiment import Dataset, sequence_differences
-
-ds = Dataset(rid)  # root=... for another data dir, results=[...] for a subset
-ds.summarise()  # same text as the Results tab's metadata pane
-df = ds.get_data()  # "dataframe" (default) | "dict" | "array"
-ax = ds.plot_scan("atom_number")  # mean ± SEM over repetitions, stamped with the git commit
-seq = ds.motmaster_sequence(point, run=0)  # what MOTMaster ran: events, parameters, script text
-sequence_differences(seq, Dataset(1338).motmaster_sequence(0))  # where two runs differ; [] if identical
-```
-
-Rows are the points run, in run order: `index`, `repetition`, scanned
-arguments, `t_start`, `t_end`, then results (SI). The DataFrame drops array
-results; `get_dict` stacks them.
-
-Each measurement is `{data_root}/YYYY/MM/DD/{rid:06d}_{Class}.h5`. Read it
-with `Dataset` or `fetch_measurement`, never by path from another PC.
+**Reading a run back:** `Dataset(rid)` (any PC) gives its points, results, arguments
+and constants; `Dataset.find_runs(...)` lists rids. See read-measurements for the
+details; never read the h5 by path from another PC.
 
 ## Recipes
 
