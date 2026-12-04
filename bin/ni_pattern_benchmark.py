@@ -4,20 +4,18 @@ Run on the CaF PC (ph-bonesaw) while no experiment is running; from this PC,
 ``bin/ni_pattern_benchmark_remote.py`` copies it there, runs it and fetches the
 results.
 
-Channels: the aliases the CaF ``MERGE*`` scripts use, on MOTMaster's pattern
-boards, except coil and current channels (``coil``/``current`` in the name),
-the transport stage (``transport``) and the hardware file's safe-state
-channels. Data: analogue at 0 V (clipped into a channel's range), digital low,
-which is where every MOTMaster pattern starts, except a 10-tick pulse at tick
-0 on the trigger lines that start the slave card and the analogue cards. So a
-run triggers nothing but our own cards (and the DDS card's trigger input,
-which does nothing unless the DDS is armed).
+Channels: one per card, in ``HELD``: the trigger lines that start the slave
+card and the analogue card, and BXAOM1att. Each is held at the value every CaF
+``MERGE*`` script leaves it on, so a shot leaves the outputs where they were,
+except a 10-tick pulse at tick 0 on the trigger lines, which starts nothing but
+our own cards (and the DDS card's trigger input). Analogue write cost scales
+with samples, so ``--write-only-sizes`` stands in for more channels.
 
 Tasks are set up as MOTMaster does on this PC (``MoleculeMOTHardware.cs``,
 live branch): ``PXI1Slot4`` master exporting its clock on ``PFI4``; ``Dev1``
-slave clocked from ``PFI2`` and started on ``PFI6``; ``PXI1Slot2`` and
-``PXI1Slot7`` on their own clocks, started on ``PFI4``. Without ``--start``
-tasks are committed and written but never started, so no output changes.
+slave clocked from ``PFI2`` and started on ``PFI6``; ``PXI1Slot2`` on its own
+clock, started on ``PFI4``. Without ``--start`` tasks are committed and written
+but never started. The int16 rows and ``--write-only-sizes`` are never started.
 
 Stages (``all`` runs every one)::
 
@@ -33,7 +31,6 @@ Stages (``all`` runs every one)::
 """
 
 import argparse
-import glob
 import json
 import platform
 import re
@@ -48,8 +45,6 @@ from typing import Any
 import numpy as np
 
 HARDWARE_FILE = r"C:\ControlPrograms\EDMSuite\DAQ\MoleculeMOTHardware.cs"
-SCRIPTS = r"C:\ControlPrograms\EDMSuite\MoleculeMOTMasterScripts\MERGE*.cs"
-EXCLUDE = r"(?i)coil|current|transport"
 CLOCK_HZ = 100_000
 TRIGGER_PULSE_TICKS = 10
 
@@ -57,9 +52,34 @@ TRIGGER_PULSE_TICKS = 10
 MASTER = "PXI1Slot4"
 MASTER_CLOCK_EXPORT = "/PXI1Slot4/PFI4"
 SLAVES = {"Dev1": {"clock": "/Dev1/PFI2", "start": "/Dev1/PFI6"}}
-ANALOGUE_STARTS = {"PXI1Slot2": "/PXI1Slot2/PFI4", "PXI1Slot7": "/PXI1Slot7/PFI4"}
-#: Pulsed at tick 0: they start the slave and the analogue cards (and the DDS input).
+ANALOGUE_STARTS = {"PXI1Slot2": "/PXI1Slot2/PFI4"}
+#: Pulsed at tick 0: they start the slave and the analogue card (and the DDS input).
+#: The hardware file names both analogue start lines without saying which is
+#: wired to PXI1Slot2, so both are pulsed.
 TRIGGER_ALIASES = ("slavePatternCardTrigger", "aoPatternTrigger", "DDS_Analog_Trg")
+#: Every channel opened, at the value every CaF MERGE script ends it on.
+HELD = {
+    "slavePatternCardTrigger": False,
+    "aoPatternTrigger": False,
+    "DDS_Analog_Trg": False,
+    "BXAOM1att": 10.0,
+}
+#: The PCI-6534 runs hardware-timed output only on whole ports, and port 1 only
+#: with port 0, so its lines go out as these 16 lines, every line not in
+#: ``HELD`` low, as MOTMaster leaves them.
+WHOLE_PORTS = {"Dev1": "Dev1/port0:1"}
+LINES_PER_PORT = 8
+
+
+def port_bit(physical: str, whole_port: str) -> int:
+    """The bit of ``physical`` in a word written to ``whole_port``, or -1 if not in it."""
+    first, last = re.search(r"port(\d+)(?::(\d+))?$", whole_port).groups()
+    first, last = int(first), int(last or first)
+    port, line = map(int, re.search(r"port(\d+)/line(\d+)$", physical).groups())
+    if not first <= port <= last:
+        return -1
+    return LINES_PER_PORT * (port - first) + line
+
 
 CLOCK_TERMINAL = re.compile(r"/(PFI\d+|PXI_Trig\d+|PXI_Star\d*|PXIe_DStar\w+)$")
 
@@ -92,52 +112,48 @@ def _maybe(read: Callable[[], Any]) -> Any:
 
 @dataclass
 class Channels:
-    """Physical channels to open, by board: ``ao`` as ``(physical, volts)``, ``do`` as lines."""
+    """Physical channels to open, by board, each as ``(physical, held value)``."""
 
     ao: dict[str, list[tuple[str, float]]] = field(default_factory=dict)
-    do: dict[str, list[str]] = field(default_factory=dict)
+    do: dict[str, list[tuple[str, bool]]] = field(default_factory=dict)
     triggers: set[str] = field(default_factory=set)
-    skipped: dict[str, str] = field(default_factory=dict)
 
     def all_physical(self) -> list[str]:
-        ao = [p for chans in self.ao.values() for p, _ in chans]
-        return ao + [p for lines in self.do.values() for p in lines]
+        boards = [*self.ao.values(), *self.do.values()]
+        return [p for chans in boards for p, _ in chans]
 
 
-def used_aliases(scripts: str) -> set[str]:
-    words: set[str] = set()
-    for path in glob.glob(scripts):
-        words |= set(
-            re.findall(r'"([A-Za-z_]\w*)"', Path(path).read_text(errors="replace"))
-        )
-    return words
-
-
-def select_channels(hardware_file: str, scripts: str) -> Channels:
+def select_channels(hardware_file: str) -> Channels:
+    """``HELD``'s aliases, refusing any that is not on a pattern board or is out of range."""
     from pytweezer.drivers.ni_hardware_file import read_hardware_file
 
     hardware = read_hardware_file(hardware_file)
     pattern_devices = {address.strip("/") for address in hardware.pattern_boards}
-    wanted = used_aliases(scripts) | set(TRIGGER_ALIASES)
+    aliases = {alias.name: alias for alias in hardware.aliases}
     chosen = Channels()
-    for alias in hardware.aliases:
-        if alias.kind not in ("ao", "do") or alias.name not in wanted:
-            continue
-        device = alias.physical.split("/")[0] if alias.physical else ""
-        if device not in pattern_devices:
-            continue
-        if re.search(EXCLUDE, alias.name) or alias.name in hardware.safe_states:
-            chosen.skipped[alias.name] = alias.physical
-            continue
+    for name, value in HELD.items():
+        alias = aliases.get(name)
+        if alias is None or not alias.physical:
+            raise SystemExit(f"{name} is not in {hardware_file}")
+        device = alias.physical.split("/")[0]
+        if device not in pattern_devices or name in hardware.safe_states:
+            raise SystemExit(
+                f"{name} ({alias.physical}) is not a plain pattern channel"
+            )
         if alias.kind == "ao":
             low, high = alias.ao_range or (-10.0, 10.0)
-            chosen.ao.setdefault(device, []).append(
-                (alias.physical, min(max(0.0, low), high))
-            )
-        else:
-            chosen.do.setdefault(device, []).append(alias.physical)
-            if alias.name in TRIGGER_ALIASES:
+            if not low <= value <= high:
+                raise SystemExit(f"{name}: {value} V is outside {low}..{high} V")
+            chosen.ao.setdefault(device, []).append((alias.physical, float(value)))
+        elif alias.kind == "do":
+            port = WHOLE_PORTS.get(device)
+            if port is not None and port_bit(alias.physical, port) < 0:
+                raise SystemExit(f"{name} ({alias.physical}) is not on {port}")
+            chosen.do.setdefault(device, []).append((alias.physical, bool(value)))
+            if name in TRIGGER_ALIASES:
                 chosen.triggers.add(alias.physical)
+        else:
+            raise SystemExit(f"{name} is {alias.kind}, not an output")
     return chosen
 
 
@@ -152,12 +168,15 @@ def describe(channels: Channels, hardware_file: str) -> dict[str, Any]:
         },
         "do": {
             b: [
-                f"{names[p]} ({p}){' trigger' if p in channels.triggers else ''}"
-                for p in c
+                f"{names[p]} ({p}) {'high' if v else 'low'}"
+                + (" with a pulse at tick 0" if p in channels.triggers else "")
+                for p, v in c
             ]
             for b, c in channels.do.items()
         },
-        "not opened": {name: physical for name, physical in channels.skipped.items()},
+        "whole ports, other lines low": [
+            port for board, port in WHOLE_PORTS.items() if board in channels.do
+        ],
     }
 
 
@@ -266,15 +285,23 @@ class Arrangement:
                 sample_mode=AcquisitionType.FINITE,
                 samps_per_chan=self.n,
             )
+            # The buffer is otherwise sized by the first write, so committing
+            # before writing fails with -201025.
+            task.out_stream.output_buf_size = self.n
             if self.regenerate:
                 task.out_stream.regen_mode = RegenerationMode.ALLOW_REGENERATION
 
         for board, lines in self.channels.do.items():
             task = nidaqmx.Task(f"bench_do_{board}")
-            for line in lines:
+            if board in WHOLE_PORTS:
                 task.do_channels.add_do_chan(
-                    line, line_grouping=LineGrouping.CHAN_PER_LINE
+                    WHOLE_PORTS[board], line_grouping=LineGrouping.CHAN_FOR_ALL_LINES
                 )
+            else:
+                for line, _ in lines:
+                    task.do_channels.add_do_chan(
+                        line, line_grouping=LineGrouping.CHAN_PER_LINE
+                    )
             if board == MASTER:
                 finite(task)
                 task.export_signals.samp_clk_output_term = MASTER_CLOCK_EXPORT
@@ -305,6 +332,7 @@ class Arrangement:
         from nidaqmx.stream_writers import (
             AnalogMultiChannelWriter,
             AnalogUnscaledWriter,
+            DigitalSingleChannelWriter,
         )
 
         length = self.n - offset if length is None else length
@@ -324,12 +352,27 @@ class Arrangement:
                 ).write_many_sample(np.ascontiguousarray(data))
         for board, task in self.do.items():
             lines = self.channels.do[board]
-            data = np.zeros((len(lines), length), dtype=bool)
-            for row, line in zip(data, lines):
-                if line in self.channels.triggers and offset == 0:
-                    row[:TRIGGER_PULSE_TICKS] = True
             task.out_stream.relative_to = WriteRelativeTo.FIRST_SAMPLE
             task.out_stream.offset = offset
+            if board in WHOLE_PORTS:
+                bits = {
+                    line: 1 << port_bit(line, WHOLE_PORTS[board]) for line, _ in lines
+                }
+                word = np.full(
+                    length, sum(bits[line] for line, held in lines if held), np.uint32
+                )
+                for line, _ in lines:
+                    if line in self.channels.triggers and offset == 0:
+                        word[:TRIGGER_PULSE_TICKS] |= bits[line]
+                DigitalSingleChannelWriter(
+                    task.out_stream, auto_start=False
+                ).write_many_sample_port_uint32(word)
+                continue
+            data = np.zeros((len(lines), length), dtype=bool)
+            for row, (line, held) in zip(data, lines):
+                row[:] = held
+                if line in self.channels.triggers and offset == 0:
+                    row[:TRIGGER_PULSE_TICKS] = True
             task.write(data if len(lines) > 1 else data[0], auto_start=False)
 
     def run(self, into: dict[str, Any]) -> None:
@@ -367,14 +410,22 @@ class Arrangement:
 
 
 def lifecycle_stage(
-    channels: Channels, sizes: list[int], repeats: int, start: bool
+    channels: Channels,
+    sizes: list[int],
+    write_only_sizes: list[int],
+    repeats: int,
+    start: bool,
 ) -> list[dict[str, Any]]:
+    """Each size in float64 and int16; only float64 rows of ``sizes`` are ever started.
+
+    The int16 rows write zero codes, not the held values, so they must never run.
+    """
     rows = []
-    zero_in_range = all(v == 0.0 for chans in channels.ao.values() for _, v in chans)
-    for n in sizes:
-        for raw in (False, True) if zero_in_range else (False,):
+    for n in [*sizes, *write_only_sizes]:
+        for raw in (False, True):
+            started = start and not raw and n in sizes
             for _ in range(repeats):
-                rows.append(one_shot(channels, n, raw, start))
+                rows.append(one_shot(channels, n, raw, started))
     return rows
 
 
@@ -382,6 +433,7 @@ def one_shot(channels: Channels, n: int, raw: bool, start: bool) -> dict[str, An
     t: dict[str, Any] = {
         "ticks": n,
         "raw_int16": raw,
+        "started": start,
         "ao_channels": sum(len(c) for c in channels.ao.values()),
     }
     rig = Arrangement(channels, n)
@@ -463,11 +515,12 @@ def clocks_stage(channels: Channels) -> dict[str, Any]:
                 )
             else:
                 task.do_channels.add_do_chan(
-                    physical, line_grouping=LineGrouping.CHAN_PER_LINE
+                    physical, line_grouping=LineGrouping.CHAN_FOR_ALL_LINES
                 )
             task.timing.cfg_samp_clk_timing(
                 CLOCK_HZ, sample_mode=AcquisitionType.FINITE, samps_per_chan=1000
             )
+            task.out_stream.output_buf_size = 1000
             configure(task)
             task.control(TaskMode.TASK_COMMIT)
             return "ok"
@@ -477,7 +530,9 @@ def clocks_stage(channels: Channels) -> dict[str, Any]:
             task.close()
 
     cards = [(b, c[0][0], True) for b, c in channels.ao.items()]
-    cards += [(b, lines[0], False) for b, lines in channels.do.items()]
+    cards += [
+        (b, WHOLE_PORTS.get(b, lines[0][0]), False) for b, lines in channels.do.items()
+    ]
     for board, physical, analogue in cards:
         outcomes = {}
         for terminal in devices[board].terminals:
@@ -524,8 +579,9 @@ def summarise(results: dict[str, Any]) -> None:
                 for s in stages
                 if any(s in r for r in group)
             ]
+            started = "" if any(r["started"] for r in group) else ", not started"
             print(
-                f"lifecycle {n:>7} ticks {'int16' if raw else 'float64'} (ms): "
+                f"lifecycle {n:>7} ticks {'int16' if raw else 'float64'}{started} (ms): "
                 + ", ".join(parts)
             )
             for problem in {
@@ -555,10 +611,15 @@ def main() -> None:
         ),
     )
     parser.add_argument("--hardware-file", default=HARDWARE_FILE)
-    parser.add_argument(
-        "--scripts", default=SCRIPTS, help="glob of the scripts whose aliases to use"
-    )
     parser.add_argument("--sizes", type=int, nargs="+", default=[60_000, 400_000])
+    parser.add_argument(
+        "--write-only-sizes",
+        type=int,
+        nargs="+",
+        default=[3_200_000],
+        help="sizes whose lifecycle is timed but never started: one channel of "
+        "3.2M samples writes as much as 8 channels of 400k",
+    )
     parser.add_argument("--repeats", type=int, default=5)
     parser.add_argument(
         "--start", action="store_true", help="start tasks: drives the outputs"
@@ -569,7 +630,7 @@ def main() -> None:
     parser.add_argument("--out", default="ni_pattern_benchmark.json")
     args = parser.parse_args()
 
-    channels = select_channels(args.hardware_file, args.scripts)
+    channels = select_channels(args.hardware_file)
     if args.stage == "channels":
         print(json.dumps(describe(channels, args.hardware_file), indent=2))
         return
@@ -597,7 +658,7 @@ def main() -> None:
         results["clocks"] = clocks_stage(channels)
     if "lifecycle" in stages:
         results["lifecycle"] = lifecycle_stage(
-            channels, args.sizes, args.repeats, args.start
+            channels, args.sizes, args.write_only_sizes, args.repeats, args.start
         )
     if "keepalive" in stages:
         results["keepalive"] = (

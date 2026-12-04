@@ -1,0 +1,792 @@
+{
+  "host": "ph-bonesaw",
+  "when": "2026-12-04 07:52:01",
+  "args": {
+    "stage": "all",
+    "hardware_file": "C:\\ControlPrograms\\EDMSuite\\DAQ\\MoleculeMOTHardware.cs",
+    "sizes": [
+      60000,
+      400000
+    ],
+    "write_only_sizes": [
+      3200000
+    ],
+    "repeats": 5,
+    "start": false,
+    "yes": false,
+    "out": "C:\\Users\\cafmot\\ni_pattern_benchmark\\ph-bonesaw_all_20261204_075159.json"
+  },
+  "channels": {
+    "ao": {
+      "PXI1Slot2": [
+        "BXAOM1att (PXI1Slot2/ao1) 10 V"
+      ]
+    },
+    "do": {
+      "PXI1Slot4": [
+        "slavePatternCardTrigger (PXI1Slot4/port0/line0) low with a pulse at tick 0",
+        "DDS_Analog_Trg (PXI1Slot4/port0/line2) low with a pulse at tick 0"
+      ],
+      "Dev1": [
+        "aoPatternTrigger (Dev1/port1/line0) low with a pulse at tick 0"
+      ]
+    },
+    "whole ports, other lines low": [
+      "Dev1/port0:1"
+    ]
+  },
+  "inventory": {
+    "Dev1": {
+      "product_type": "PCI-6534",
+      "ao_channels": 0,
+      "do_lines": 36,
+      "ao_max_rate": "unavailable (-200197: Device does not support this property.)",
+      "do_max_rate": 20000000.0,
+      "clock_terminals": [
+        "/Dev1/PFI0",
+        "/Dev1/PFI1",
+        "/Dev1/PFI2",
+        "/Dev1/PFI3",
+        "/Dev1/PFI4",
+        "/Dev1/PFI5",
+        "/Dev1/PFI6",
+        "/Dev1/PFI7"
+      ],
+      "opened_by_benchmark": [
+        "Dev1/port1/line0"
+      ]
+    },
+    "Dev2": {
+      "product_type": "USB-6009",
+      "ao_channels": 2,
+      "do_lines": 12,
+      "ao_max_rate": "unavailable (-200197: Device does not support this property.)",
+      "do_max_rate": "unavailable (-200197: Device does not support this property.)",
+      "clock_terminals": [
+        "/Dev2/PFI0"
+      ],
+      "opened_by_benchmark": []
+    },
+    "Dev3": {
+      "product_type": "USB-6008",
+      "ao_channels": 2,
+      "do_lines": 12,
+      "ao_max_rate": "unavailable (-200197: Device does not support this property.)",
+      "do_max_rate": "unavailable (-200197: Device does not support this property.)",
+      "clock_terminals": [
+        "/Dev3/PFI0"
+      ],
+      "opened_by_benchmark": []
+    },
+    "PXI1Slot2": {
+      "product_type": "PXIe-6738",
+      "ao_channels": 32,
+      "do_lines": 10,
+      "ao_max_rate": 1000000.0,
+      "do_max_rate": 10000000.0,
+      "clock_terminals": [
+        "/PXI1Slot2/PFI0",
+        "/PXI1Slot2/PFI1",
+        "/PXI1Slot2/PFI2",
+        "/PXI1Slot2/PFI3",
+        "/PXI1Slot2/PFI4",
+        "/PXI1Slot2/PFI5",
+        "/PXI1Slot2/PFI6",
+        "/PXI1Slot2/PFI7",
+        "/PXI1Slot2/PXI_Trig0",
+        "/PXI1Slot2/PXI_Trig1",
+        "/PXI1Slot2/PXI_Trig2",
+        "/PXI1Slot2/PXI_Trig3",
+        "/PXI1Slot2/PXI_Trig4",
+        "/PXI1Slot2/PXI_Trig5",
+        "/PXI1Slot2/PXI_Trig6",
+        "/PXI1Slot2/PXI_Trig7",
+        "/PXI1Slot2/PXI_Star",
+        "/PXI1Slot2/PXIe_DStarA",
+        "/PXI1Slot2/PXIe_DStarB",
+        "/PXI1Slot2/PXIe_DStarC"
+      ],
+      "opened_by_benchmark": [
+        "PXI1Slot2/ao1"
+      ]
+    },
+    "PXI1Slot3": {
+      "product_type": "PXIe-6341",
+      "ao_channels": 2,
+      "do_lines": 24,
+      "ao_max_rate": 917431.1926605505,
+      "do_max_rate": 1000000.0,
+      "clock_terminals": [
+        "/PXI1Slot3/PFI0",
+        "/PXI1Slot3/PFI1",
+        "/PXI1Slot3/PFI2",
+        "/PXI1Slot3/PFI3",
+        "/PXI1Slot3/PFI4",
+        "/PXI1Slot3/PFI5",
+        "/PXI1Slot3/PFI6",
+        "/PXI1Slot3/PFI7",
+        "/PXI1Slot3/PFI8",
+        "/PXI1Slot3/PFI9",
+        "/PXI1Slot3/PFI10",
+        "/PXI1Slot3/PFI11",
+        "/PXI1Slot3/PFI12",
+        "/PXI1Slot3/PFI13",
+        "/PXI1Slot3/PFI14",
+        "/PXI1Slot3/PFI15",
+        "/PXI1Slot3/PXI_Trig0",
+        "/PXI1Slot3/PXI_Trig1",
+        "/PXI1Slot3/PXI_Trig2",
+        "/PXI1Slot3/PXI_Trig3",
+        "/PXI1Slot3/PXI_Trig4",
+        "/PXI1Slot3/PXI_Trig5",
+        "/PXI1Slot3/PXI_Trig6",
+        "/PXI1Slot3/PXI_Trig7",
+        "/PXI1Slot3/PXI_Star",
+        "/PXI1Slot3/PXIe_DStarA",
+        "/PXI1Slot3/PXIe_DStarB",
+        "/PXI1Slot3/PXIe_DStarC"
+      ],
+      "opened_by_benchmark": []
+    },
+    "PXI1Slot4": {
+      "product_type": "PXIe-6535",
+      "ao_channels": 0,
+      "do_lines": 38,
+      "ao_max_rate": "unavailable (-200197: Device does not support this property.)",
+      "do_max_rate": 10000000.0,
+      "clock_terminals": [
+        "/PXI1Slot4/PFI0",
+        "/PXI1Slot4/PFI1",
+        "/PXI1Slot4/PFI2",
+        "/PXI1Slot4/PFI3",
+        "/PXI1Slot4/PFI4",
+        "/PXI1Slot4/PFI5",
+        "/PXI1Slot4/PXI_Trig0",
+        "/PXI1Slot4/PXI_Trig1",
+        "/PXI1Slot4/PXI_Trig2",
+        "/PXI1Slot4/PXI_Trig3",
+        "/PXI1Slot4/PXI_Trig4",
+        "/PXI1Slot4/PXI_Trig5",
+        "/PXI1Slot4/PXI_Trig6",
+        "/PXI1Slot4/PXI_Trig7"
+      ],
+      "opened_by_benchmark": [
+        "PXI1Slot4/port0/line0",
+        "PXI1Slot4/port0/line2"
+      ]
+    },
+    "PXI1Slot6": {
+      "product_type": "PXI-6229",
+      "ao_channels": 4,
+      "do_lines": 48,
+      "ao_max_rate": 833333.3333333334,
+      "do_max_rate": 1000000.0,
+      "clock_terminals": [
+        "/PXI1Slot6/PFI0",
+        "/PXI1Slot6/PFI1",
+        "/PXI1Slot6/PFI2",
+        "/PXI1Slot6/PFI3",
+        "/PXI1Slot6/PFI4",
+        "/PXI1Slot6/PFI5",
+        "/PXI1Slot6/PFI6",
+        "/PXI1Slot6/PFI7",
+        "/PXI1Slot6/PFI8",
+        "/PXI1Slot6/PFI9",
+        "/PXI1Slot6/PFI10",
+        "/PXI1Slot6/PFI11",
+        "/PXI1Slot6/PFI12",
+        "/PXI1Slot6/PFI13",
+        "/PXI1Slot6/PFI14",
+        "/PXI1Slot6/PFI15",
+        "/PXI1Slot6/PXI_Trig0",
+        "/PXI1Slot6/PXI_Trig1",
+        "/PXI1Slot6/PXI_Trig2",
+        "/PXI1Slot6/PXI_Trig3",
+        "/PXI1Slot6/PXI_Trig4",
+        "/PXI1Slot6/PXI_Trig5",
+        "/PXI1Slot6/PXI_Trig6",
+        "/PXI1Slot6/PXI_Trig7",
+        "/PXI1Slot6/PXI_Star"
+      ],
+      "opened_by_benchmark": []
+    },
+    "PXI1Slot7": {
+      "product_type": "PXIe-6738",
+      "ao_channels": 32,
+      "do_lines": 10,
+      "ao_max_rate": 1000000.0,
+      "do_max_rate": 10000000.0,
+      "clock_terminals": [
+        "/PXI1Slot7/PFI0",
+        "/PXI1Slot7/PFI1",
+        "/PXI1Slot7/PFI2",
+        "/PXI1Slot7/PFI3",
+        "/PXI1Slot7/PFI4",
+        "/PXI1Slot7/PFI5",
+        "/PXI1Slot7/PFI6",
+        "/PXI1Slot7/PFI7",
+        "/PXI1Slot7/PXI_Trig0",
+        "/PXI1Slot7/PXI_Trig1",
+        "/PXI1Slot7/PXI_Trig2",
+        "/PXI1Slot7/PXI_Trig3",
+        "/PXI1Slot7/PXI_Trig4",
+        "/PXI1Slot7/PXI_Trig5",
+        "/PXI1Slot7/PXI_Trig6",
+        "/PXI1Slot7/PXI_Trig7",
+        "/PXI1Slot7/PXI_Star",
+        "/PXI1Slot7/PXIe_DStarA",
+        "/PXI1Slot7/PXIe_DStarB",
+        "/PXI1Slot7/PXIe_DStarC"
+      ],
+      "opened_by_benchmark": []
+    },
+    "PXI1Slot8": {
+      "product_type": "PXI-6221",
+      "ao_channels": 2,
+      "do_lines": 24,
+      "ao_max_rate": 833333.3333333334,
+      "do_max_rate": 1000000.0,
+      "clock_terminals": [
+        "/PXI1Slot8/PFI0",
+        "/PXI1Slot8/PFI1",
+        "/PXI1Slot8/PFI2",
+        "/PXI1Slot8/PFI3",
+        "/PXI1Slot8/PFI4",
+        "/PXI1Slot8/PFI5",
+        "/PXI1Slot8/PFI6",
+        "/PXI1Slot8/PFI7",
+        "/PXI1Slot8/PFI8",
+        "/PXI1Slot8/PFI9",
+        "/PXI1Slot8/PFI10",
+        "/PXI1Slot8/PFI11",
+        "/PXI1Slot8/PFI12",
+        "/PXI1Slot8/PFI13",
+        "/PXI1Slot8/PFI14",
+        "/PXI1Slot8/PFI15",
+        "/PXI1Slot8/PXI_Trig0",
+        "/PXI1Slot8/PXI_Trig1",
+        "/PXI1Slot8/PXI_Trig2",
+        "/PXI1Slot8/PXI_Trig3",
+        "/PXI1Slot8/PXI_Trig4",
+        "/PXI1Slot8/PXI_Trig5",
+        "/PXI1Slot8/PXI_Trig6",
+        "/PXI1Slot8/PXI_Trig7",
+        "/PXI1Slot8/PXI_Star"
+      ],
+      "opened_by_benchmark": []
+    }
+  },
+  "compile": [
+    {
+      "ticks": 60000,
+      "ao_channels": 8,
+      "dense_ao_s": 0.0018995000282302499,
+      "find_changes_s": 0.0006316000362858176,
+      "sha256_events_s": 0.0004323000321164727,
+      "dense_ao_mb": 3.84,
+      "change_only_samples": 18790,
+      "change_only_mb": 1.20256
+    },
+    {
+      "ticks": 60000,
+      "ao_channels": 16,
+      "dense_ao_s": 0.004404200008139014,
+      "find_changes_s": 0.001838300027884543,
+      "sha256_events_s": 0.000775999971665442,
+      "dense_ao_mb": 7.68,
+      "change_only_samples": 32244,
+      "change_only_mb": 4.127232
+    },
+    {
+      "ticks": 60000,
+      "ao_channels": 32,
+      "dense_ao_s": 0.009173600003123283,
+      "find_changes_s": 0.0029947999864816666,
+      "sha256_events_s": 0.0016093000303953886,
+      "dense_ao_mb": 15.36,
+      "change_only_samples": 45069,
+      "change_only_mb": 11.537664
+    },
+    {
+      "ticks": 400000,
+      "ao_channels": 8,
+      "dense_ao_s": 0.010134699987247586,
+      "find_changes_s": 0.0052062999457120895,
+      "sha256_events_s": 0.0004016000311821699,
+      "dense_ao_mb": 25.6,
+      "change_only_samples": 24154,
+      "change_only_mb": 1.545856
+    },
+    {
+      "ticks": 400000,
+      "ao_channels": 16,
+      "dense_ao_s": 0.017059499979950488,
+      "find_changes_s": 0.00935940002091229,
+      "sha256_events_s": 0.0006608999101445079,
+      "dense_ao_mb": 51.2,
+      "change_only_samples": 43723,
+      "change_only_mb": 5.596544
+    },
+    {
+      "ticks": 400000,
+      "ao_channels": 32,
+      "dense_ao_s": 0.030106700025498867,
+      "find_changes_s": 0.014798399992287159,
+      "sha256_events_s": 0.0012492999667301774,
+      "dense_ao_mb": 102.4,
+      "change_only_samples": 82141,
+      "change_only_mb": 21.028096
+    }
+  ],
+  "clocks": {
+    "PXI1Slot2": {
+      "sample clock <- /PXI1Slot2/PFI0": "ok",
+      "sample clock <- /PXI1Slot2/PFI1": "ok",
+      "sample clock <- /PXI1Slot2/PFI2": "ok",
+      "sample clock <- /PXI1Slot2/PFI3": "ok",
+      "sample clock <- /PXI1Slot2/PFI4": "ok",
+      "sample clock <- /PXI1Slot2/PFI5": "ok",
+      "sample clock <- /PXI1Slot2/PFI6": "ok",
+      "sample clock <- /PXI1Slot2/PFI7": "ok",
+      "sample clock <- /PXI1Slot2/PXI_Trig0": "ok",
+      "sample clock <- /PXI1Slot2/PXI_Trig1": "ok",
+      "sample clock <- /PXI1Slot2/PXI_Trig2": "ok",
+      "sample clock <- /PXI1Slot2/PXI_Trig3": "ok",
+      "sample clock <- /PXI1Slot2/PXI_Trig4": "ok",
+      "sample clock <- /PXI1Slot2/PXI_Trig5": "ok",
+      "sample clock <- /PXI1Slot2/PXI_Trig6": "ok",
+      "sample clock <- /PXI1Slot2/PXI_Trig7": "ok",
+      "sample clock <- /PXI1Slot2/PXI_Star": "ok",
+      "sample clock <- /PXI1Slot2/PXIe_DStarA": "ok",
+      "sample clock <- /PXI1Slot2/PXIe_DStarB": "ok",
+      "sample clock <- /PXI1Slot2/PXIe_DStarC": "-89136: Specified route cannot be satisfied, because the hardware does not support it.",
+      "reference <- PXI_Clk10": "-89136: Specified route cannot be satisfied, because the hardware does not support it.",
+      "reference <- PXIe_Clk100": "ok"
+    },
+    "PXI1Slot4": {
+      "sample clock <- /PXI1Slot4/PFI0": "-89136: Specified route cannot be satisfied, because the hardware does not support it.",
+      "sample clock <- /PXI1Slot4/PFI1": "-89136: Specified route cannot be satisfied, because the hardware does not support it.",
+      "sample clock <- /PXI1Slot4/PFI2": "-89136: Specified route cannot be satisfied, because the hardware does not support it.",
+      "sample clock <- /PXI1Slot4/PFI3": "-89136: Specified route cannot be satisfied, because the hardware does not support it.",
+      "sample clock <- /PXI1Slot4/PFI4": "ok",
+      "sample clock <- /PXI1Slot4/PFI5": "-89136: Specified route cannot be satisfied, because the hardware does not support it.",
+      "sample clock <- /PXI1Slot4/PXI_Trig0": "-89136: Specified route cannot be satisfied, because the hardware does not support it.",
+      "sample clock <- /PXI1Slot4/PXI_Trig1": "-89136: Specified route cannot be satisfied, because the hardware does not support it.",
+      "sample clock <- /PXI1Slot4/PXI_Trig2": "-89136: Specified route cannot be satisfied, because the hardware does not support it.",
+      "sample clock <- /PXI1Slot4/PXI_Trig3": "-89136: Specified route cannot be satisfied, because the hardware does not support it.",
+      "sample clock <- /PXI1Slot4/PXI_Trig4": "-89136: Specified route cannot be satisfied, because the hardware does not support it.",
+      "sample clock <- /PXI1Slot4/PXI_Trig5": "-89136: Specified route cannot be satisfied, because the hardware does not support it.",
+      "sample clock <- /PXI1Slot4/PXI_Trig6": "-89136: Specified route cannot be satisfied, because the hardware does not support it.",
+      "sample clock <- /PXI1Slot4/PXI_Trig7": "ok",
+      "reference <- PXI_Clk10": "-200452: Specified property is not supported by the device or is not applicable to the task.",
+      "reference <- PXIe_Clk100": "-200452: Specified property is not supported by the device or is not applicable to the task."
+    },
+    "Dev1": {
+      "sample clock <- /Dev1/PFI0": "-89136: Specified route cannot be satisfied, because the hardware does not support it.",
+      "sample clock <- /Dev1/PFI1": "-89136: Specified route cannot be satisfied, because the hardware does not support it.",
+      "sample clock <- /Dev1/PFI2": "ok",
+      "sample clock <- /Dev1/PFI3": "-89136: Specified route cannot be satisfied, because the hardware does not support it.",
+      "sample clock <- /Dev1/PFI4": "-89136: Specified route cannot be satisfied, because the hardware does not support it.",
+      "sample clock <- /Dev1/PFI5": "-89136: Specified route cannot be satisfied, because the hardware does not support it.",
+      "sample clock <- /Dev1/PFI6": "ok",
+      "sample clock <- /Dev1/PFI7": "-89136: Specified route cannot be satisfied, because the hardware does not support it.",
+      "reference <- PXI_Clk10": "-200452: Specified property is not supported by the device or is not applicable to the task.",
+      "reference <- PXIe_Clk100": "-200452: Specified property is not supported by the device or is not applicable to the task."
+    }
+  },
+  "lifecycle": [
+    {
+      "ticks": 60000,
+      "raw_int16": false,
+      "started": false,
+      "ao_channels": 1,
+      "create_configure_s": 0.005008999956771731,
+      "commit_s": 0.011966700083576143,
+      "write_s": 0.24114870000630617,
+      "ao_onboard_buffer": {
+        "PXI1Slot2": 65535
+      },
+      "close_s": 0.03464290010742843
+    },
+    {
+      "ticks": 60000,
+      "raw_int16": false,
+      "started": false,
+      "ao_channels": 1,
+      "create_configure_s": 0.005066100042313337,
+      "commit_s": 0.008274500025436282,
+      "write_s": 0.007105199969373643,
+      "ao_onboard_buffer": {
+        "PXI1Slot2": 65535
+      },
+      "close_s": 0.004876499995589256
+    },
+    {
+      "ticks": 60000,
+      "raw_int16": false,
+      "started": false,
+      "ao_channels": 1,
+      "create_configure_s": 0.004628000082448125,
+      "commit_s": 0.0071137999184429646,
+      "write_s": 0.013363300007767975,
+      "ao_onboard_buffer": {
+        "PXI1Slot2": 65535
+      },
+      "close_s": 0.006657300051301718
+    },
+    {
+      "ticks": 60000,
+      "raw_int16": false,
+      "started": false,
+      "ao_channels": 1,
+      "create_configure_s": 0.0044166999869048595,
+      "commit_s": 0.008617400075308979,
+      "write_s": 0.011003100080415606,
+      "ao_onboard_buffer": {
+        "PXI1Slot2": 65535
+      },
+      "close_s": 0.012984200031496584
+    },
+    {
+      "ticks": 60000,
+      "raw_int16": false,
+      "started": false,
+      "ao_channels": 1,
+      "create_configure_s": 0.0062117999186739326,
+      "commit_s": 0.008717100019566715,
+      "write_s": 0.016019999980926514,
+      "ao_onboard_buffer": {
+        "PXI1Slot2": 65535
+      },
+      "close_s": 0.005689000012353063
+    },
+    {
+      "ticks": 60000,
+      "raw_int16": true,
+      "started": false,
+      "ao_channels": 1,
+      "create_configure_s": 0.00644060003105551,
+      "commit_s": 0.011001300066709518,
+      "write_s": 0.0068304999731481075,
+      "ao_onboard_buffer": {
+        "PXI1Slot2": 65535
+      },
+      "close_s": 0.005831200047396123
+    },
+    {
+      "ticks": 60000,
+      "raw_int16": true,
+      "started": false,
+      "ao_channels": 1,
+      "create_configure_s": 0.005104299983941019,
+      "commit_s": 0.0067909000208601356,
+      "write_s": 0.012828000006265938,
+      "ao_onboard_buffer": {
+        "PXI1Slot2": 65535
+      },
+      "close_s": 0.002208300051279366
+    },
+    {
+      "ticks": 60000,
+      "raw_int16": true,
+      "started": false,
+      "ao_channels": 1,
+      "create_configure_s": 0.004182599950581789,
+      "commit_s": 0.010197600000537932,
+      "write_s": 0.013594399904832244,
+      "ao_onboard_buffer": {
+        "PXI1Slot2": 65535
+      },
+      "close_s": 0.012970499927178025
+    },
+    {
+      "ticks": 60000,
+      "raw_int16": true,
+      "started": false,
+      "ao_channels": 1,
+      "create_configure_s": 0.005379499983973801,
+      "commit_s": 0.034044899977743626,
+      "write_s": 0.00854579999577254,
+      "ao_onboard_buffer": {
+        "PXI1Slot2": 65535
+      },
+      "close_s": 0.006190999993123114
+    },
+    {
+      "ticks": 60000,
+      "raw_int16": true,
+      "started": false,
+      "ao_channels": 1,
+      "create_configure_s": 0.004791200044564903,
+      "commit_s": 0.008308299933560193,
+      "write_s": 0.011001899954862893,
+      "ao_onboard_buffer": {
+        "PXI1Slot2": 65535
+      },
+      "close_s": 0.002801000024192035
+    },
+    {
+      "ticks": 400000,
+      "raw_int16": false,
+      "started": false,
+      "ao_channels": 1,
+      "create_configure_s": 0.005438999971374869,
+      "commit_s": 0.014896000036969781,
+      "write_s": 0.012982600019313395,
+      "ao_onboard_buffer": {
+        "PXI1Slot2": 65535
+      },
+      "close_s": 0.003454799996688962
+    },
+    {
+      "ticks": 400000,
+      "raw_int16": false,
+      "started": false,
+      "ao_channels": 1,
+      "create_configure_s": 0.0049860000144690275,
+      "commit_s": 0.013772499980404973,
+      "write_s": 0.02392950002104044,
+      "ao_onboard_buffer": {
+        "PXI1Slot2": 65535
+      },
+      "close_s": 0.0031289999606087804
+    },
+    {
+      "ticks": 400000,
+      "raw_int16": false,
+      "started": false,
+      "ao_channels": 1,
+      "create_configure_s": 0.00585959991440177,
+      "commit_s": 0.012500000069849193,
+      "write_s": 0.023934399941936135,
+      "ao_onboard_buffer": {
+        "PXI1Slot2": 65535
+      },
+      "close_s": 0.0100662000477314
+    },
+    {
+      "ticks": 400000,
+      "raw_int16": false,
+      "started": false,
+      "ao_channels": 1,
+      "create_configure_s": 0.005098199937492609,
+      "commit_s": 0.012456699972972274,
+      "write_s": 0.018545700004324317,
+      "ao_onboard_buffer": {
+        "PXI1Slot2": 65535
+      },
+      "close_s": 0.0029522000113502145
+    },
+    {
+      "ticks": 400000,
+      "raw_int16": false,
+      "started": false,
+      "ao_channels": 1,
+      "create_configure_s": 0.004578900057822466,
+      "commit_s": 0.01042750000488013,
+      "write_s": 0.012277400004677474,
+      "ao_onboard_buffer": {
+        "PXI1Slot2": 65535
+      },
+      "close_s": 0.0026298000011593103
+    },
+    {
+      "ticks": 400000,
+      "raw_int16": true,
+      "started": false,
+      "ao_channels": 1,
+      "create_configure_s": 0.004243299947120249,
+      "commit_s": 0.014739200007170439,
+      "write_s": 0.02471879997756332,
+      "ao_onboard_buffer": {
+        "PXI1Slot2": 65535
+      },
+      "close_s": 0.005520200007595122
+    },
+    {
+      "ticks": 400000,
+      "raw_int16": true,
+      "started": false,
+      "ao_channels": 1,
+      "create_configure_s": 0.004731999943032861,
+      "commit_s": 0.012613200000487268,
+      "write_s": 0.022983600036241114,
+      "ao_onboard_buffer": {
+        "PXI1Slot2": 65535
+      },
+      "close_s": 0.0026233000680804253
+    },
+    {
+      "ticks": 400000,
+      "raw_int16": true,
+      "started": false,
+      "ao_channels": 1,
+      "create_configure_s": 0.004355699988082051,
+      "commit_s": 0.010505500016734004,
+      "write_s": 0.013496799976564944,
+      "ao_onboard_buffer": {
+        "PXI1Slot2": 65535
+      },
+      "close_s": 0.005708100041374564
+    },
+    {
+      "ticks": 400000,
+      "raw_int16": true,
+      "started": false,
+      "ao_channels": 1,
+      "create_configure_s": 0.004976399941369891,
+      "commit_s": 0.01722979999613017,
+      "write_s": 0.017443299992009997,
+      "ao_onboard_buffer": {
+        "PXI1Slot2": 65535
+      },
+      "close_s": 0.002926000044681132
+    },
+    {
+      "ticks": 400000,
+      "raw_int16": true,
+      "started": false,
+      "ao_channels": 1,
+      "create_configure_s": 0.004607499926351011,
+      "commit_s": 0.010786700062453747,
+      "write_s": 0.01372099993750453,
+      "ao_onboard_buffer": {
+        "PXI1Slot2": 65535
+      },
+      "close_s": 0.002661400008946657
+    },
+    {
+      "ticks": 3200000,
+      "raw_int16": false,
+      "started": false,
+      "ao_channels": 1,
+      "create_configure_s": 0.004447599989362061,
+      "commit_s": 0.0740419999929145,
+      "write_s": 0.08787409996148199,
+      "ao_onboard_buffer": {
+        "PXI1Slot2": 65535
+      },
+      "close_s": 0.04457259993068874
+    },
+    {
+      "ticks": 3200000,
+      "raw_int16": false,
+      "started": false,
+      "ao_channels": 1,
+      "create_configure_s": 0.005322200013324618,
+      "commit_s": 0.06278899998869747,
+      "write_s": 0.1020883999299258,
+      "ao_onboard_buffer": {
+        "PXI1Slot2": 65535
+      },
+      "close_s": 0.05103530001360923
+    },
+    {
+      "ticks": 3200000,
+      "raw_int16": false,
+      "started": false,
+      "ao_channels": 1,
+      "create_configure_s": 0.004421400022692978,
+      "commit_s": 0.05637550004757941,
+      "write_s": 0.11510399996768683,
+      "ao_onboard_buffer": {
+        "PXI1Slot2": 65535
+      },
+      "close_s": 0.01822369999717921
+    },
+    {
+      "ticks": 3200000,
+      "raw_int16": false,
+      "started": false,
+      "ao_channels": 1,
+      "create_configure_s": 0.0053937999764457345,
+      "commit_s": 0.054756700061261654,
+      "write_s": 0.09691309998743236,
+      "ao_onboard_buffer": {
+        "PXI1Slot2": 65535
+      },
+      "close_s": 0.019892500014975667
+    },
+    {
+      "ticks": 3200000,
+      "raw_int16": false,
+      "started": false,
+      "ao_channels": 1,
+      "create_configure_s": 0.005176700069569051,
+      "commit_s": 0.05372920003719628,
+      "write_s": 0.08314130001235753,
+      "ao_onboard_buffer": {
+        "PXI1Slot2": 65535
+      },
+      "close_s": 0.02043460006825626
+    },
+    {
+      "ticks": 3200000,
+      "raw_int16": true,
+      "started": false,
+      "ao_channels": 1,
+      "create_configure_s": 0.004516300046816468,
+      "commit_s": 0.058804200030863285,
+      "write_s": 0.08207690005656332,
+      "ao_onboard_buffer": {
+        "PXI1Slot2": 65535
+      },
+      "close_s": 0.004835700034163892
+    },
+    {
+      "ticks": 3200000,
+      "raw_int16": true,
+      "started": false,
+      "ao_channels": 1,
+      "create_configure_s": 0.0040330999763682485,
+      "commit_s": 0.05447180010378361,
+      "write_s": 0.08509559999220073,
+      "ao_onboard_buffer": {
+        "PXI1Slot2": 65535
+      },
+      "close_s": 0.026477299979887903
+    },
+    {
+      "ticks": 3200000,
+      "raw_int16": true,
+      "started": false,
+      "ao_channels": 1,
+      "create_configure_s": 0.004647500114515424,
+      "commit_s": 0.051712999935261905,
+      "write_s": 0.0803598000202328,
+      "ao_onboard_buffer": {
+        "PXI1Slot2": 65535
+      },
+      "close_s": 0.038192100008018315
+    },
+    {
+      "ticks": 3200000,
+      "raw_int16": true,
+      "started": false,
+      "ao_channels": 1,
+      "create_configure_s": 0.004091200069524348,
+      "commit_s": 0.050885100034065545,
+      "write_s": 0.08541429997421801,
+      "ao_onboard_buffer": {
+        "PXI1Slot2": 65535
+      },
+      "close_s": 0.019825200084596872
+    },
+    {
+      "ticks": 3200000,
+      "raw_int16": true,
+      "started": false,
+      "ao_channels": 1,
+      "create_configure_s": 0.005161999957635999,
+      "commit_s": 0.05279220000375062,
+      "write_s": 0.08545739995315671,
+      "ao_onboard_buffer": {
+        "PXI1Slot2": 65535
+      },
+      "close_s": 0.008979100035503507
+    }
+  ],
+  "keepalive": {
+    "skipped": "needs --start"
+  }
+}
