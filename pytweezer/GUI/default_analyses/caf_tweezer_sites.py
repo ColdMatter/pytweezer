@@ -213,9 +213,14 @@ class CafTweezerSitesView(ComputedAnalysisView):
         self._overlays.append((plot, item))
 
     def _show_trap_plane(self, a: SiteAnalysis) -> None:
-        x0, x1, y0, y1 = a.trap_plane_extent
-        self.trap_image.setImage(a.trap_plane, levels=(0, 1))
-        self.trap_image.setRect(pg.QtCore.QRectF(x0, y0, x1 - x0, y1 - y0))
+        if a.trap_plane is None:
+            self.trap_image.clear()
+            self.trap_plot.setTitle("Traps (simulation recorded at the end of the run)")
+        else:
+            x0, x1, y0, y1 = a.trap_plane_extent
+            self.trap_image.setImage(a.trap_plane, levels=(0, 1))
+            self.trap_image.setRect(pg.QtCore.QRectF(x0, y0, x1 - x0, y1 - y0))
+            self.trap_plot.setTitle("Simulated trap plane")
         for k, (x, y) in enumerate(a.traps_um):
             self._overlay(
                 self.trap_plot,

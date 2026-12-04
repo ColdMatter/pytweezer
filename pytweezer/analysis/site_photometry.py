@@ -7,6 +7,13 @@ the same frame, a grid at least ``aperture + ring_outer`` from every site and
 ``ring_outer`` from the edge, gives the frame's noise: a site's score ``z`` is
 its signal less the empty positions' mean, over their standard deviation.
 Positions are ``(y, x)`` pixels; a site is measured about the pixel nearest it.
+
+:func:`fit_array_offset` moves a whole array of sites by the one whole-pixel
+shift that puts the most of this signal on them. It keeps the shift only if
+that signal clears :data:`OFFSET_MIN_Z` noise widths, far beyond the best of
+the couple of hundred shifts it tries on a frame with no spots, and beats the
+unshifted sites by :data:`OFFSET_MIN_GAIN_Z` noise widths of the difference,
+so noise does not move sites that sit on their spots.
 """
 
 from dataclasses import dataclass
@@ -16,6 +23,10 @@ from scipy import signal
 
 #: Random sets of empty positions drawn to estimate the combined score's chance level.
 RANDOM_SETS = 2000
+#: Noise widths the summed signal at fitted sites must clear for the offset to count.
+OFFSET_MIN_Z = 5.0
+#: Noise widths by which a shift must beat the unshifted sites to be kept.
+OFFSET_MIN_GAIN_Z = 3.0
 
 
 @dataclass(frozen=True)
@@ -27,12 +38,14 @@ class SiteScores:
         z: ``(shots, sites)`` score at each site.
         empty_z: ``(shots, empty)`` score at each empty position.
         empty: ``(empty, 2)`` the empty positions, ``(y, x)``.
+        empty_counts: ``(shots, empty)`` signal at each empty position.
     """
 
     counts: np.ndarray
     z: np.ndarray
     empty_z: np.ndarray
     empty: np.ndarray
+    empty_counts: np.ndarray
 
     def combined(self) -> np.ndarray:
         """Per shot, the sites' scores summed and scaled to unit variance for independent sites."""
@@ -150,6 +163,7 @@ def score_sites(
         z=(counts - mean) / sd,
         empty_z=(noise - mean) / sd,
         empty=empty,
+        empty_counts=noise,
     )
 
 
@@ -188,3 +202,56 @@ def sites_inside(sites, shape: tuple[int, int], ring_outer: float) -> np.ndarray
             f"{shape[1]}×{shape[0]} px image"
         )
     return pixels
+
+
+def fit_array_offset(
+    frame: np.ndarray,
+    sites: np.ndarray,
+    aperture: float,
+    ring_inner: float,
+    ring_outer: float,
+    search_radius: int,
+) -> tuple[int, int] | None:
+    """The whole-pixel ``(dy, dx)`` that puts the most light on ``sites`` in ``frame``.
+
+    Every shift up to ``search_radius`` along each axis that keeps the sites'
+    rings on the frame is tried. The best is returned only if the sites' summed
+    signal there is more than :data:`OFFSET_MIN_Z` noise widths above the same
+    sum at as many empty positions; otherwise ``None``. ``(0, 0)`` is returned
+    instead of a shift that beats the unshifted sites by less than
+    :data:`OFFSET_MIN_GAIN_Z` noise widths of the difference.
+    """
+    frame = np.asarray(frame, dtype=float)
+    pixels = np.rint(np.asarray(sites, dtype=float).reshape(-1, 2)).astype(int)
+    maps = signal_maps(frame[None], aperture, ring_inner, ring_outer)[0]
+    margin = int(np.ceil(ring_outer))
+    upper = np.array(frame.shape) - margin
+    totals = {}
+    for dy in range(-search_radius, search_radius + 1):
+        for dx in range(-search_radius, search_radius + 1):
+            shifted = pixels + [dy, dx]
+            if (shifted < margin).any() or (shifted >= upper).any():
+                continue
+            totals[dy, dx] = maps[shifted[:, 0], shifted[:, 1]].sum()
+    if not totals:
+        return None
+    best = max(totals, key=totals.get)
+    empty = empty_positions(frame.shape, pixels + best, aperture, ring_outer)
+    if len(empty) < 2:
+        return None
+    n_sites = len(pixels)
+    noise = maps[empty[:, 0], empty[:, 1]]
+    excess = totals[best] - n_sites * noise.mean()
+    if not excess > OFFSET_MIN_Z * noise.std() * np.sqrt(n_sites):
+        return None
+    if best != (0, 0) and (0, 0) in totals:
+        moved = empty + best
+        inside = ((moved >= 0) & (moved < frame.shape)).all(axis=1)
+        gain_noise = (
+            maps[moved[inside, 0], moved[inside, 1]]
+            - maps[empty[inside, 0], empty[inside, 1]]
+        ).std()
+        gain = totals[best] - totals[0, 0]
+        if not gain > OFFSET_MIN_GAIN_Z * gain_noise * np.sqrt(n_sites):
+            return (0, 0)
+    return best

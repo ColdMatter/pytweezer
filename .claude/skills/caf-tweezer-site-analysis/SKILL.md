@@ -65,7 +65,7 @@ The sites are predicted from four inputs, all recorded in the file:
 
 | Input | Recorded as | Source |
 |---|---|---|
-| Trap positions in the focal plane, µm from the blaze spot | constant `slm_arrays` (+ per-point index `slm_array`) | the rig's hologram, written by `SlmArray.update_slm_array` |
+| Trap positions in the focal plane, µm from the blaze spot | arguments `rows`, `columns`, `spacing`, `angle` (scan columns if scanned), through `layouts.rectangle` | the rectangle the rig puts on the SLM; constant `slm_arrays` (written in `finish`, so absent while running) holds the same positions and only adds the simulated trap plane |
 | µm → sensor pixels: scale, rotation, x mirrored | arguments `site_scale`, `site_angle` | saved `caf_hamcam_px_per_m` (2.139e6), `caf_hamcam_angle` (−3.0°) |
 | Sensor pixel of the blaze spot (array centre) | arguments `site_centre_x`, `site_centre_y` | saved `caf_hamcam_centre_x/_y` |
 | ROI origin the camera actually set | constant `hamcam_roi_origin`, `(x0, y0)` | `set_up_hamcam` return value |
@@ -96,6 +96,12 @@ array and the saved calibration.
   4 px aperture's score; check the saved parameters' history
   (`saved_parameter_history("caf_hamcam_centre_y")`) for the current
   value's origin.
+- The **CaF tweezer loading histogram** (`caf_tweezer_histogram`,
+  `analyses/default/caf_tweezer_histogram.py`) scores with the same
+  photometry, but shifts the whole array by the one whole-pixel offset that
+  best fits the run's own mean frame (`fit_array_offset`, kept only above
+  `OFFSET_MIN_Z`). That makes it circular, so read thresholds and loading
+  fractions from it, never evidence that light is at the sites.
 
 ## How a site is scored
 
