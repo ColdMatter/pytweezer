@@ -2,6 +2,7 @@
 
 import json
 
+import numpy as np
 import pytest
 
 from pytweezer.drivers.ni_hardware_file import parse_hardware_file
@@ -12,6 +13,7 @@ from pytweezer.pattern.channels import (
     PatternError,
     sequencer_channels,
 )
+from pytweezer.pattern.ni_compile import card_buffers
 
 HARDWARE = parse_hardware_file(
     """
@@ -165,3 +167,95 @@ def test_value_outside_channel_range_is_refused():
     p.add_linear_ramp("tMOTcc", 30, 5, 10.5)
     with pytest.raises(PatternError, match=r"tMOTcc.*30.*10\.5.*-10\.0 to 10\.0"):
         p.events()
+
+
+COMPILE_CHANNELS = ChannelMap(
+    [
+        Channel("tMOTcc", "seq", "do", "PXI1Slot4", 14, None),
+        Channel("tHamCamTrig", "seq", "do", "PXI1Slot4", 2, None),
+        Channel("aoTrigger", "seq", "do", "PXI1Slot4", 0, None),
+        Channel("tMOTccAmp", "seq", "ao", "PXI1Slot2", 5, (-10.0, 10.0)),
+        Channel("tSpareAmp", "seq", "ao", "PXI1Slot2", 6, (-10.0, 10.0)),
+    ]
+)
+
+
+def _compiled(build, time_zero=0, triggers=(), start_offset=0):
+    p = PatternBuilder(COMPILE_CHANNELS)
+    p.pattern_length = 1000
+    p.time_zero = time_zero
+    build(p)
+    share = p.split()["seq"]
+    buffers = card_buffers(share, COMPILE_CHANNELS, triggers, start_offset)
+    return {buffer.board: buffer for buffer in buffers}
+
+
+def test_digital_word_bits():
+    def build(p):
+        p.pulse("tMOTcc", 10, 10)
+        p.add_edge("tHamCamTrig", 15, True)
+
+    card = _compiled(build)["PXI1Slot4"]
+    assert card.kind == "do"
+    assert card.channels == [2, 14]
+    assert card.data.dtype == np.uint32
+    assert card.data.shape == (1000,)
+    assert [int(card.data[tick]) for tick in (9, 10, 15, 20)] == [
+        0,
+        1 << 14,
+        1 << 14 | 1 << 2,
+        1 << 2,
+    ]
+
+
+def test_time_zero_shifts_every_card():
+    def build(p):
+        p.add_edge("tMOTcc", 0, True)
+        p.add_analog_value("tMOTccAmp", 0, 1.5)
+
+    cards = _compiled(build, time_zero=100)
+    digital, analogue = cards["PXI1Slot4"].data, cards["PXI1Slot2"].data
+    assert digital[99] == 0 and digital[100] == 1 << 14
+    assert analogue[0, 99] == 0.0 and analogue[0, 100] == 1.5
+
+
+def test_trigger_line_pulsed_at_hardware_start():
+    cards = _compiled(
+        lambda p: p.add_analog_value("tMOTccAmp", 0, 1.0), triggers=["aoTrigger"]
+    )
+    word = cards["PXI1Slot4"].data
+    assert all(word[:10] == 1) and word[10] == 0
+
+
+def test_trigger_line_the_share_drives_is_refused():
+    with pytest.raises(PatternError, match="aoTrigger"):
+        _compiled(lambda p: p.pulse("aoTrigger", 3, 5), triggers=["aoTrigger"])
+
+
+def test_linear_ramp_steps_like_motmaster():
+    def build(p):
+        p.add_analog_value("tMOTccAmp", 5, 1.0)
+        p.add_linear_ramp("tMOTccAmp", 10, 4, 2.0)
+
+    values = _compiled(build)["PXI1Slot2"].data[0]
+    assert values[4] == 0.0 and values[5] == 1.0 and values[9] == 1.0
+    assert list(values[10:14]) == [1.25, 1.5, 1.75, 2.0]
+    assert values[14] == 2.0 and values[-1] == 2.0
+
+
+def test_undriven_ao_channel_not_in_buffer():
+    card = _compiled(lambda p: p.add_analog_value("tMOTccAmp", 0, 1.0))["PXI1Slot2"]
+    assert card.kind == "ao"
+    assert card.channels == [5]
+    assert card.data.shape == (1, 1000)
+
+
+def test_start_offset_shortens_and_shifts_buffers():
+    def build(p):
+        p.add_edge("tMOTcc", 50, True)
+        p.add_analog_value("tMOTccAmp", 50, 1.0)
+
+    cards = _compiled(build, start_offset=30)
+    assert cards["PXI1Slot4"].data.shape == (970,)
+    assert cards["PXI1Slot4"].data[19] == 0 and cards["PXI1Slot4"].data[20] != 0
+    assert cards["PXI1Slot2"].data[0, 20] == 1.0
