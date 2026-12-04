@@ -44,7 +44,7 @@ add-optimiser.
    records one HamCam and one CaFMOT Cam frame per shot;
    `MergeCaFTweezerHamCamBackground` runs MERGE.CaFTweezerHamCamBackground and
    also records a HamCam background frame. The HamCam set-up is
-   the function `set_up_hamcam` in `load_tweezers.py`.
+   the function `set_up_hamcam` in `tweezer_camera.py`.
    `update_slm_array` records each point's `slm_array` (an index), and
    `record_slm_arrays()` (in `finish`) the constant `slm_arrays`: per array
    written, trap positions, weights, blaze and the simulated trap plane
@@ -64,12 +64,13 @@ add-optimiser.
 
 ## Trap sites
 
-`TRAP_SITE_KEYS` (`experiments/load_tweezers.py`): `trap_sites` (full-sensor
+`TRAP_SITE_KEYS` (`experiments/tweezer_camera.py`): `trap_sites` (full-sensor
 pixels, `(y, x)`), `trap_threshold` (photons), `trap_window_size`,
 `trap_feature_size` (top-hat size), `trap_geometry` (the array in µm it was
 fitted to).
 
-`LoadTweezers.prepare()` calls `read_trap_sites()`, which calls
+`LoadTweezers.prepare()` calls `read_trap_sites()` (a method of the `TweezerCamera`
+mixin, which `LoadTweezersSequenced` shares), which calls
 `get_trap_site_positions(saved)` → `(TrapSites | None, reason)`. It moves the
 sites into the ROI by the origin `set_roi` actually returned
 (`self.roi_origin`), refuses sites whose summing window leaves the ROI, and

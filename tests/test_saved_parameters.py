@@ -3,6 +3,7 @@ import json
 import numpy as np
 import pytest
 
+from bin import copy_saved_parameters as copier
 from pytweezer.experiment.client import (
     get_saved_parameter,
     saved_parameter_history,
@@ -251,3 +252,22 @@ def test_numpy_arrays_round_trip_through_the_manager(make_manager):
 
     assert isinstance(found, np.ndarray)
     np.testing.assert_array_equal(found, sites)
+
+
+def test_copying_saved_parameters_writes_only_when_applied(make_manager, monkeypatch):
+    client = in_process_client(make_manager())
+    client.set_saved_parameters(
+        {"tOld": 1.5}, "r", "me", create=True, group="Rb", unit="V"
+    )
+    monkeypatch.setattr(copier, "ExperimentManagerClient", lambda: client)
+
+    assert copier.copy_saved_parameters({"tOld": "new_key"}) == {"new_key": 1.5}
+    assert {p.key for p in client.saved_parameters()} == {"tOld"}
+
+    copier.copy_saved_parameters({"tOld": "new_key"}, dry_run=False)
+    found = {p.key: (p.value, p.group, p.unit) for p in client.saved_parameters()}
+    assert found == {"tOld": (1.5, "Rb", "V"), "new_key": (1.5, "Rb", "V")}
+
+    with pytest.raises(KeyError, match="tMissing"):
+        copier.copy_saved_parameters({"tOld": "other", "tMissing": "x"}, dry_run=False)
+    assert "other" not in {p.key for p in client.saved_parameters()}

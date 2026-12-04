@@ -10,11 +10,8 @@ from pytweezer.drivers.imagemX2 import ImagEMX2Camera
 from pytweezer.drivers.orca_fusion import ORCAFusionCamera
 from pytweezer.experiment import Choice, Device, Number
 from pytweezer.experiment.motmaster import MotMaster, MotMasterExperiment
-from pytweezer.experiments.load_tweezers import (
-    hamcam_roi_argument,
-    set_up_hamcam,
-)
 from pytweezer.experiments.slm_tweezer_array import SlmArray
+from pytweezer.experiments.tweezer_camera import hamcam_roi_argument, set_up_hamcam
 
 
 class MergeCaFTweezer(SlmArray, MotMasterExperiment):
