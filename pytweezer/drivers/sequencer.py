@@ -210,12 +210,12 @@ class Sequencer:
                 raise RuntimeError("Already armed: wait_done or abort first")
             if secondary and self._external_start is None:
                 raise ValueError("This sequencer has no external_start to arm on")
+            self._timings = {}
+            buffers = self._buffers(share, secondary)
             self._shot += 1
             self._awaited = True
             self._ended.clear()
             self._shot_error = None
-            self._timings = {}
-            buffers = self._buffers(share, secondary)
             self._open_and_start(buffers, secondary)
 
     def _open_and_start(self, buffers: list[CardBuffer], secondary: bool) -> None:
