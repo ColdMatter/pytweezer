@@ -410,6 +410,23 @@ CONFIG = {
             "safe_state": False,
             "teardown": "abort",
         },
+        # The Spectrum DDS card on the CaF PC, armed by PatternExperiments. Only
+        # one process can hold the card: not while SpectrumDDSController runs.
+        "CaF DDS": {
+            "run_at_startup": False,
+            "class": "pytweezer.drivers.spectrum_dds:SpectrumDDSDevice",
+            "sim_class": "pytweezer.drivers.spectrum_dds:SimulatedSpectrumDDSDevice",
+            "host": MACHINES["ph-bonesaw"]["address"],
+            "port": get_next_port(),
+            "simulate": SIMULATING,
+            "device_path": "/dev/spcm0",
+            # SpectrumDDSDriver's defaults. The MOT pattern asks for 0.6 on DDS2
+            # and 0.35 on DDS3: raising these is the experimenter's call.
+            "max_amplitudes": [0.25, 0.25, 0.25, 0.25],
+            "output_level_mv": 500,
+            "trigger_level_mv": 1500,
+            "teardown": "abort",
+        },
     },
     # Background database loggers. Like devices, each entry names its Logger
     # subclass as "class" (a "module.path:ClassName" string); every entry runs

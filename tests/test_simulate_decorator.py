@@ -11,6 +11,10 @@ from pytweezer.drivers.orca_fusion import ORCAFusionCamera, SimulatedORCAFusionC
 from pytweezer.drivers.orca_r2 import ORCAR2Camera, SimulatedORCAR2Camera
 from pytweezer.drivers.sequencer import Sequencer, SimulatedSequencer
 from pytweezer.drivers.slm import SLM, SimulatedSLM
+from pytweezer.drivers.spectrum_dds import (
+    SimulatedSpectrumDDSDevice,
+    SpectrumDDSDevice,
+)
 from pytweezer.servers.simulated_device import public_methods, simulate
 
 
@@ -93,6 +97,7 @@ def test_simulate_defaults_and_exclude():
         (SLM, SimulatedSLM),
         (NICards, SimulatedNICards),
         (Sequencer, SimulatedSequencer),
+        (SpectrumDDSDevice, SimulatedSpectrumDDSDevice),
     ],
 )
 def test_simulated_backend_covers_real_interface(real, simulated):
