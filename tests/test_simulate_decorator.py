@@ -15,6 +15,7 @@ from pytweezer.drivers.spectrum_dds import (
     SimulatedSpectrumDDSDevice,
     SpectrumDDSDevice,
 )
+from pytweezer.drivers.wavemeter_lock import SimulatedWavemeterLock, WavemeterLock
 from pytweezer.servers.simulated_device import public_methods, simulate
 
 
@@ -98,6 +99,7 @@ def test_simulate_defaults_and_exclude():
         (NICards, SimulatedNICards),
         (Sequencer, SimulatedSequencer),
         (SpectrumDDSDevice, SimulatedSpectrumDDSDevice),
+        (WavemeterLock, SimulatedWavemeterLock),
     ],
 )
 def test_simulated_backend_covers_real_interface(real, simulated):

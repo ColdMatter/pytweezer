@@ -490,6 +490,17 @@ CONFIG = {
             "trigger_level_mv": 1500,
             "teardown": "abort",
         },
+        # The lasers' set points, for experiments that run without MOTMaster: the
+        # lock named in CaF MotMaster's config file, over the same remoting URL.
+        "CaF Wavemeter Lock": {
+            "run_at_startup": False,
+            "class": "pytweezer.drivers.wavemeter_lock:WavemeterLock",
+            "sim_class": "pytweezer.drivers.wavemeter_lock:SimulatedWavemeterLock",
+            "host": MACHINES["ph-bonesaw"]["address"],
+            "port": get_next_port(),
+            "simulate": SIMULATING,
+            "config_file": "caf_mm_config.json",
+        },
     },
     # Background database loggers. Like devices, each entry names its Logger
     # subclass as "class" (a "module.path:ClassName" string); every entry runs

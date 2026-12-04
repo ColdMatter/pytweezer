@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -271,3 +272,32 @@ def test_copying_saved_parameters_writes_only_when_applied(make_manager, monkeyp
     with pytest.raises(KeyError, match="tMissing"):
         copier.copy_saved_parameters({"tOld": "other", "tMissing": "x"}, dry_run=False)
     assert "other" not in {p.key for p in client.saved_parameters()}
+
+
+GLOBAL_PARAMETERS = Path(__file__).parent / "data" / "globalParameters.json"
+
+
+def test_caf_global_parameters_are_imported_whole_under_their_own_keys(
+    make_manager, monkeypatch
+):
+    client = in_process_client(make_manager())
+    monkeypatch.setattr(copier, "ExperimentManagerClient", lambda: client)
+    mapping = copier.CAF_GLOBAL_PARAMETERS
+
+    copies = copier.import_global_parameters(GLOBAL_PARAMETERS, mapping)
+    assert len(copies) == 98
+    assert not set(copies) & set(copier.RB_SAVED_PARAMETERS.values())
+    assert copies["tcl_block_start"] == 4000
+    assert isinstance(copies["tcl_block_start"], int)
+    assert copies["mot_amp_dds_2"] == 0.6
+    assert client.saved_parameters() == []
+
+    without_one = {old: new for old, new in mapping.items() if old != "dummy"}
+    with pytest.raises(KeyError, match="dummy"):
+        copier.import_global_parameters(GLOBAL_PARAMETERS, without_one, dry_run=False)
+    assert client.saved_parameters() == []
+
+    copier.import_global_parameters(GLOBAL_PARAMETERS, mapping, dry_run=False)
+    found = {p.key: (p.value, p.group) for p in client.saved_parameters()}
+    assert len(found) == 98
+    assert found["slowing_chirp_end_value"] == (-0.3, "CaF SlowingChirp")

@@ -5,14 +5,18 @@ from types import SimpleNamespace
 
 import pytest
 
+from bin import copy_saved_parameters as copier
 from pytweezer.configuration.config import CONFIG
 from pytweezer.drivers.ni_hardware_file import read_hardware_file
 from pytweezer.experiment import Bool, Device, PatternExperiment, Scan, run_local
 from pytweezer.experiment.storage import read_pattern_sequence
+from pytweezer.experiments.caf_mot_sequenced import CaFMOTSequenced
 from pytweezer.experiments.load_tweezers_sequenced import LoadTweezersSequenced
+from pytweezer.experiments.rb_tweezer_sequence import RbTweezerSequence
 from pytweezer.pattern.builder import PatternBuilder
 from pytweezer.pattern.channels import Channel, ChannelMap, sequencer_channels
 from pytweezer.pattern.compare import compare_buffers, motmaster_buffers
+from pytweezer.pattern.dds_compile import dds_steps
 from pytweezer.pattern.ni_compile import card_buffers
 
 
@@ -280,35 +284,156 @@ def test_shot_that_never_ends_is_aborted(rig, monkeypatch):
 
 DATA = Path(__file__).parent / "data"
 RB_RECORD = DATA / "RbTweezerBasic2026_2.record.json"
+CAF_MOT_RECORD = DATA / "0. MOT.record.json"
 
-#: Each saved-backed argument of the Rb sequence: the script parameter it
-#: replaces and the script's own value for it.
-RB_SAVED_ARGUMENTS = {
-    "mot_load_rep_vco": ("tMOTLoadRepVCO", 1.84),
-    "mot_load_cool_vco": ("tMOTLoadCoolVCO", 4.0),
-    "mot_load_rep_vva": ("tMOTLoadRepVVA", 1.0),
-    "mot_load_cool_vva": ("tMOTLoadCoolVVA", 1.0),
-    "molasses_cool_vco_1": ("tMolCoolVCO1", 1.10),
-    "molasses_rep_vco_1": ("tMolRepVCO1", 3.0),
-    "molasses_cool_vva_1": ("tMolCoolVVA1", 1.0),
-    "molasses_rep_vva_1": ("tMolRepVVA1", 0.8),
-    "molasses_cool_vco_2": ("tMolCoolVCO2", 2.73),
-    "molasses_rep_vco_2": ("tMolRepVCO2", 3.0),
-    "molasses_cool_vva_2": ("tMolCoolVVA2", 0.69),
-    "molasses_rep_vva_2": ("tMolRepVVA2", 1.0),
-    "mot_shim_x": ("tMOTShimXccValue", 1.07),
-    "mot_shim_y": ("tMOTShimYccValue", 0.0),
-    "mot_shim_z": ("tMOTShimZccValue", -0.47),
-    "molasses_shim_x": ("tMolassesShimXccValue", 10.0),
-    "molasses_shim_y": ("tMolassesShimYccValue", 2.80),
-    "molasses_shim_z": ("tMolassesShimZccValue", 0.408),
-    "image_cool_vco_1": ("tImgCoolVCO1", 3.0),
-    "image_cool_vco_2": ("tImgCoolVCO2", 2.948),
-    "image_cool_vva_1": ("tImgCoolVVA1", 1.5),
-    "image_cool_vva_2": ("tImgCoolVVA2", 1.5),
+#: Each argument of the Rb sequence and the script parameter it replaces.
+RB_SCRIPT_PARAMETERS = {
+    "pattern_length": "PatternLength",
+    "mot_loading_start": "tMOTLoadingStart",
+    "mot_loading_duration": "tMOTLoadingDuration",
+    "mot_compression_duration": "tMOTCompressionDuration",
+    "molasses_duration": "tMolassesDuration",
+    "delay_1": "tDelay1",
+    "delay_2": "tDelay2",
+    "mot_exposure": "tMOTExposure",
+    "tweezer_exposure_1": "tTweezerExposure1",
+    "tweezer_exposure_2": "tTweezerExposure2",
+    "tweezer_modulation_duration": "tTweezerModulationDuration",
+    "drop_duration": "tDropDuration",
+    "background_drop": "BackgroundDrop",
+    "tweezer_modulation": "TweezerModulation",
+    "offset_voltage_rep": "tRbOffsetVoltageRep",
+    "offset_voltage_cool": "tRbOffsetVoltageCool",
+    "mot_coil_current": "tMOTccValue",
+    "compression_coil_current": "tcMOTccValue",
+    "mot_coil_switch_off": "tMOTccSwitch",
+    "mot_shim_x": "tMOTShimXccValue",
+    "mot_shim_y": "tMOTShimYccValue",
+    "mot_shim_z": "tMOTShimZccValue",
+    "molasses_shim_x": "tMolassesShimXccValue",
+    "molasses_shim_y": "tMolassesShimYccValue",
+    "molasses_shim_z": "tMolassesShimZccValue",
+    "mot_load_cool_vco": "tMOTLoadCoolVCO",
+    "mot_load_rep_vco": "tMOTLoadRepVCO",
+    "mot_load_cool_vva": "tMOTLoadCoolVVA",
+    "mot_load_rep_vva": "tMOTLoadRepVVA",
+    "compression_cool_vco": "tcMOTLoadCoolVCO",
+    "compression_rep_vco": "tcMOTLoadRepVCO",
+    "compression_cool_vva": "tcMOTLoadCoolVVA",
+    "compression_rep_vva": "tcMOTLoadRepVVA",
+    "molasses_cool_vco_1": "tMolCoolVCO1",
+    "molasses_rep_vco_1": "tMolRepVCO1",
+    "molasses_cool_vva_1": "tMolCoolVVA1",
+    "molasses_rep_vva_1": "tMolRepVVA1",
+    "molasses_cool_vco_2": "tMolCoolVCO2",
+    "molasses_rep_vco_2": "tMolRepVCO2",
+    "molasses_cool_vva_2": "tMolCoolVVA2",
+    "molasses_rep_vva_2": "tMolRepVVA2",
+    "image_cool_vco_1": "tImgCoolVCO1",
+    "image_rep_vco_1": "tImgRepVCO1",
+    "image_cool_vva_1": "tImgCoolVVA1",
+    "image_rep_vva_1": "tImgRepVVA1",
+    "image_cool_vco_2": "tImgCoolVCO2",
+    "image_rep_vco_2": "tImgRepVCO2",
+    "image_cool_vva_2": "tImgCoolVVA2",
+    "image_rep_vva_2": "tImgRepVVA2",
+    "tweezer_set_vco": "tTweezerSetVCO",
+    "tweezer_load_vco": "tTweezerLoadVCO",
+    "tweezer_image_vco": "tTweezerImgVCO",
+    "tweezer_set_vva_0": "tTweezerSetVVA0",
+    "tweezer_set_vva_1": "tTweezerSetVVA1",
+    "tweezer_modulation_vcf": "tTweezerModulationVCF",
+}
+#: The script's own value for each saved-backed argument of the Rb sequence.
+RB_SAVED_VALUES = {
+    "mot_load_rep_vco": 1.84,
+    "mot_load_cool_vco": 4.0,
+    "mot_load_rep_vva": 1.0,
+    "mot_load_cool_vva": 1.0,
+    "molasses_cool_vco_1": 1.10,
+    "molasses_rep_vco_1": 3.0,
+    "molasses_cool_vva_1": 1.0,
+    "molasses_rep_vva_1": 0.8,
+    "molasses_cool_vco_2": 2.73,
+    "molasses_rep_vco_2": 3.0,
+    "molasses_cool_vva_2": 0.69,
+    "molasses_rep_vva_2": 1.0,
+    "mot_shim_x": 1.07,
+    "mot_shim_y": 0.0,
+    "mot_shim_z": -0.47,
+    "molasses_shim_x": 10.0,
+    "molasses_shim_y": 2.80,
+    "molasses_shim_z": 0.408,
+    "image_cool_vco_1": 3.0,
+    "image_cool_vco_2": 2.948,
+    "image_cool_vva_1": 1.5,
+    "image_cool_vva_2": 1.5,
 }
 #: The tick at which the second delay starts, at the script's own timings.
 DELAY_2_START = 10 + 30000 + 1 + 1 + 10000 + 1000 + 5000
+
+#: Each argument of CaFMOTSequenced's pattern and the ``0. MOT.cs`` parameter it replaces.
+CAF_MOT_SCRIPT_PARAMETERS = {
+    "tcl_block_start": "TCLBlockStart",
+    "flash_to_q": "FlashToQ",
+    "q_switch_pulse_duration": "QSwitchPulseDuration",
+    "fire_q_switch": "fireQSwitch",
+    "helium_shutter_to_q": "HeliumShutterToQ",
+    "helium_shutter_duration": "HeliumShutterDuration",
+    "slowing_chirp_start_time": "SlowingChirpStartTime",
+    "slowing_chirp_duration": "SlowingChirpDuration",
+    "slowing_chirp_start_value": "SlowingChirpStartValue",
+    "slowing_chirp_end_value": "SlowingChirpEndValue",
+    # The script's MOTFreqDDS0 to 3 drive DDS1 to 4.
+    "mot_freq_dds_1": "MOTFreqDDS0",
+    "mot_freq_dds_2": "MOTFreqDDS1",
+    "mot_freq_dds_3": "MOTFreqDDS2",
+    "mot_freq_dds_4": "MOTFreqDDS3",
+    "mot_amp_dds_1": "MOTAmpDDS0",
+    "mot_amp_dds_2": "MOTAmpDDS1",
+    "mot_amp_dds_3": "MOTAmpDDS2",
+    "mot_amp_dds_4": "MOTAmpDDS3",
+    "pattern_length": "PatternLength",
+    "frame_0_trigger": "Frame0Trigger",
+    "frame_0_trigger_duration": "Frame0TriggerDuration",
+    "slowing_repump_aom_off_start": "slowingRepumpAOMOffStart",
+    "mot_coils_current": "MOTCoilsCurrentValue",
+    "mot_coils_switch_off": "MOTCoilsSwitchOff",
+    "slowing_coils_current": "slowingCoilsValue",
+    "x_shim_load_current": "xShimLoadCurrent",
+    "y_shim_load_current": "yShimLoadCurrent",
+    "z_shim_load_current": "zShimLoadCurrent",
+    "bx_aom_1_att": "BXAOM1att",
+    "bx_aom_2_att": "BXAOM2att",
+    "bx_attenuation": "BXAttenuation",
+    "slowing_repump_attenuation": "SlowingRepumoAttenuation",
+}
+
+
+def arguments_from_record(parameters, script_parameters):
+    """Each argument at its script parameter's value in a MOTMaster record's ``parameters``.
+
+    Every argument, not only the saved-backed ones, so a record made after
+    someone edited a value in the script still matches.
+    """
+    return {argument: parameters[name] for argument, name in script_parameters.items()}
+
+
+@pytest.mark.parametrize(
+    "sequence, script_parameters, not_in_pattern",
+    [
+        (RbTweezerSequence, RB_SCRIPT_PARAMETERS, set()),
+        (
+            CaFMOTSequenced,
+            CAF_MOT_SCRIPT_PARAMETERS,
+            {"iterations", "save_mean_image", "settle_s"},
+        ),
+    ],
+)
+def test_matches_script_tests_seed_every_pattern_argument(
+    sequence, script_parameters, not_in_pattern
+):
+    assert set(script_parameters) == set(sequence.arguments()) - not_in_pattern
 
 
 def rb_channels():
@@ -340,12 +465,8 @@ def test_load_tweezers_sequenced_matches_script():
             "with GoCachedRecording (a user step of the Rb tweezer sequence task)"
         )
     record = json.loads(RB_RECORD.read_text())
-    saved = {
-        argument: record["parameters"][parameter]
-        for argument, (parameter, _) in RB_SAVED_ARGUMENTS.items()
-    }
     channels = rb_channels()
-    p = rb_pattern(saved)
+    p = rb_pattern(arguments_from_record(record["parameters"], RB_SCRIPT_PARAMETERS))
     ours = card_buffers(
         p.split()["Rb Sequencer"],
         channels,
@@ -357,8 +478,7 @@ def test_load_tweezers_sequenced_matches_script():
 
 
 def test_load_tweezers_sequenced_compiles_on_the_rb_channels():
-    saved = {name: value for name, (_, value) in RB_SAVED_ARGUMENTS.items()}
-    p = rb_pattern(saved)
+    p = rb_pattern(RB_SAVED_VALUES)
 
     buffers = card_buffers(
         p.split()["Rb Sequencer"],
@@ -374,9 +494,8 @@ def test_load_tweezers_sequenced_compiles_on_the_rb_channels():
 
 
 def test_tweezer_modulation_and_background_drop_follow_their_flags():
-    saved = {name: value for name, (_, value) in RB_SAVED_ARGUMENTS.items()}
-    plain = rb_pattern(saved)
-    flagged = rb_pattern(saved, tweezer_modulation=True, background_drop=True)
+    plain = rb_pattern(RB_SAVED_VALUES)
+    flagged = rb_pattern(RB_SAVED_VALUES, tweezer_modulation=True, background_drop=True)
 
     assert (DELAY_2_START, False) not in rb_edges(plain, "tTweezerModSwitch")
     assert rb_edges(flagged, "tTweezerModSwitch")[1:3] == [
@@ -388,3 +507,97 @@ def test_tweezer_modulation_and_background_drop_follow_their_flags():
         (DELAY_2_START, True),
         (DELAY_2_START + 800, False),
     ]
+
+
+def caf_channels():
+    """The CaF Sequencer's channels, from the hardware file in ``tests/data``, and the DDS's."""
+    entry = CONFIG["Devices"]["CaF Sequencer"]
+    hardware = read_hardware_file(str(DATA / "MoleculeMOTHardware.cs"))
+    boards = [card["board"] for card in entry["cards"]]
+    dds = [Channel(f"DDS{n + 1}", "CaF DDS", "dds", "", n, None) for n in range(4)]
+    return ChannelMap(
+        [
+            *sequencer_channels(hardware, "CaF Sequencer", boards, entry["excluded"]),
+            *dds,
+        ]
+    )
+
+
+def caf_saved_values():
+    """Each saved-backed argument of CaFMOTSequenced at its value in ``globalParameters.json``."""
+    saved = copier.read_global_parameters(
+        DATA / "globalParameters.json", copier.CAF_GLOBAL_PARAMETERS
+    )
+    return {
+        name: saved[argument.saved][0]
+        for name, argument in CaFMOTSequenced.arguments().items()
+        if argument.saved
+    }
+
+
+def caf_pattern(arguments):
+    p = PatternBuilder(caf_channels())
+    CaFMOTSequenced(arguments).pattern(p)
+    return p
+
+
+def test_caf_mot_sequenced_matches_script():
+    """``0. MOT.cs``'s NI card buffers, as MOTMaster recorded them; the DDS is not compared."""
+    if not CAF_MOT_RECORD.exists():
+        pytest.skip(
+            f"no recorded run of 0. MOT at {CAF_MOT_RECORD}: record one with "
+            "GoCachedRecording (a user step of the CaF sequence task)"
+        )
+    record = json.loads(CAF_MOT_RECORD.read_text())
+    # MOTMaster fires the Q-switch unless the script sets fireQSwitch false.
+    parameters = {"fireQSwitch": True, **record["parameters"]}
+    channels = caf_channels()
+    p = caf_pattern(arguments_from_record(parameters, CAF_MOT_SCRIPT_PARAMETERS))
+    ours = card_buffers(
+        p.split()["CaF Sequencer"],
+        channels,
+        CONFIG["Devices"]["CaF Sequencer"]["trigger_lines"],
+    )
+    tcl_block_start = parameters["TCLBlockStart"]
+    theirs = motmaster_buffers(record, channels, analogue_start=tcl_block_start)
+
+    differences = compare_buffers(
+        ours,
+        theirs,
+        channels,
+        ignore=["slavePatternCardTrigger", "aoPatternTrigger", "DDS_Analog_Trg"],
+    )
+
+    # MOTMaster's analogue cards run PatternLength ticks from the Q-switch, past
+    # the end of the digital pattern; ours end with it.
+    length = parameters["PatternLength"]
+    assert differences == [
+        f"{board} ao: {length} ticks in a, {length + tcl_block_start} in b"
+        for board in ("PXI1Slot2", "PXI1Slot7")
+    ]
+
+
+def test_caf_mot_sequenced_compiles_on_the_caf_channels():
+    shares = caf_pattern(caf_saved_values()).split()
+
+    buffers = card_buffers(
+        shares["CaF Sequencer"],
+        caf_channels(),
+        CONFIG["Devices"]["CaF Sequencer"]["trigger_lines"],
+    )
+    (step,) = dds_steps(shares["CaF DDS"], clock_hz=100_000)
+
+    assert {(buffer.board, buffer.kind) for buffer in buffers} == {
+        ("PXI1Slot4", "do"),
+        ("Dev1", "do"),
+        ("PXI1Slot2", "ao"),
+        ("PXI1Slot7", "ao"),
+    }
+    assert {len(buffer.data.T) for buffer in buffers} == {50000}
+    assert step.time_s == pytest.approx(4000 / 100_000)
+    assert [channel.freq for channel in step.channels] == pytest.approx(
+        [114.07e6, 156.17e6, 188.04e6, 175.44e6]
+    )
+    assert [channel.amp for channel in step.channels] == pytest.approx(
+        [0.25, 0.6, 0.35, 0.1]
+    )
