@@ -210,9 +210,9 @@ contract:
   waits for that.
 
 The sequencer receives events, not buffers, and compiles them on the card PC,
-caching by share. Its CONFIG keys (`hardware_file`, `cards`, `trigger_lines`,
-`device_triggers`, `external_start`, `external_start_delay`, `excluded`,
-`safe_state`) are described in the module docstring. `SimulatedSequencer`
+caching by share. Its CONFIG keys (`hardware_file`, `clock_hz`, `cards`,
+`trigger_lines`, `device_triggers`, `external_start`, `external_start_delay`,
+`excluded`, `safe_state`, `cache_bytes`) are described in the module docstring. `SimulatedSequencer`
 runs no cards, ends every shot at once, and finds a lab-PC hardware-file path
 in a sibling EDMSuite checkout. Only one process can hold the DDS card, so
 `CaF DDS` and `SpectrumDDSController` take turns, as MOTMaster and a sequencer

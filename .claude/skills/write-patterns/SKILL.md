@@ -66,6 +66,7 @@ an unknown one gets a "did you mean".
   one tick or inside a ramp, an edge to the state the line is already in (a
   pulse overlapping another), an event before `-time_zero` or at/after the end,
   a call on the wrong kind of channel, and a value outside the alias's range.
+  `pulse`/`down_pulse` refuse a duration under one tick at the call.
 - **A ramp starts from whatever the channel holds at its start tick**, decided
   after every call is in: the previous value or ramp end, or 0 V if nothing
   came before.
@@ -74,9 +75,12 @@ an unknown one gets a "did you mean".
   static value. Use `add_channel` only for a channel MOTMaster drove at 0 V
   through `AddChannel` without setting it (Rb's `tRbD1VCO`, `tRbD1VVA`,
   `tD1SidebandControl`); a channel the pattern sets needs no `add_channel`.
-- Digital lines start low; everything holds its last value to the end. After
-  every shot the sequencer sets the hardware file's `DAQMxAnalogSafeState`
-  aliases to their safe values (CaF: `"safe_state": True`).
+- Digital lines start low; everything holds its last value to the end. A
+  sequencer with `"safe_state": True` in CONFIG (CaF only) sets the hardware
+  file's `DAQMxAnalogSafeState` aliases to their safe values after every shot.
+- A sequencer's CONFIG `excluded` keeps patterns off those aliases, but it
+  protects analogue aliases only: every digital line of a card the shot drives
+  is written each tick, low unless the pattern sets it.
 - `p.channels[alias]` gives the `Channel` (`kind`, `board`, `ao_range`,
   `safe_volts`); `p.analogue_end_values(device)` what each driven analogue
   channel of a device holds at the end.
@@ -104,7 +108,9 @@ only if the shot gives one of its channels an event or `add_channel`.
   shifts each device's events by `time_zero`, so t = 0 is the same moment on
   every device.
 - DDS amplitudes above the CaF DDS's `max_amplitudes` clamp (CONFIG) are
-  refused at `arm`.
+  refused at `arm`, at the start of every step and, while a channel ramps, at
+  its end. A ramp on the last DDS step is refused, as nothing would stop it:
+  end it with a step at no slope.
 - CaF experiments move the lasers with `Device("CaF Wavemeter Lock")`
   (`drivers/wavemeter_lock.py`), not through a MotMaster.
 
@@ -163,7 +169,8 @@ Python reads against the C#.
    | `p.Pulse(start, delay, duration, "ch")` | `p.pulse("ch", start + delay, duration)` |
    | CaF `p.Pulse(patternStartBeforeQ, t, d, "ch")` | `p.pulse("ch", t, d)` (`time_zero` does the offset) |
    | `p.AddEdge("ch", t, high)` | `p.add_edge("ch", t, high)` |
-   | `p.AddAnalogValue("ch", t, v)`, `AddLinearRamp`, `AddPolynomialRamp` | same arguments, snake_case (CaF analogue times were already from the Q-switch) |
+   | `p.AddAnalogValue("ch", t, v)`, `AddLinearRamp` | same arguments, snake_case (CaF analogue times were already from the Q-switch) |
+   | `p.AddPolynomialRamp("ch", start, stop, final, upper, lower, w1, w2, w3, w4)` | `p.add_polynomial_ramp("ch", start, stop, final, upper=upper, lower=lower, weights=(w1, w2, w3, w4))` |
    | `p.AddChannel("ch")` | `p.add_channel("ch")` only if nothing else sets it |
    | `GetDDSPattern` / `addDDSPattern` | one `add_dds_value` per DDS channel; MOTMaster's amplitude ramp is `amp_slope` |
    | a pulse on a trigger line | drop it (above) |
@@ -219,7 +226,7 @@ assert compare_buffers(ours, theirs, channels, ignore=["aoTrigger"]) == []
   exists. Recording a shot on the rig is the user's step.
 - The test seeds **every** argument from the record's `parameters` with
   `arguments_from_record(parameters, SCRIPT_PARAMETERS)` (argument → script
-  parameter), not only the saved-backed ones, so a record made after someone
+  parameter; a helper in `tests/test_pattern_experiment.py`), not only the saved-backed ones, so a record made after someone
   edited the script still matches; `test_matches_script_tests_seed_every_pattern_argument`
   keeps the mapping complete.
 - `analogue_start`: CaF's analogue record times start at the Q-switch, so pass
@@ -234,8 +241,9 @@ Examples: `test_load_tweezers_sequenced_matches_script`,
 
 ## Trying a pattern without hardware
 
-Build `p` on the real channels as the tests do (`rb_channels()`,
-`caf_channels()` from `tests/data/*Hardware.cs`) and look at `p.events()` or
+Build `p` on the real channels as the tests do (the helpers `rb_channels()`
+and `caf_channels()` in `tests/test_pattern_experiment.py`, which read
+`tests/data/*Hardware.cs`) and look at `p.events()` or
 the `card_buffers`; or `run_local(Class, simulate=True)` with the simulated
 sequencers and DDS. Running on the cards, the DDS or the rig is always the
 user's step, between runs.

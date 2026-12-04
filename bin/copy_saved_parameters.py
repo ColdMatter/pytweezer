@@ -1,7 +1,8 @@
 """Copy saved parameters to the Python names the pattern experiments use.
 
-``uv run python -m bin.copy_saved_parameters`` lists what would be copied;
-with ``--apply`` it writes the copies. The old keys are left as they are, for
+``uv run python -m bin.copy_saved_parameters`` lists what would be copied,
+with the value each copy would overwrite where its key exists already; with
+``--apply`` it writes the copies. The old keys are left as they are, for
 the experiments that still run MOTMaster. With ``--caf`` it imports CaF
 MOTMaster's ``globalParameters.json`` instead, which is not changed.
 """
@@ -127,8 +128,8 @@ CAF_GLOBAL_PARAMETERS = {
     "yShimLoadCurrent": "y_shim_load_current",
     "zShimBM": "z_shim_bm",
     "zShimLoadCurrent": "z_shim_load_current",
-    # The Rb MOT coils' switch-off, which linked scripts set: the Rb sequence's
-    # mot_coil_switch_off.
+    # The Rb MOT coils' switch-off, which linked scripts set; bound by
+    # MergeCaFTweezerSequenced.t_mot_coil_switch_off.
     "tMOTccSwitch": "t_mot_coil_switch_off",
     "BMOTAmpDDS1": "bmot_amp_dds_1",
     "BMOTAmpDDS2": "bmot_amp_dds_2",
@@ -188,6 +189,12 @@ def copy_saved_parameters(
             client=client,
         )
     return copies
+
+
+def current_values(keys) -> dict[str, Any]:
+    """The saved value of each of ``keys`` that exists."""
+    saved = {p.key: p.value for p in ExperimentManagerClient().saved_parameters()}
+    return {key: saved[key] for key in keys if key in saved}
 
 
 def read_global_parameters(
@@ -276,8 +283,12 @@ def main(argv: list[str] | None = None) -> None:
     else:
         mapping = RB_SAVED_PARAMETERS
         copies = copy_saved_parameters(mapping, dry_run=not args.apply)
+    existing = {} if args.apply else current_values(mapping.values())
     for old, new in mapping.items():
-        print(f"{old} -> {new} = {copies[new]}")
+        overwrite = (
+            f" (overwrites current value {existing[new]})" if new in existing else ""
+        )
+        print(f"{old} -> {new} = {copies[new]}{overwrite}")
     print("copied" if args.apply else "dry run: nothing written; add --apply to copy")
 
 

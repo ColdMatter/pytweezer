@@ -91,7 +91,7 @@ class TweezerCamera:
 
     def read_trap_sites(self) -> None:
         """Load the accepted trap sites into ``trap_sites`` and record them, or record why there are none."""
-        # Fetched only for sequence bindings, so not with the overrides off.
+        # A MotMasterExperiment fetched them for its sequence bindings, unless it has none.
         saved = self.saved_parameters or get_saved_parameters()
         self.trap_sites, self.no_trap_sites_reason = self.get_trap_site_positions(saved)
         if self.trap_sites is None:

@@ -274,6 +274,26 @@ def test_copying_saved_parameters_writes_only_when_applied(make_manager, monkeyp
     assert "other" not in {p.key for p in client.saved_parameters()}
 
 
+def test_the_dry_run_shows_each_value_a_copy_would_overwrite(
+    make_manager, monkeypatch, capsys
+):
+    client = in_process_client(make_manager())
+    client.set_saved_parameters(
+        {"tOld": 1.5, "tOther": 2.0, "new_key": 1.0}, "r", "me", create=True
+    )
+    monkeypatch.setattr(copier, "ExperimentManagerClient", lambda: client)
+    monkeypatch.setattr(
+        copier, "RB_SAVED_PARAMETERS", {"tOld": "new_key", "tOther": "other_key"}
+    )
+
+    copier.main([])
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[:2] == [
+        "tOld -> new_key = 1.5 (overwrites current value 1.0)",
+        "tOther -> other_key = 2.0",
+    ]
+
+
 GLOBAL_PARAMETERS = Path(__file__).parent / "data" / "globalParameters.json"
 
 

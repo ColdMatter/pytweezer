@@ -17,7 +17,7 @@ class CaFSequence(PatternExperiment):
     dds = Device("CaF DDS")
 
     tcl_block_start = Integer(
-        saved="tcl_block_start", min=0, unit="ticks", group="Source"
+        saved="tcl_block_start", min=1, unit="ticks", group="Source"
     )
     flash_to_q = Integer(saved="flash_to_q", unit="ticks", group="Source")
     q_switch_pulse_duration = Integer(

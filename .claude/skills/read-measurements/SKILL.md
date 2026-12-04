@@ -54,7 +54,7 @@ Dataset.find_runs("2026/12/03", class_name="HamCam", status="done")
 `class_name` matches as a substring, `status` exactly (`"running"` while a
 run is going). Then `Dataset(run["rid"], results=[...])` for the ones you want.
 
-## MOTMaster sequences
+## MOTMaster sequences and pattern shots
 
 ```python
 seq = ds.motmaster_sequence(point, run=0)  # events, parameters, script text
