@@ -288,13 +288,17 @@ def test_cache_evicts_to_its_byte_bound(daqmx, hardware_file, counted_compiles):
     assert len(counted_compiles) == 3
 
 
-def test_caf_trigger_lines_fired_at_start(daqmx, caf_hardware_file):
+def caf_sequencer(caf_hardware_file):
     conf = {
         **CONFIG["Devices"]["CaF Sequencer"],
         "simulate": False,
         "hardware_file": caf_hardware_file,
     }
-    sequencer = build_spec("CaF Sequencer", conf=conf).target
+    return build_spec("CaF Sequencer", conf=conf).target
+
+
+def test_caf_trigger_lines_fired_at_start(daqmx, caf_hardware_file):
+    sequencer = caf_sequencer(caf_hardware_file)
     channels = ChannelMap.from_list(sequencer.describe()["channels"])
     p = PatternBuilder(channels)
     p.pattern_length = 1000
@@ -308,3 +312,28 @@ def test_caf_trigger_lines_fired_at_start(daqmx, caf_hardware_file):
     ]:
         (words,) = daqmx.writes_to(board)
         assert words[0] & (1 << channels[alias].index), alias
+
+
+def test_caf_cards_export_their_sample_clocks_as_motmaster_does(
+    daqmx, caf_hardware_file
+):
+    sequencer = caf_sequencer(caf_hardware_file)
+    channels = ChannelMap.from_list(sequencer.describe()["channels"])
+    p = PatternBuilder(channels)
+    p.pattern_length = 1000
+    p.add_analog_value("MOTCoilsCurrent", 10, 1.0)
+    p.add_analog_value("TCoolSidebandVCO", 10, 1.0)
+    sequencer.arm(p.split()["CaF Sequencer"])
+
+    exported = {
+        task.channels[0].split("/")[0]: getattr(
+            task.export_signals, "samp_clk_output_term", None
+        )
+        for task in daqmx.tasks
+    }
+    assert exported == {
+        "PXI1Slot4": "/PXI1Slot4/PFI4",
+        "Dev1": None,
+        "PXI1Slot2": "/PXI1Slot2/PFI6",
+        "PXI1Slot7": "/PXI1Slot7/PFI3",
+    }

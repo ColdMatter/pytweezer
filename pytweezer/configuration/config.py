@@ -393,16 +393,16 @@ CONFIG = {
                     "kind": "ao",
                     "master": False,
                     "clock": None,
-                    "export_clock": None,
+                    "export_clock": "/PXI1Slot2/PFI6",
                     "start_trigger": "/PXI1Slot2/PFI4",
                 },
-                # As MOTMaster; not yet run on the rig.
+                # As MOTMaster, including the exported clock; PXI1Slot7 is not yet run on the rig.
                 {
                     "board": "PXI1Slot7",
                     "kind": "ao",
                     "master": False,
                     "clock": None,
-                    "export_clock": None,
+                    "export_clock": "/PXI1Slot7/PFI3",
                     "start_trigger": "/PXI1Slot7/PFI4",
                 },
             ],
