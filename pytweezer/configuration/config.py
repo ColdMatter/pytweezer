@@ -380,7 +380,6 @@ CONFIG = {
             "host": MACHINES["IC-CZC221CCHS"]["address"],
             "port": get_next_port(),
             "simulate": SIMULATING,
-            "name": "Rb Sequencer",
             "hardware_file": r"C:\ControlPrograms\EDMSuite\DAQ\RbTweezerHardware.cs",
             "clock_hz": 100_000,
             # As RbTweezerHardware.cs: the AO card starts with the digital master.

@@ -7,7 +7,8 @@ description: How pytweezer's generic device server and client work — device_se
 
 Every device runs the same launcher. `pytweezer/servers/device_server.py` reads
 `CONFIG["Devices"][name]["class"]` (a `"module.path:ClassName"` string), imports
-it, constructs it from the matching config keys, and serves it with `serve()`
+it, constructs it from the matching config keys (plus `name`, the device's CONFIG
+name, for a constructor with a `name` parameter), and serves it with `serve()`
 (sipyco's `simple_server_loop`, with the `RPCServer` below). There is no
 per-driver server script and no registry — `"class"` is the only thing that
 differentiates one device from another.

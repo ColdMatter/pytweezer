@@ -1,6 +1,5 @@
 """The Sequencer device: compiling a share, caching it and running it on NI cards."""
 
-import inspect
 import sys
 import types
 from functools import partial
@@ -14,6 +13,7 @@ from pytweezer.drivers.sequencer import Sequencer
 from pytweezer.pattern.builder import PatternBuilder
 from pytweezer.pattern.channels import ChannelMap
 from pytweezer.pattern.ni_compile import card_buffers
+from pytweezer.servers.device_server import build_spec
 
 RB_HARDWARE = """
     Boards.Add("pg", "/PXI1Slot5");
@@ -147,11 +147,12 @@ def hardware_file(tmp_path):
 
 
 def rb_sequencer(hardware_file, **overrides):
-    """The Rb Sequencer as CONFIG builds it, on the test hardware file."""
+    """The Rb Sequencer as the device server builds it, on the test hardware file."""
     entry = CONFIG["Devices"]["Rb Sequencer"]
-    parameters = inspect.signature(Sequencer).parameters
-    kwargs = {key: value for key, value in entry.items() if key in parameters}
-    return Sequencer(**{**kwargs, "hardware_file": hardware_file, **overrides})
+    conf = {**entry, "simulate": False, "hardware_file": hardware_file, **overrides}
+    sequencer = build_spec("Rb Sequencer", conf=conf).target
+    assert isinstance(sequencer, Sequencer)
+    return sequencer
 
 
 def make_share(sequencer, build):

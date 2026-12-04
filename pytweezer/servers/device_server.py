@@ -681,7 +681,8 @@ def build_spec(name, conf=None):
     """Return the :class:`DeviceServerSpec` for the device named ``name``.
 
     ``conf`` defaults to that device's ``CONFIG["Devices"]`` entry; pass an
-    explicit dict to override. An entry with a ``"devices"`` sub-dict is a composite
+    explicit dict to override. A backend whose constructor has a ``name``
+    parameter is given ``name``, the device's CONFIG name. An entry with a ``"devices"`` sub-dict is a composite
     (see :func:`_make_composite`); otherwise the backend named by the config's
     ``"class"``/``"sim_class"`` is imported and constructed automatically.
     """
@@ -695,7 +696,7 @@ def build_spec(name, conf=None):
     if conf.get("simulate", False):
         logger.warning("Running device %r in SIMULATION MODE", name)
 
-    backend = cls(**_config_kwargs(cls, conf))
+    backend = cls(**_config_kwargs(cls, {**conf, "name": name}))
 
     teardown = None
     teardown_method = conf.get("teardown")

@@ -13,7 +13,6 @@ Config entry shape (``CONFIG["Devices"][name]``)::
     {
         "class": "pytweezer.drivers.sequencer:Sequencer",
         "sim_class": "pytweezer.drivers.sequencer:SimulatedSequencer",
-        "name": "Rb Sequencer",
         "hardware_file": r"C:\\ControlPrograms\\EDMSuite\\DAQ\\RbTweezerHardware.cs",
         "clock_hz": 100_000,
         "cards": [
@@ -69,7 +68,8 @@ class Sequencer:
     """Compile and run one PC's share of a pattern on its NI cards.
 
     Args:
-        name: This device's CONFIG name; every channel it describes names it.
+        name: This device's CONFIG name, given by the device server; every
+            channel it describes names it.
         hardware_file: Path to the PC's MOTMaster ``*Hardware.cs``.
         clock_hz: Sample clock of every card, in Hz.
         cards: One dict per card: ``board`` (NI device name), ``kind``
