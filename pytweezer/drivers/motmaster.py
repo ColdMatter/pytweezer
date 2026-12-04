@@ -797,7 +797,7 @@ SIMULATED_SCRIPT_PARAMETERS: dict[str, dict[str, Any]] = {
     "RbTweezerBasic": {"tDelay1": 5, "tPulse": 20e-6, "coil_current": 1.5, "nShots": 1},
     "CaFTweezerLoad": {"tLoad": 100, "bTop": 0.5, "tHold": 10e-3},
     "0. MOT": {"MOTCoilsCurrentValue": 1.0},
-    "MERGE.CaFTweezerHamCamBackground": {
+    "MERGE.CaFTweezerImaging": {
         "tLambdaImaging1Amp": 0.24,
         "tLambdaImaging2Amp": 0.1,
         "tLambdaImagingGlobalOffset": -3.2,

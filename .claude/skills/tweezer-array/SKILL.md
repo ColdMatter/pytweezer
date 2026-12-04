@@ -42,7 +42,7 @@ add-optimiser.
    `LoadTweezers`; `MergeCaFTweezer` (`experiments/merge_caf_tweezer.py`) into
    one that runs `MERGE.CaFTweezer` linked on the CaF MOTMaster and
    records one HamCam and one CaFMOT Cam frame per shot;
-   `MergeCaFTweezerHamCamBackground` runs MERGE.CaFTweezerHamCamBackground and
+   `MergeCaFTweezerHamCamBackground` runs MERGE.CaFTweezerImaging and
    also records a HamCam background frame. The HamCam set-up is
    the function `set_up_hamcam` in `load_tweezers.py`.
    `update_slm_array` records each point's `slm_array` (an index), and

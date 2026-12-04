@@ -1,7 +1,7 @@
 """Tune the Λ imaging light of the CaF tweezers for the most fluorescence at the sites.
 
 The four saved parameters it proposes (:data:`IMAGING_PARAMETERS`) must exist
-before a run, as must the script parameters in MERGE.CaFTweezerHamCamBackground:
+before a run, as must the script parameters in MERGE.CaFTweezerImaging:
 every three-image CaF tweezer run sends them.
 """
 
