@@ -28,6 +28,23 @@ RB_HARDWARE = """
     AddAnalogOutputChannel("tSpareAmp", aoBoard + "/ao5", -10, 10);
 """
 
+CAF_HARDWARE = """
+    string slaveBoard = "/Dev1";
+    string masterBoard = "/PXI1Slot4";
+    string aoBoard = "/PXI1Slot2";
+    Boards.Add("pg2", masterBoard);
+    Boards.Add("pg", slaveBoard);
+    Boards.Add("analogPattern", aoBoard);
+    Boards.Add("analogPattern2", "/PXI1Slot7");
+    AddDigitalOutputChannel("cameraTrigger", slaveBoard, 0, 7);
+    AddDigitalOutputChannel("aoPatternTrigger", slaveBoard, 1, 0);
+    AddDigitalOutputChannel("slavePatternCardTrigger", masterBoard, 0, 0);
+    AddDigitalOutputChannel("DDS_Analog_Trg", masterBoard, 0, 2);
+    AddDigitalOutputChannel("rbTrigger", masterBoard, 1, 6);
+    AddAnalogOutputChannel("MOTCoilsCurrent", aoBoard + "/ao13");
+    AddAnalogOutputChannel("TCoolSidebandVCO", "/PXI1Slot7/ao3");
+"""
+
 
 class FakeTask:
     """An NI-DAQmx task that records what it is asked to do."""
@@ -138,6 +155,13 @@ def daqmx(monkeypatch):
     monkeypatch.setitem(sys.modules, "nidaqmx.constants", package.constants)
     monkeypatch.setitem(sys.modules, "nidaqmx.stream_writers", package.stream_writers)
     return fake
+
+
+@pytest.fixture
+def caf_hardware_file(tmp_path):
+    path = tmp_path / "MoleculeMOTHardware.cs"
+    path.write_text(CAF_HARDWARE)
+    return str(path)
 
 
 @pytest.fixture
@@ -262,3 +286,25 @@ def test_cache_evicts_to_its_byte_bound(daqmx, hardware_file, counted_compiles):
     for share in (first, second, first):
         shot(sequencer, share)
     assert len(counted_compiles) == 3
+
+
+def test_caf_trigger_lines_fired_at_start(daqmx, caf_hardware_file):
+    conf = {
+        **CONFIG["Devices"]["CaF Sequencer"],
+        "simulate": False,
+        "hardware_file": caf_hardware_file,
+    }
+    sequencer = build_spec("CaF Sequencer", conf=conf).target
+    channels = ChannelMap.from_list(sequencer.describe()["channels"])
+    p = PatternBuilder(channels)
+    p.pattern_length = 1000
+    p.pulse("cameraTrigger", 500, 10)
+    sequencer.arm(p.split()["CaF Sequencer"])
+
+    for alias, board in [
+        ("slavePatternCardTrigger", "PXI1Slot4"),
+        ("DDS_Analog_Trg", "PXI1Slot4"),
+        ("aoPatternTrigger", "Dev1"),
+    ]:
+        (words,) = daqmx.writes_to(board)
+        assert words[0] & (1 << channels[alias].index), alias

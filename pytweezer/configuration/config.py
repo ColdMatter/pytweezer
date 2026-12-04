@@ -356,7 +356,67 @@ CONFIG = {
             # MOTMaster's safe-state channels (DAQMxAnalogSafeState).
             "protected": ["MOTCoilsCurrent", "transferCoils", "TweezerCoils"],
             "motmaster": "CaF MotMaster",
+            "sequencer": "CaF Sequencer",
             "teardown": "close",
+        },
+        # MOTMaster's replacement on the CaF PC, wired as MoleculeMOTHardware.cs.
+        # The master is the 6535 in PXI1Slot4; the 6534 (Dev1) follows its exported clock.
+        "CaF Sequencer": {
+            "run_at_startup": False,
+            "class": "pytweezer.drivers.sequencer:Sequencer",
+            "sim_class": "pytweezer.drivers.sequencer:SimulatedSequencer",
+            "host": MACHINES["ph-bonesaw"]["address"],
+            "port": get_next_port(),
+            "simulate": SIMULATING,
+            "hardware_file": r"C:\ControlPrograms\EDMSuite\DAQ\MoleculeMOTHardware.cs",
+            "clock_hz": 100_000,
+            "cards": [
+                {
+                    "board": "PXI1Slot4",
+                    "kind": "do",
+                    "master": True,
+                    "clock": None,
+                    "export_clock": "/PXI1Slot4/PFI4",
+                    "start_trigger": None,
+                },
+                {
+                    "board": "Dev1",
+                    "kind": "do",
+                    "master": False,
+                    "clock": "/Dev1/PFI2",
+                    "export_clock": None,
+                    "start_trigger": "/Dev1/PFI6",
+                },
+                # DDS_Analog_Trg reaches PXI1Slot2's PFI4.
+                {
+                    "board": "PXI1Slot2",
+                    "kind": "ao",
+                    "master": False,
+                    "clock": None,
+                    "export_clock": None,
+                    "start_trigger": "/PXI1Slot2/PFI4",
+                },
+                # As MOTMaster; not yet run on the rig.
+                {
+                    "board": "PXI1Slot7",
+                    "kind": "ao",
+                    "master": False,
+                    "clock": None,
+                    "export_clock": None,
+                    "start_trigger": "/PXI1Slot7/PFI4",
+                },
+            ],
+            "trigger_lines": [
+                "slavePatternCardTrigger",
+                "aoPatternTrigger",
+                "DDS_Analog_Trg",
+            ],
+            "device_triggers": {"Rb Sequencer": "rbTrigger"},
+            "external_start": None,
+            "external_start_delay": 0,
+            "excluded": [],
+            "safe_state": True,
+            "teardown": "abort",
         },
         "Rb NI Cards": {
             "run_at_startup": False,
