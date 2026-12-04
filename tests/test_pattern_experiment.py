@@ -579,6 +579,13 @@ def test_caf_mot_sequenced_matches_script():
 
 def test_caf_mot_sequenced_compiles_on_the_caf_channels():
     shares = caf_pattern(caf_saved_values()).split()
+    # MOTMaster's analogue cards start at the Q-switch, holding until then the
+    # last shot's final value, or the safe value.
+    held_before_q_switch = {
+        (channel.board, channel.index): channel
+        for channel in caf_channels()
+        if channel.kind == "ao"
+    }
 
     buffers = card_buffers(
         shares["CaF Sequencer"],
@@ -594,6 +601,14 @@ def test_caf_mot_sequenced_compiles_on_the_caf_channels():
         ("PXI1Slot7", "ao"),
     }
     assert {len(buffer.data.T) for buffer in buffers} == {50000}
+    for buffer in buffers:
+        if buffer.kind == "ao":
+            for index, volts in zip(buffer.channels, buffer.data):
+                channel = held_before_q_switch[(buffer.board, index)]
+                expected = (
+                    volts[-1] if channel.safe_volts is None else channel.safe_volts
+                )
+                assert volts[0] == expected, f"{channel.alias} before the Q-switch"
     assert step.time_s == pytest.approx(4000 / 100_000)
     assert [channel.freq for channel in step.channels] == pytest.approx(
         [114.07e6, 156.17e6, 188.04e6, 175.44e6]

@@ -10,7 +10,7 @@ from collections.abc import Iterable, Sequence
 
 import numpy as np
 
-from pytweezer.pattern.channels import ChannelMap
+from pytweezer.pattern.channels import Channel, ChannelMap
 from pytweezer.pattern.ni_compile import CardBuffer, card_buffers
 
 DEFAULT_TOLERANCE_VOLTS = 1e-9
@@ -22,7 +22,10 @@ def motmaster_buffers(
     """The per-card buffers MOTMaster's record of a shot describes, on hardware time.
 
     Only the boards and aliases in ``channels`` are built. The record holds each
-    analogue ramp as one event per tick, so ramps need no expanding.
+    analogue ramp as one event per tick, so ramps need no expanding. Before
+    ``analogue_start`` an analogue channel holds what MOTMaster's card held
+    when this shot is run again and again: its safe value if it has one, else
+    the record's last value for it.
 
     Args:
         record: A parsed ``GoCachedRecording`` record (``SequenceRecord.cs``).
@@ -49,6 +52,15 @@ def motmaster_buffers(
         for alias, channel in analogue["channels"].items():
             if alias in channels:
                 driven.append(alias)
+                if analogue_start:
+                    events.append(
+                        {
+                            "kind": "value",
+                            "alias": alias,
+                            "t": -analogue_start,
+                            "volts": _held_before_start(channels[alias], channel),
+                        }
+                    )
                 events += [
                     {"kind": "value", "alias": alias, "t": tick, "volts": volts}
                     for tick, volts in zip(channel["ticks"], channel["volts"])
@@ -131,6 +143,12 @@ def _compiled(events, length, driven, channels, start=0) -> list[CardBuffer]:
         "driven": driven,
     }
     return card_buffers(share, channels, [])
+
+
+def _held_before_start(channel: Channel, recorded: dict) -> float:
+    if channel.safe_volts is not None:
+        return channel.safe_volts
+    return recorded["volts"][-1] if recorded["volts"] else 0.0
 
 
 def _device(board: str) -> str:

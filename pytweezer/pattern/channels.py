@@ -28,6 +28,8 @@ class Channel:
         index: Bit in the card's 32-bit word (``8 * port + line``) for ``do``,
             the ``aoN`` number for ``ao``, the DDS channel (0-3) for ``dds``.
         ao_range: Volts the alias is declared with, if any.
+        safe_volts: The hardware file's ``DAQMxAnalogSafeState`` value for
+            the alias, if it has one.
     """
 
     alias: str
@@ -36,6 +38,7 @@ class Channel:
     board: str
     index: int
     ao_range: tuple[float, float] | None
+    safe_volts: float | None = None
 
 
 def sequencer_channels(
@@ -88,6 +91,7 @@ def sequencer_channels(
                 match["device"],
                 index,
                 alias.ao_range,
+                hardware.safe_states.get(alias.name),
             )
         )
     return channels

@@ -59,6 +59,14 @@ def _last_tick(event: dict) -> int:
     )
 
 
+def _held_after(event: dict) -> float:
+    if event["kind"] == "value":
+        return event["volts"]
+    if event["kind"] == LINEAR_RAMP:
+        return event["final"]
+    return float(ramp_values(event, event["start_value"])[-1])
+
+
 class PatternBuilder:
     """Records the events of one shot, for the compiler to turn into card buffers.
 
@@ -85,6 +93,11 @@ class PatternBuilder:
     @pattern_length.setter
     def pattern_length(self, value: int | None):
         self._pattern_length = None if value is None else _tick(value, "pattern_length")
+
+    @property
+    def channels(self) -> ChannelMap:
+        """The channels this pattern can drive."""
+        return self._channels
 
     @property
     def time_zero(self) -> int:
@@ -228,6 +241,19 @@ class PatternBuilder:
         for alias, channel_calls in by_alias.items():
             events.extend(self._checked(alias, channel_calls))
         return events
+
+    def analogue_end_values(self, device: str) -> dict[str, float]:
+        """The volts each analogue channel of ``device`` the shot drives holds at its end."""
+        held = {
+            alias: 0.0
+            for alias in self._declared
+            if self._channels[alias].device == device
+        }
+        for event in self.events():
+            channel = self._channels[event["alias"]]
+            if channel.kind == "ao" and channel.device == device:
+                held[channel.alias] = _held_after(event)
+        return held
 
     def split(self) -> dict[str, dict]:
         """The events by device, each with what its compiler needs.

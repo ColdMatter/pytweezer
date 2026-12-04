@@ -182,7 +182,7 @@ COMPILE_CHANNELS = ChannelMap(
         Channel("tHamCamTrig", "seq", "do", "PXI1Slot4", 2, None),
         Channel("aoTrigger", "seq", "do", "PXI1Slot4", 0, None),
         Channel("tMOTccAmp", "seq", "ao", "PXI1Slot2", 5, (-10.0, 10.0)),
-        Channel("tSpareAmp", "seq", "ao", "PXI1Slot2", 6, (-10.0, 10.0)),
+        Channel("tSpareAmp", "seq", "ao", "PXI1Slot2", 6, (-10.0, 10.0), 0.5),
     ]
 )
 
@@ -353,7 +353,8 @@ def _record(analogue_volts=(1.0, 1.5, 2.0)):
                         "ticks": [0, 10, 11],
                         "values": list(analogue_volts),
                         "volts": list(analogue_volts),
-                    }
+                    },
+                    "tSpareAmp": {"ticks": [0], "values": [3.0], "volts": [3.0]},
                 },
             }
         },
@@ -366,8 +367,12 @@ def _equivalent_pattern():
     p.time_zero = TCL_BLOCK_START
     p.pulse("tMOTcc", 10 - TCL_BLOCK_START, 10)
     p.add_edge("tHamCamTrig", 15 - TCL_BLOCK_START, True)
+    # Before the cards start, the last value, or the safe value.
+    p.add_analog_value("tMOTccAmp", -TCL_BLOCK_START, 2.0)
+    p.add_analog_value("tSpareAmp", -TCL_BLOCK_START, 0.5)
     p.add_analog_value("tMOTccAmp", 0, 1.0)
     p.add_linear_ramp("tMOTccAmp", 10, 2, 2.0)
+    p.add_analog_value("tSpareAmp", 0, 3.0)
     return card_buffers(p.split()["seq"], COMPILE_CHANNELS, ["aoTrigger"])
 
 
@@ -380,9 +385,9 @@ def test_identical_patterns_compare_clean():
     triggers = compare_buffers(ours, theirs, COMPILE_CHANNELS)
     assert len(triggers) == 1 and "aoTrigger" in triggers[0] and "tick 0" in triggers[0]
 
-    changed = motmaster_buffers(_record((1.0, 1.5, 2.5)), COMPILE_CHANNELS, 100)
+    changed = motmaster_buffers(_record((1.0, 1.7, 2.0)), COMPILE_CHANNELS, 100)
     (line,) = compare_buffers(ours, changed, COMPILE_CHANNELS, ignore=["aoTrigger"])
-    assert "tMOTccAmp" in line and "tick 111" in line and "2.5" in line
+    assert "tMOTccAmp" in line and "tick 110" in line and "1.7" in line
 
     unshifted = motmaster_buffers(_record(), COMPILE_CHANNELS)
     assert any(

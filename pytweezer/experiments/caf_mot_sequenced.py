@@ -84,6 +84,7 @@ class CaFMOTSequenced(CaFMOTMeasurement, CaFSequence):
         # Nothing sets these, but they are driven at 0 V for the whole shot.
         for channel in ("ODT90att", "ODT70att"):
             p.add_channel(channel)
+        self.hold_before_q_switch(p)
 
     def slowing(self, p):
         chirp_start = self.slowing_chirp_start_time

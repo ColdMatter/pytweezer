@@ -7,7 +7,8 @@ class CaFSequence(PatternExperiment):
     """Shared CaF stages. t = 0 is the Q-switch.
 
     The pattern starts ``tcl_block_start`` ticks before the Q-switch, so the
-    pre-Q-switch part of the shot is at negative times. The shared values are
+    pre-Q-switch part of the shot is at negative times; a pattern ends with
+    :meth:`hold_before_q_switch`. The shared values are
     saved-backed arguments; an experiment that wants others declares them with
     its own defaults.
     """
@@ -93,3 +94,15 @@ class CaFSequence(PatternExperiment):
                 getattr(self, f"mot_freq_dds_{n}"),
                 getattr(self, f"mot_amp_dds_{n}"),
             )
+
+    def hold_before_q_switch(self, p):
+        """Hold every analogue output from the start of the pattern at what it held before the Q-switch.
+
+        MOTMaster started the analogue cards at the Q-switch, so until then
+        each output kept the previous shot's last value, or its safe value if
+        it has one. Call after every other analogue event of the shot.
+        """
+        for alias, volts in p.analogue_end_values("CaF Sequencer").items():
+            safe_volts = p.channels[alias].safe_volts
+            held = volts if safe_volts is None else safe_volts
+            p.add_analog_value(alias, -self.tcl_block_start, held)
