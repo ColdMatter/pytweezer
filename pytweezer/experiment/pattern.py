@@ -21,16 +21,18 @@ trigger, fires the master sequencer and waits for all of them. A shot that
 fails anywhere aborts every device it armed before the error reaches the
 experiment.
 
-When several sequencers take part, the master is the one whose
-``device_triggers`` name all the others; it pulses their trigger lines and they
-run as secondaries, started by that pulse.
+The master is the sequencer whose ``device_triggers`` name every other device
+taking part (the DDS included); it pulses their trigger lines, and any other
+sequencer runs as a secondary, started by that pulse.
+
+The first shot of a task aborts every pattern device before arming it: a
+worker killed mid-shot leaves its devices armed, and they would refuse the next
+``arm``.
 
 Every shot is recorded in the measurement file's ``/pattern`` group (see
 :mod:`pytweezer.experiment.storage`).
 """
 
-import hashlib
-import json
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -98,7 +100,8 @@ class PatternExperiment(Experiment):
                 "pattern": p.to_record(),
                 "overrides": values_used,
                 "master": master,
-                "devices": {name: _digest(self._descriptions[name]) for name in shares},
+                "secondaries": self._secondaries(master, shares),
+                "devices": {name: self._descriptions[name] for name in shares},
             }
         self._writer.record_pattern_run(record)
 
@@ -148,6 +151,7 @@ class PatternExperiment(Experiment):
             for description in self._descriptions.values()
             for channel in description["channels"]
         )
+        self._abort(list(self._pattern_clients))
         return self._pattern_channels
 
     def _is_sequencer(self, device: str) -> bool:
@@ -157,30 +161,38 @@ class PatternExperiment(Experiment):
         return [name for name in shares if self._is_sequencer(name)]
 
     def _master(self, shares: dict[str, dict]) -> str:
-        """The sequencer that starts the shot: the one that triggers every other taking part."""
-        sequencers = self._sequencers(shares)
-        if not sequencers:
-            raise PatternError(
-                f"The pattern uses only {sorted(shares)}, which need a sequencer's "
-                "events to start them"
+        """The sequencer that starts the shot: the one that triggers every other device taking part."""
+        untriggered = {
+            name: sorted(
+                set(shares) - {name} - set(self._descriptions[name]["device_triggers"])
             )
-        masters = [
-            name
-            for name in sequencers
-            if set(sequencers) - {name}
-            <= set(self._descriptions[name]["device_triggers"])
-        ]
-        if len(masters) != 1:
+            for name in self._sequencers(shares)
+        }
+        if not untriggered:
             raise PatternError(
-                f"The pattern uses sequencers {sequencers}, but "
-                + ("none triggers" if not masters else f"{masters} all trigger")
-                + " all the others, so there is no single master to start the shot"
+                f"No sequencer takes part to start {sorted(shares)}: give the "
+                "pattern events on the sequencer that triggers them"
+            )
+        masters = [name for name, missing in untriggered.items() if not missing]
+        if len(masters) > 1:
+            raise PatternError(
+                f"Sequencers {masters} each trigger every other device taking "
+                "part, so there is no single master to start the shot"
+            )
+        if not masters:
+            reasons = "; ".join(
+                f"{name} does not trigger {missing}"
+                for name, missing in untriggered.items()
+            )
+            raise PatternError(
+                f"No sequencer taking part starts all the others: {reasons}. "
+                "Declare and use the sequencer that triggers them"
             )
         master = masters[0]
         if missing := [
             name
-            for name in sequencers
-            if name != master and not self._descriptions[name]["external_start"]
+            for name in self._secondaries(master, shares)
+            if not self._descriptions[name]["external_start"]
         ]:
             raise PatternError(
                 f"Sequencer(s) {missing} have no external_start, so {master} "
@@ -188,9 +200,12 @@ class PatternExperiment(Experiment):
             )
         return master
 
+    def _secondaries(self, master: str, shares: dict[str, dict]) -> list[str]:
+        return [name for name in self._sequencers(shares) if name != master]
+
     def _trigger_lines(self, master: str, shares: dict[str, dict]) -> list[str]:
         triggers = self._descriptions[master]["device_triggers"]
-        return [triggers[name] for name in self._sequencers(shares) if name != master]
+        return [triggers[name] for name in shares if name != master]
 
     def _run_shot(self, master: str, shares: dict[str, dict], length: int) -> None:
         """Arm every device, fire the master and wait for all of them to finish."""
@@ -208,7 +223,7 @@ class PatternExperiment(Experiment):
 
     def _arming_order(self, master: str, shares: dict[str, dict]) -> list[str]:
         """The secondary sequencers, then the other triggered devices, then the master."""
-        secondaries = [name for name in self._sequencers(shares) if name != master]
+        secondaries = self._secondaries(master, shares)
         others = [name for name in shares if name not in [*secondaries, master]]
         return [*secondaries, *others, master]
 
@@ -248,8 +263,3 @@ class PatternExperiment(Experiment):
         self._descriptions.clear()
         self._pattern_clients.clear()
         super().close_devices()
-
-
-def _digest(description: dict) -> str:
-    text = json.dumps(description, sort_keys=True, separators=(",", ":"))
-    return hashlib.sha256(text.encode()).hexdigest()

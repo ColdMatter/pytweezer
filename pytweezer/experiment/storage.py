@@ -353,8 +353,8 @@ class MeasurementWriter:
         """Record one shot of a pattern; return the sha256 of ``record``.
 
         ``record`` is what :meth:`~pytweezer.experiment.pattern.PatternExperiment.run_pattern`
-        sent: the pattern's events, the overrides and the devices' descriptions'
-        hashes. The run belongs to the current point, or to none (-1) outside a
+        sent: the pattern's events, the overrides, the master and secondaries,
+        and each device's ``describe()`` (clock rate, hardware file hash). The run belongs to the current point, or to none (-1) outside a
         point.
         """
         group = self.file.require_group("pattern")

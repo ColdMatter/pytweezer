@@ -24,8 +24,11 @@ class FakeSequencer:
             "clock_hz": 100_000,
             "device_triggers": device_triggers,
             "external_start": external_start,
+            "external_start_delay": 0,
+            "hardware_file_sha256": f"sha256 of {name}'s hardware file",
         }
         self.shares = []
+        self.armed = False
         #: What successive wait_done calls return; True once it runs out.
         self.done_answers = iter(())
 
@@ -37,6 +40,9 @@ class FakeSequencer:
 
     def arm(self, share, secondary=False):
         self.log.append((self.name, "arm", secondary))
+        if self.armed:
+            raise RuntimeError("Already armed: wait_done or abort first")
+        self.armed = True
         self.shares.append(share)
 
     def fire(self):
@@ -46,10 +52,12 @@ class FakeSequencer:
         done = next(self.done_answers, True)
         if done:
             self.log.append((self.name, "done"))
+            self.armed = False
         return done
 
     def abort(self):
         self.log.append((self.name, "abort"))
+        self.armed = False
 
 
 class FakeDDS:
@@ -97,7 +105,7 @@ def rig(monkeypatch):
             log,
             "CaF Sequencer",
             ["cafLine", "dropLine"],
-            {"Rb Sequencer": "rbTrigger"},
+            {"Rb Sequencer": "rbTrigger", "CaF DDS": "DDS_Analog_Trg"},
             False,
         ),
         rb=FakeSequencer(log, "Rb Sequencer", ["rbLine"], {}, True),
@@ -138,6 +146,19 @@ class BackgroundShot(Merged):
         self.record("background_drop_after", self.background_drop)
 
 
+class RbWithDDS(PatternExperiment):
+    rb = Device("Rb Sequencer")
+    dds = Device("CaF DDS")
+
+    def run_point(self):
+        self.run_pattern()
+
+    def pattern(self, p):
+        p.pattern_length = 1000
+        p.pulse("rbLine", 20, 5)
+        p.add_dds_value("DDS1", 0, 100.0, 0.1)
+
+
 class Misspelt(Merged):
     def run_point(self):
         self.run_pattern(nonexistent=1)
@@ -151,7 +172,28 @@ def test_triggered_devices_armed_before_master_fires(rig):
     assert rig.log.index(("Rb Sequencer", "arm", True)) < fire
     assert rig.log.index(("CaF Sequencer", "arm", False)) < fire
     assert ("Rb Sequencer", "fire") not in rig.log
-    assert rig.caf.shares[0]["trigger_lines"] == ["rbTrigger"]
+    assert sorted(rig.caf.shares[0]["trigger_lines"]) == ["DDS_Analog_Trg", "rbTrigger"]
+
+
+def aborted_after(log, entry):
+    return {e[0] for e in log[log.index(entry) :] if e[1] == "abort"}
+
+
+def test_device_left_armed_is_aborted_before_first_shot(rig):
+    rig.rb.armed = True
+    measurement = run_local(Merged)
+    assert measurement.status == "completed", measurement.attrs["error"]
+    assert rig.log.index(("Rb Sequencer", "abort")) < rig.log.index(
+        ("Rb Sequencer", "arm", True)
+    )
+
+
+def test_dds_without_its_sequencer_is_refused(rig):
+    measurement = run_local(RbWithDDS)
+    assert measurement.status == "failed"
+    assert "PatternError" in measurement.attrs["error"]
+    assert "CaF DDS" in measurement.attrs["error"]
+    assert not [entry for entry in rig.log if entry[1] == "arm"]
 
 
 def test_failed_arm_aborts_every_armed_device(rig):
@@ -160,8 +202,7 @@ def test_failed_arm_aborts_every_armed_device(rig):
     assert measurement.status == "failed"
     assert "DDS did not report armed" in measurement.attrs["error"]
     armed = {entry[0] for entry in rig.log if entry[1] == "arm"}
-    aborted = {entry[0] for entry in rig.log if entry[1] == "abort"}
-    assert armed <= aborted
+    assert armed <= aborted_after(rig.log, ("CaF DDS", "arm", 100_000))
     assert ("CaF Sequencer", "fire") not in rig.log
 
 
@@ -201,6 +242,11 @@ def test_pattern_record_reads_back(rig, tmp_path):
 
     assert sorted(record["pattern"]["events"], key=key) == sorted(sent, key=key)
     assert record["pattern"]["pattern_length"] == Merged.length
+    assert record["master"] == "CaF Sequencer"
+    assert record["secondaries"] == ["Rb Sequencer"]
+    rb = record["devices"]["Rb Sequencer"]
+    assert rb["clock_hz"] == 100_000
+    assert rb["hardware_file_sha256"] == rig.rb.description["hardware_file_sha256"]
 
 
 def test_waits_for_every_device_to_finish(rig):
@@ -208,7 +254,7 @@ def test_waits_for_every_device_to_finish(rig):
     measurement = run_local(Merged)
     assert measurement.status == "completed", measurement.attrs["error"]
     assert ("Rb Sequencer", "done") in rig.log
-    assert not [entry for entry in rig.log if entry[1] == "abort"]
+    assert not aborted_after(rig.log, ("CaF Sequencer", "fire"))
 
 
 def test_shot_that_never_ends_is_aborted(rig, monkeypatch):
@@ -217,5 +263,8 @@ def test_shot_that_never_ends_is_aborted(rig, monkeypatch):
     measurement = run_local(Merged)
     assert measurement.status == "failed"
     assert "TimeoutError" in measurement.attrs["error"]
-    aborted = {entry[0] for entry in rig.log if entry[1] == "abort"}
-    assert aborted == {"CaF Sequencer", "Rb Sequencer", "CaF DDS"}
+    assert aborted_after(rig.log, ("CaF Sequencer", "fire")) == {
+        "CaF Sequencer",
+        "Rb Sequencer",
+        "CaF DDS",
+    }

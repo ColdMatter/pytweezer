@@ -411,7 +411,10 @@ CONFIG = {
                 "aoPatternTrigger",
                 "DDS_Analog_Trg",
             ],
-            "device_triggers": {"Rb Sequencer": "rbTrigger"},
+            "device_triggers": {
+                "Rb Sequencer": "rbTrigger",
+                "CaF DDS": "DDS_Analog_Trg",
+            },
             "external_start": None,
             "external_start_delay": 0,
             "excluded": [],

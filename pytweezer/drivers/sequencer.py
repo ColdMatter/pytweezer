@@ -108,6 +108,8 @@ class Sequencer:
         cache_bytes: int = 512 * 2**20,
     ):
         hardware = read_hardware_file(hardware_file)
+        with open(hardware_file, "rb") as file:
+            self._hardware_file_sha256 = hashlib.sha256(file.read()).hexdigest()
         self._clock_hz = clock_hz
         self._cards = {card["board"]: card for card in cards}
         masters = [card for card in cards if card["master"]]
@@ -164,12 +166,14 @@ class Sequencer:
         ]
 
     def describe(self) -> dict:
-        """What a pattern builder needs: channels, clock and triggers."""
+        """What a pattern builder needs (channels, clock, triggers) and what a record of the shot keeps."""
         return {
             "channels": self._channels.to_list(),
             "clock_hz": self._clock_hz,
             "device_triggers": dict(self._device_triggers),
             "external_start": self._external_start is not None,
+            "external_start_delay": self._external_start_delay,
+            "hardware_file_sha256": self._hardware_file_sha256,
         }
 
     def arm(self, share: dict, secondary: bool = False) -> None:
@@ -288,7 +292,9 @@ class Sequencer:
         buffers = card_buffers(
             share,
             self._channels,
-            [*self._trigger_lines, *share.get("trigger_lines", [])],
+            list(
+                dict.fromkeys([*self._trigger_lines, *share.get("trigger_lines", [])])
+            ),
             start_offset,
         )
         if not any(buffer.board == self._master for buffer in buffers):
