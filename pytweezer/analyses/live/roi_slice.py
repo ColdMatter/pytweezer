@@ -30,42 +30,12 @@ parent frame.
 import numpy as np
 
 from pytweezer.analysis.analysis_base import ImageAnalysis, run_analysis
+from pytweezer.analysis.roi import pixel_bounds
 from pytweezer.servers import PropertyAttribute
 
 
 class RoiSlice(ImageAnalysis):
     _roipaths = PropertyAttribute("roipaths", ["--None--"])
-
-    @staticmethod
-    def _pixel_bounds(pos, size, offset, resolution, shape):
-        """Convert one ROI's physical (pos, size) to clipped pixel bounds.
-
-        Returns ``(i0, i1, j0, j1)`` row/column slice bounds, or ``None`` if the
-        ROI does not overlap the image. ``x`` maps to columns (axis 1) and ``y``
-        to rows (axis 0), matching the viewer's ``setRect`` convention.
-        """
-        h, w = shape[0], shape[1]
-        res_x, res_y = float(resolution[0]) or 1.0, float(resolution[1]) or 1.0
-        off_x, off_y = float(offset[0]), float(offset[1])
-
-        # physical = (pixel + offset) * resolution  ->  pixel = physical/res - offset
-        x0 = pos[0] / res_x - off_x
-        x1 = (pos[0] + size[0]) / res_x - off_x
-        y0 = pos[1] / res_y - off_y
-        y1 = (pos[1] + size[1]) / res_y - off_y
-
-        # ROIs can be dragged inverted (negative size); normalise.
-        j0, j1 = sorted((x0, x1))
-        i0, i1 = sorted((y0, y1))
-
-        j0 = int(np.clip(np.floor(j0), 0, w))
-        j1 = int(np.clip(np.ceil(j1), 0, w))
-        i0 = int(np.clip(np.floor(i0), 0, h))
-        i1 = int(np.clip(np.ceil(i1), 0, h))
-
-        if j1 <= j0 or i1 <= i0:
-            return None
-        return i0, i1, j0, j1
 
     def process(self, head, data):
         if data.ndim != 2:
@@ -81,7 +51,7 @@ class RoiSlice(ImageAnalysis):
             pos = self._props.get(base + "/pos", [0, 0])
             size = self._props.get(base + "/size", [0, 0])
 
-            bounds = self._pixel_bounds(pos, size, offset, resolution, data.shape)
+            bounds = pixel_bounds(pos, size, offset, resolution, data.shape)
             if bounds is None:
                 continue
             i0, i1, j0, j1 = bounds
