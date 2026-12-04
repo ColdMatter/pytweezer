@@ -1,6 +1,6 @@
 ---
 name: tweezer-array
-description: The Rb tweezer-array experiments and optimisers — SlmTweezerArray (an array on the SLM through the Rb Rearrangement Rig), LoadTweezers and its subclasses (loading, imaging survival, HamCam frames), the trap_* saved parameters and TrapSites scoring, FindTrapSites, and the TweezerOptimisation family (OptimiseTweezerImaging, OptimiseMolassesShims/Light, OptimiseMOTLight and their MinTime variants). Use whenever the user works on tweezer loading, trap sites, site occupancy, loading/survival/fidelity scores or thresholds, the SLM array or rearrangement rig from an experiment, tweezer histograms, the live tweezer loading analyses, or any optimiser that scores tweezer shots — even if they only say "optimise the molasses for loading" or "the sites are in the wrong place". For general experiment mechanics use add-experiment; for the optimiser mixins and the Optimisers tab use add-optimiser.
+description: The Rb tweezer-array experiments and optimisers — SlmTweezerArray (an array on the SLM through the Rb Rearrangement Rig), LoadTweezers and its subclasses and LoadTweezersSequenced (loading, imaging survival, HamCam frames), the trap_* saved parameters and TrapSites scoring, FindTrapSites, and the TweezerOptimisation family (OptimiseTweezerImaging, OptimiseMolassesShims/Light, OptimiseMOTLight and their MinTime variants). Use whenever the user works on tweezer loading, trap sites, site occupancy, loading/survival/fidelity scores or thresholds, the SLM array or rearrangement rig from an experiment, tweezer histograms, the live tweezer loading analyses, or any optimiser that scores tweezer shots — even if they only say "optimise the molasses for loading" or "the sites are in the wrong place". For general experiment mechanics use add-experiment; for the optimiser mixins and the Optimisers tab use add-optimiser.
 ---
 
 # Rb tweezer array
@@ -91,7 +91,15 @@ batch → `BatchLoading` with `loading`, `fidelity`, `threshold`, `photons`) and
 
 `LoadTweezers` (`MotMasterExperiment`, `hamcam = Device("Rb HamCam")`,
 `rig = Device("Rb Rearrangement Rig")`) takes one shot of two HamCam frames per
-point.
+point. Its HamCam and trap-site half is the `TweezerCamera` mixin
+(`experiments/tweezer_camera.py`: `set_up_hamcam`, `read_trap_sites`,
+`get_trap_site_positions`, `record_data`), shared with
+`LoadTweezersSequenced` (`load_tweezers_sequenced.py`), which runs the same
+shot as a pattern on the `Rb Sequencer` (`RbTweezerSequence`, see
+write-patterns) and records the same things. The pattern's arguments are
+bound to the `rb_*` saved keys, copies of the MOTMaster ones (`rb_mot_shim_x`
+for `tMOTShimXccValue`); the optimisers below and `FindTrapSites` still run
+`LoadTweezers` and the old keys.
 
 - The sequence runs at saved parameters bound by `saved=` on its `MotMaster`
   (`LoadTweezers.rb.saved`; script parameter → saved key, see add-experiment);

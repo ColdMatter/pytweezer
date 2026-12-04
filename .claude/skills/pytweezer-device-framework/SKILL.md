@@ -182,6 +182,37 @@ Experiment Manager (detail in `add-experiment`):
   share a rig. Calls are plain Python, so a return value that would not survive
   PYON still passes there.
 
+## Pattern devices: the sequencers and the DDS
+
+`PatternExperiment.run_pattern()` (patterns themselves: `write-patterns`)
+drives every declared device that has a `describe()`: today `Rb Sequencer`,
+`CaF Sequencer` (`drivers/sequencer.py`, MOTMaster's replacement on each card
+PC) and `CaF DDS` (`drivers/spectrum_dds.py`). A new one must keep the same
+contract:
+
+- `describe()` → `channels` (`Channel` dicts naming the device, so the device
+  takes its CONFIG `name`), `clock_hz` (`None` for a device that is not a
+  sequencer), `device_triggers` (`{device: alias}` it can start),
+  `external_start` (bool), plus whatever the shot record should keep.
+- A sequencer's `arm(share, secondary=False)`, `fire()`; any other device's
+  `arm(share, clock_hz)`. `run_pattern` arms the secondaries, then the
+  triggered devices, then the master, and fires only the master.
+- `wait_done(timeout_s) -> bool` waits **at most `timeout_s`** and says
+  whether the shot is over; `run_pattern` asks in 0.2 s slices, so no device
+  server stalls for a whole shot (see "What blocks what").
+- `abort()` never raises and is a no-op when idle. `arm` on an armed device
+  is a `RuntimeError`, so the first shot of every task aborts every pattern
+  device first (a killed worker leaves them armed).
+
+The sequencer receives events, not buffers, and compiles them on the card PC,
+caching by share. Its CONFIG keys (`hardware_file`, `cards`, `trigger_lines`,
+`device_triggers`, `external_start`, `external_start_delay`, `excluded`,
+`safe_state`) are described in the module docstring. `SimulatedSequencer`
+runs no cards, ends every shot at once, and finds a lab-PC hardware-file path
+in a sibling EDMSuite checkout. Only one process can hold the DDS card, so
+`CaF DDS` and `SpectrumDDSController` take turns, as MOTMaster and a sequencer
+take turns on the NI cards; swapping them is the user's step, between runs.
+
 ## What blocks what
 
 sipyco is single-threaded asyncio and runs plain `def` methods **inline**. A

@@ -1,6 +1,6 @@
 ---
 name: add-experiment
-description: Write pytweezer experiments — an Experiment subclass in pytweezer/experiments/ with declared arguments and devices, run per scan point by the Experiment Manager, saving one h5 file per measurement. Use whenever the user wants to write, add or change an experiment or measurement sequence (a scan, a MOTMaster sequence plus camera readout, a calibration), choose what it records, bind arguments or script parameters to saved parameters, give an experiment a Results-tab analysis, or work on the Experiment Manager itself — its workers, pipelines, device reservations, queue, file layout — or the code of the Experiments/Results/Saved parameters tabs, even if they only describe the physics ("an experiment that scans the load time and counts atoms") without saying "experiment". To run, queue or read back existing experiments use run-experiments; for the Rb tweezer-array experiments themselves also use tweezer-array.
+description: Write pytweezer experiments — an Experiment subclass in pytweezer/experiments/ with declared arguments and devices, run per scan point by the Experiment Manager, saving one h5 file per measurement. Use whenever the user wants to write, add or change an experiment or measurement sequence (a scan, a MOTMaster sequence or Python pattern plus camera readout, a calibration), choose what it records, bind arguments or script parameters to saved parameters, give an experiment a Results-tab analysis, or work on the Experiment Manager itself — its workers, pipelines, device reservations, queue, file layout — or the code of the Experiments/Results/Saved parameters tabs, even if they only describe the physics ("an experiment that scans the load time and counts atoms") without saying "experiment". To run, queue or read back existing experiments use run-experiments; for the Rb tweezer-array experiments themselves also use tweezer-array.
 ---
 
 # Experiments
@@ -143,6 +143,22 @@ an Rb-only task takes back a hand-ticked link, failing only if a linked run is
 in progress. Minimal example: `experiments/linked_scope_test.py`; with cameras and the SLM, `experiments/merge_caf_tweezer.py`; MOTMaster
 side: EDMSuite's `motmaster-linked-mode` skill.
 
+## Patterns: MOTMaster's replacement
+
+A `PatternExperiment` (`experiment/pattern.py`) builds its shot in
+`pattern(self, p)` and runs it with `self.run_pattern(**overrides)` in place
+of `run_motmaster_sequence`, on the `Rb Sequencer`, `CaF Sequencer` and `CaF
+DDS` devices, which it declares with `Device(...)` (no `MotMaster`, no NI Cards).
+One pattern can span both PCs, so there is no linked mode. There are no
+script parameters: every value the pattern reads is an argument, saved-backed
+where it is shared, and `run_pattern(background_drop=False)` overrides
+arguments for one shot. Inherit the shared stages: `RbTweezerSequence`
+(`experiments/rb_tweezer_sequence.py`) or `CaFSequence` (`caf_sequence.py`).
+While MOTMaster still runs, a translated experiment is a new
+`<Original>Sequenced` class beside its untouched original. **Load
+`write-patterns`** for the calls on `p`, `time_zero`, the CaF Q-switch rules,
+saved-key names and comparing with MOTMaster.
+
 ## Cameras and cloud fits
 
 There is no camera base class: declare the camera as a `Device`, set it up in
@@ -156,7 +172,7 @@ between drivers — check the driver, not old notebooks.
   trigger, gain, then starts live. `finish()` calls `end_shots()` in a
   `try`/`finally` around `super().finish()`.
 - A shot is `mark = camera.start_shot({"rid": self.rid})`,
-  `run_motmaster_sequence(...)`, `camera.wait_frames(mark, n)`. The live
+  `run_motmaster_sequence(...)` (or `run_pattern(...)`), `camera.wait_frames(mark, n)`. The live
   thread broadcasts the frames tagged with `rid` and `index`; don't broadcast
   them yourself.
 - Camera settings are arguments named for the camera (`hamcam_gain`,
@@ -203,7 +219,9 @@ setting them is run-experiments). In an experiment:
   the task starts, then takes the saved value (a missing key fails the task).
   A value from the form, request, recipe or scan wins; the file's
   `saved_arguments` lists the ones that took saved values.
-- MOTMaster script parameters bind to them with `saved=` (above).
+- MOTMaster script parameters bind to them with `saved=` (above). A
+  pattern's values are saved-backed arguments; how their keys are named is in
+  write-patterns.
 
 ## Files and the manager
 
@@ -218,4 +236,4 @@ terminate/abort, worker adoption and simulation.
 Running one (including `run_local`) and reading it back is run-experiments.
 
 Tests: `tests/test_experiment_*.py`, `test_motmaster_experiment.py`,
-`test_saved_parameters.py`; more in [manager.md](manager.md).
+`test_pattern_experiment.py`, `test_saved_parameters.py`; more in [manager.md](manager.md).
