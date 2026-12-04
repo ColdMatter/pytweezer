@@ -5,6 +5,7 @@ import json
 import pytest
 
 from pytweezer.drivers.ni_hardware_file import parse_hardware_file
+from pytweezer.pattern.builder import PatternBuilder, ramp_values
 from pytweezer.pattern.channels import (
     Channel,
     ChannelMap,
@@ -60,3 +61,85 @@ def test_channel_map_survives_rpc():
     rebuilt = ChannelMap.from_list(json.loads(json.dumps(channel_map.to_list())))
     assert list(rebuilt) == list(channel_map)
     assert rebuilt.devices() == {"ni_cards", "CaF DDS"}
+
+
+BUILDER_CHANNELS = ChannelMap(
+    [
+        Channel("tHamCamTrig", "Rb Sequencer", "do", "PXI1Slot4", 3, None),
+        Channel("tMOTcc", "Rb Sequencer", "ao", "PXI1Slot2", 5, (-10.0, 10.0)),
+        Channel("tMOTccAmp", "Rb Sequencer", "ao", "PXI1Slot2", 6, (-10.0, 10.0)),
+    ]
+)
+
+
+def _builder(pattern_length=1000):
+    p = PatternBuilder(BUILDER_CHANNELS)
+    p.pattern_length = pattern_length
+    return p
+
+
+def test_same_tick_clash_names_both_calls():
+    p = _builder()
+    p.add_analog_value("tMOTcc", 0, 1.0)
+    p.add_analog_value("tMOTcc", 0, 2.0)
+    with pytest.raises(PatternError, match=r"tMOTcc.*0") as error:
+        p.events()
+    assert "1.0" in str(error.value) and "2.0" in str(error.value)
+
+
+def test_ramp_starts_from_value_written_after_it():
+    p = _builder()
+    p.add_linear_ramp("tMOTcc", 100, 10, 2.0)
+    p.add_analog_value("tMOTcc", 50, 1.0)
+    ramp = next(event for event in p.events() if event["kind"] == "linear_ramp")
+    assert ramp["start_value"] == 1.0
+    values = ramp_values(ramp, ramp["start_value"])
+    assert values[0] == pytest.approx(1.1)
+    assert values[-1] == pytest.approx(2.0)
+
+
+def test_float_tick_is_refused():
+    with pytest.raises(TypeError):
+        _builder().pulse("tHamCamTrig", 10.5, 5)
+
+
+def test_time_zero_allows_negative_times():
+    p = _builder()
+    p.time_zero = 4000
+    p.add_analog_value("tMOTcc", -4000, 1.0)
+    assert p.events()[0]["t"] == -4000
+    p.add_analog_value("tMOTccAmp", -4001, 1.0)
+    with pytest.raises(PatternError, match="tMOTccAmp"):
+        p.events()
+
+
+def test_redundant_edge_is_refused():
+    p = _builder()
+    p.pulse("tHamCamTrig", 10, 20)
+    p.pulse("tHamCamTrig", 20, 20)
+    with pytest.raises(PatternError, match="tHamCamTrig"):
+        p.events()
+
+
+def test_add_channel_marks_driven_without_events():
+    p = _builder()
+    p.add_channel("tMOTccAmp")
+    share = p.split()["Rb Sequencer"]
+    assert share["driven"] == ["tMOTccAmp"]
+    assert share["events"] == []
+    json.dumps(share)
+
+
+def test_polynomial_ramp_matches_motmaster():
+    p = _builder(pattern_length=2000)
+    weights = (1.0, -0.5, 1 / 6, -1 / 24)
+    p.add_polynomial_ramp(
+        "tMOTcc", 0, 1250, -0.30, upper=1.0, lower=-1.5, weights=weights
+    )
+    (ramp,) = p.events()
+    values = ramp_values(ramp, ramp["start_value"])
+    norm = sum(weights)
+    for step in (0, 625, 1249):
+        x = step / 1250
+        expected = -0.30 * sum(w * x ** (n + 1) for n, w in enumerate(weights)) / norm
+        assert values[step] == pytest.approx(expected)
