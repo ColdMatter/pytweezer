@@ -14,7 +14,7 @@ from tests.test_slm_tweezer_array import SAVED as SLM_SAVED
 from tests.test_slm_tweezer_array import RecordingRig
 from tests.test_tweezer_array import RecordingCamera
 
-SCRIPT = "MERGE.CaFTweezerImaging"
+SCRIPT = "CaFTweezer"
 #: A 1x2 array 8 µm apart at 2 px/µm, unrotated, blaze spot at sensor (60, 60):
 #: its traps land at (y, x) = (60, 60) and (60, 44) in a frame read from (0, 0).
 SITES = [(60, 60), (60, 44)]

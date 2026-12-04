@@ -16,7 +16,7 @@ from pytweezer.experiments.load_tweezers import (
 )
 from pytweezer.experiments.slm_tweezer_array import SlmArray
 
-#: The Λ imaging light of MERGE.CaFTweezerImaging, sent from saved
+#: The Λ imaging light of CaFTweezer, sent from saved
 #: parameters of the same names.
 IMAGING_PARAMETERS = (
     "tLambdaImaging1Amp",
@@ -175,7 +175,7 @@ class MergeCaFTweezer(SlmArray, MotMasterExperiment):
 class MergeCaFTweezerHamCamBackground(MergeCaFTweezer):
     """:class:`MergeCaFTweezer` with a HamCam background frame in every shot.
 
-    MERGE.CaFTweezerImaging fires the HamCam a second time,
+    CaFTweezer fires the HamCam a second time,
     ``HamCamBackgroundGap`` (10 us ticks, scannable by name) after the first
     frame ends. That frame is recorded as ``hamcam_background``, and
     ``hamcam_signal_counts`` is the summed image minus the summed background.
@@ -184,7 +184,7 @@ class MergeCaFTweezerHamCamBackground(MergeCaFTweezer):
 
     caf = MotMaster(
         "CaF MotMaster",
-        script="MERGE.CaFTweezerImaging",
+        script="CaFTweezer",
         linked=True,
         saved=IMAGING_PARAMETERS,
     )
@@ -208,7 +208,7 @@ class MergeCaFTweezerHamCamBackground(MergeCaFTweezer):
 class MergeCaFTweezerThreeShot(MergeCaFTweezer):
     """:class:`MergeCaFTweezer` with three HamCam frames in every shot.
 
-    MERGE.CaFTweezerImaging fires the HamCam during Λ loading, at the
+    CaFTweezer fires the HamCam during Λ loading, at the
     tweezer image and for a background, recorded as ``loading_image``,
     ``imaging_image`` and ``background``. ``loading_signal`` and
     ``imaging_signal`` are each summed image minus the summed background.
@@ -217,7 +217,7 @@ class MergeCaFTweezerThreeShot(MergeCaFTweezer):
 
     caf = MotMaster(
         "CaF MotMaster",
-        script="MERGE.CaFTweezerImaging",
+        script="CaFTweezer",
         linked=True,
         saved=IMAGING_PARAMETERS,
     )
