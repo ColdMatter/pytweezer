@@ -117,8 +117,20 @@ def test_redundant_edge_is_refused():
     p = _builder()
     p.pulse("tHamCamTrig", 10, 20)
     p.pulse("tHamCamTrig", 20, 20)
-    with pytest.raises(PatternError, match="tHamCamTrig"):
+    with pytest.raises(PatternError, match="tHamCamTrig") as error:
         p.events()
+    message = str(error.value)
+    assert "pulse('tHamCamTrig', 20, 20)" in message and "tick 20" in message
+    assert "pulse('tHamCamTrig', 10, 20)" in message and "tick 10" in message
+
+
+def test_float_time_zero_or_pattern_length_is_refused():
+    p = _builder()
+    with pytest.raises(TypeError, match="time_zero"):
+        p.time_zero = 40e-3 / 10e-6
+    with pytest.raises(TypeError, match="pattern_length"):
+        p.pattern_length = 1000.0
+    p.pattern_length = None
 
 
 def test_add_channel_marks_driven_without_events():

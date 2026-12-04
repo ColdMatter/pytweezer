@@ -65,19 +65,35 @@ class PatternBuilder:
     Every time is an ``int`` number of ticks relative to t = 0, which lies
     ``time_zero`` ticks after the hardware's start.
 
-    Attributes:
-        pattern_length: Ticks from the hardware's start to the end of the shot.
-        time_zero: Ticks from the hardware's start to t = 0.
+    ``pattern_length`` and ``time_zero`` are int ticks too; floats are refused.
     """
 
     def __init__(self, channels: ChannelMap):
         self._channels = channels
-        self.pattern_length: int | None = None
-        self.time_zero: int = 0
+        self._pattern_length: int | None = None
+        self._time_zero = 0
         self._calls: list[tuple[dict, str]] = []
         self._declared: list[str] = []
         self._switch_off: list[str] = []
         self._switch_all_off = False
+
+    @property
+    def pattern_length(self) -> int | None:
+        """Ticks from the hardware's start to the end of the shot."""
+        return self._pattern_length
+
+    @pattern_length.setter
+    def pattern_length(self, value: int | None):
+        self._pattern_length = None if value is None else _tick(value, "pattern_length")
+
+    @property
+    def time_zero(self) -> int:
+        """Ticks from the hardware's start to t = 0."""
+        return self._time_zero
+
+    @time_zero.setter
+    def time_zero(self, value: int):
+        self._time_zero = _tick(value, "time_zero")
 
     def add_edge(self, channel: str, t: int, high: bool):
         """Take a digital line high or low from ``t``."""
@@ -342,6 +358,7 @@ class PatternBuilder:
         events = []
         busy_until, busy_call = None, None
         high: bool | None = None
+        last_edge = None
         held = 0.0
         for event, call in calls:
             kind = _EVENT_CHANNEL_KIND[event["kind"]]
@@ -368,11 +385,17 @@ class PatternBuilder:
             if event["kind"] == "edge":
                 if t != first_tick and event["high"] == bool(high):
                     state = "high" if event["high"] else "low"
+                    since = (
+                        f"since {last_edge[0]} at tick {last_edge[1]}"
+                        if last_edge
+                        else "from the start"
+                    )
                     raise PatternError(
                         f"{alias!r}: {call} sets the line {state} at tick {t}, "
-                        f"but it is already {state}"
+                        f"but it is already {state} ({since})"
                     )
                 high = event["high"]
+                last_edge = (call, t)
             elif event["kind"] == "value":
                 held = event["volts"]
                 self._check_range(channel, call, t, [held])
