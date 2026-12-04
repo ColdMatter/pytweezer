@@ -49,14 +49,17 @@ def sequencer_channels(
     Args:
         hardware: The parsed hardware file.
         device: CONFIG name of the device that drives these boards.
-        boards: Board names as declared in the hardware file.
+        boards: NI device names of the cards, e.g. ``"PXI1Slot4"``.
         excluded: Aliases that patterns may not use.
     """
-    boards = set(boards)
+    devices = set(boards)
+    board_names = {
+        board.name for board in hardware.boards.values() if board.device in devices
+    }
     excluded = set(excluded)
     channels = []
     for alias in hardware.aliases:
-        if alias.kind not in ("do", "ao") or alias.board not in boards:
+        if alias.kind not in ("do", "ao") or alias.board not in board_names:
             continue
         if alias.name in excluded:
             continue

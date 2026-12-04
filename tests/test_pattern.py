@@ -26,7 +26,9 @@ HARDWARE = parse_hardware_file(
 
 
 def _channels(excluded=()):
-    return sequencer_channels(HARDWARE, "ni_cards", ["pg", "ao"], excluded)
+    return sequencer_channels(
+        HARDWARE, "ni_cards", ["PXI1Slot4", "PXI1Slot2"], excluded
+    )
 
 
 def test_channels_from_hardware_file():
