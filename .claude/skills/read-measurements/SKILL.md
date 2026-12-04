@@ -65,6 +65,9 @@ sequence_differences(seq, Dataset(1338).motmaster_sequence(0))  # where two runs
 
 ## Notes
 
+- Older notebooks use the archive module directly (`fetch_measurement`,
+  `default_archive`); this behaviour should not be replicated. Use `Dataset`
+  in new work.
 - A notebook is a record of what was done then: write loads into new cells,
   don't rewrite old ones.
 - Running or queuing is run-experiments; what an experiment records is
