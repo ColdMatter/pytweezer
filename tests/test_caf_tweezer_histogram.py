@@ -10,6 +10,8 @@ from pytweezer.analysis import analysis as an
 from pytweezer.experiment import ListAxis, Scan
 from pytweezer.experiment.archive import ResultsArchive
 from pytweezer.experiment.runner import open_writer
+from pytweezer.GUI.default_analyses.caf_tweezer_histogram import CafTweezerHistogramView
+from tests.helpers import until
 from tests.test_caf_tweezer_sites import TRAP_PIXELS, TwoTraps
 
 SHOTS = 40
@@ -99,3 +101,14 @@ def test_shots_with_differently_placed_arrays_are_refused(tmp_path):
 
     assert values is None
     assert "pick one scan value" in head["error"]
+
+
+def test_the_view_draws_a_running_file(qapp, tmp_path):
+    running_file(tmp_path)
+    archive = ResultsArchive(tmp_path)
+    view = CafTweezerHistogramView()
+
+    view.set_measurement(archive, "run.h5", archive.load("run.h5", results=[]))
+
+    assert until(lambda: "loading" in view.plots.readout.text(), qapp=qapp)
+    assert "shifted by (2, -3) px" in view.placement.text()

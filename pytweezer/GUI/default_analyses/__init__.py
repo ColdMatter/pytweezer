@@ -8,6 +8,7 @@ view here and merge its entries into :data:`ANALYSES`.
 """
 
 from pytweezer.GUI.default_analyses import (
+    caf_tweezer_histogram,
     caf_tweezer_sites,
     cloud,
     trap_frequency,
@@ -21,4 +22,5 @@ ANALYSES = (
     | trap_frequency.ANALYSES
     | trap_lifetime.ANALYSES
     | caf_tweezer_sites.ANALYSES
+    | caf_tweezer_histogram.ANALYSES
 )

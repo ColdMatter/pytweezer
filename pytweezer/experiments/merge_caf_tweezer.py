@@ -50,7 +50,11 @@ class MergeCaFTweezer(SlmArray, MotMasterExperiment):
     ``(x0, y0)``, and ``hamcam_binning``) and each point's array arguments.
     """
 
-    analyses = ("caf_tweezer_sites",)
+    analyses = (
+        "caf_tweezer_sites",
+        "caf_tweezer_histogram",
+        "caf_tweezer_photon_histogram",
+    )
 
     caf = MotMaster("CaF MotMaster", script="MERGE.CaFTweezer", linked=True)
 

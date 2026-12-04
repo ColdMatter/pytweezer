@@ -96,6 +96,12 @@ array and the saved calibration.
   4 px aperture's score; check the saved parameters' history
   (`saved_parameter_history("caf_hamcam_centre_y")`) for the current
   value's origin.
+- The **CaF tweezer loading histogram** (`caf_tweezer_histogram`,
+  `analyses/default/caf_tweezer_histogram.py`) scores with the same
+  photometry, but shifts the whole array by the one whole-pixel offset that
+  best fits the run's own mean frame (`fit_array_offset`, kept only above
+  `OFFSET_MIN_Z`). That makes it circular, so read thresholds and loading
+  fractions from it, never evidence that light is at the sites.
 
 ## How a site is scored
 
