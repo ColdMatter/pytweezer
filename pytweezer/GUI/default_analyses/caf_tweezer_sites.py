@@ -22,15 +22,13 @@ from pytweezer.analyses.default.caf_tweezer_sites import (
     IMAGES,
     SiteAnalysis,
     SiteSettings,
-    caf_tweezer_sites,
     images,
     missing,
-    needed_results,
     site_label,
 )
 from pytweezer.analyses.default.tweezer_histogram import point_groups
 from pytweezer.GUI.components import CompactDoubleSpinBox
-from pytweezer.GUI.default_analyses.cloud import themed_plot
+from pytweezer.GUI.default_analyses.cloud import refill, refill_shots_from, themed_plot
 from pytweezer.GUI.experiments.analyses import AnalysisEntry, ComputedAnalysisView
 from pytweezer.GUI.theme import CURVE_COLORS, PLOT_LINE_WIDTH, PLOT_TEXT
 
@@ -72,7 +70,7 @@ class CafTweezerSitesView(ComputedAnalysisView):
     """The simulated array, the mean HamCam frame with its sites, and each site's light shot by shot."""
 
     def __init__(self, parent=None):
-        super().__init__(parent)
+        super().__init__("caf_tweezer_sites", parent)
         defaults = SiteSettings()
         self.image = QComboBox()
         self.image.setToolTip("Which HamCam frame of each shot to score")
@@ -163,27 +161,25 @@ class CafTweezerSitesView(ComputedAnalysisView):
         return spin
 
     def set_measurement(self, archive, path, measurement):
-        self.image.blockSignals(True)
-        self.image.clear()
-        for name in images(measurement):
-            self.image.addItem(IMAGES[name][0], name)
-        self.image.blockSignals(False)
+        refresh = self.is_refresh(path)
+        refill(
+            self.image,
+            [(IMAGES[name][0], name) for name in images(measurement)],
+            keep=refresh,
+        )
         several = self.image.count() > 1
         self.image.setVisible(several)
         self.image_label.setVisible(several)
-        self.shots_from.blockSignals(True)
-        self.shots_from.clear()
-        self.shots_from.addItem("all points")
-        if missing(measurement) is None:
-            self.shots_from.addItems([label for label, _ in point_groups(measurement)])
-        self.shots_from.blockSignals(False)
+        groups = (
+            [label for label, _ in point_groups(measurement)]
+            if missing(measurement) is None
+            else []
+        )
+        refill_shots_from(self.shots_from, groups, keep=refresh)
         super().set_measurement(archive, path, measurement)
 
     def unavailable_reason(self, measurement):
         return missing(measurement)
-
-    def needed_results(self, measurement):
-        return needed_results(measurement)
 
     def settings(self):
         group = self.shots_from.currentIndex() - 1
@@ -194,9 +190,6 @@ class CafTweezerSitesView(ComputedAnalysisView):
             ring_inner=self.ring_inner.value(),
             ring_outer=self.ring_outer.value(),
         )
-
-    def compute(self, loaded, settings):
-        return caf_tweezer_sites(loaded, settings), settings
 
     def show_result(self, result):
         for plot, item in self._overlays:

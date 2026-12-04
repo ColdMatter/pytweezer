@@ -1,5 +1,5 @@
 ---
-name: lab-pcs
+name: pytweezer-machines
 description: Work on, or read data from, another lab PC over SSH — PH-BEAST (the server PC), the Rb and CaF client PCs, ph-bonesaw. Use whenever the task needs something that lives on another PC (the server's data root, saved-parameter log, measurement files, logs, database), when asked to check, update, start or stop pytweezer on a lab PC, when `pytweezer-machines` or `ssh beast` comes up, or when you are about to say a file or service "is on the server PC" and so out of reach. It is not out of reach; read this first.
 ---
 

@@ -49,6 +49,12 @@ class FindResonance(StagedScan, Resonance):  # or BayesianOptimisation
   settings or `save_as`, a bad `goal`, `low >= high`, neither bounds nor span,
   a non-positive span, or a span with bounds raise `TypeError` when the class
   is defined (a `Stage` likewise: `start`/`stop` or `span`, not both).
+- `Dimension(..., run=False)` makes `<setting>_run` default false (every
+  dimension gets one); a switched-off dimension is not searched, not passed
+  to `measure()` (the experiment keeps its own value) and not proposed. A
+  run with none enabled is refused at `prepare()`, as is one with a member of
+  the class's `required_settings` switched off (the settings `objective_of`
+  reads, e.g. the `…MinTime` optimisers' time).
 - `Stage(..., span=s, save_as=...)` is the alternative to `start`/`stop`: it
   generates `<setting>_span` and `<setting>_centre` instead of
   `_start/_stop`, and sweeps `centre - span` to `centre + span`. The centre is

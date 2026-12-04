@@ -287,6 +287,9 @@ on its streams, and a `Properties:` list. Model it on
 - `image_monitor.py`: `ImageDisplay`, a bare `ImageApplet` (image, histogram
   LUT, ROIs (`CameraROI`), `DataSidebar`, a mask stream on its own
   `streamkey`, fit overlays).
+- `roi_monitor.py`: the Image Monitor with N numbered ROIs, whose sums
+  `analyses/live/roi_sums.py` publishes; adding and removing persisted ROIs at
+  runtime.
 - `background_monitor.py`: the Image Monitor plus a stored background, by
   overriding `show_frame`; the pattern for a small specialisation of an applet.
 - `image_plot_monitor.py`: an `ImageApplet` plus x/y sums (`projectionstreams`)

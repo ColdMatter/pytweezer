@@ -192,19 +192,32 @@ NaN, never an error, on a failed fit) plus the constant `cloud_mass_amu`.
 `analyses = (...)` (a class attribute, inherited) lists what the Results tab's
 Analysis dropdown offers after "Plot against". The file stores the names (root
 attr `analyses`), so the tab never imports the experiment. Each analysis has a
-Qt-free computation in `pytweezer/analyses/default/` and a view plus its
-`ANALYSES` entry (`{name: AnalysisEntry}`) in the same-named module of
+Qt-free calculation in `pytweezer/analyses/default/`, registered by name in
+`registry.COMPUTATIONS` (`needed_results`, and `compute(measurement, settings,
+point_result)`; `point_result` reads one point's large result), with any
+dataclass in its settings or result listed in `registry.WIRE_TYPES`. Its view
+and `ANALYSES` entry (`{name: AnalysisEntry}`) are in the same-named module of
 `pytweezer/GUI/default_analyses/`, merged in that package's `__init__`. Views
-are usually `ComputedAnalysisView` (`GUI/experiments/analyses.py`), which
-computes off the GUI thread through `needed_results`/`settings`/`compute`/
-`show_result`/`unavailable_reason`; `point_result` reads one point's large
-result.
+are usually `ComputedAnalysisView` (`GUI/experiments/analyses.py`), passing
+their name and implementing only `settings`/`show_result`/
+`unavailable_reason`; an override of `set_measurement` keeps its controls'
+choices when `is_refresh(path)`.
+
+The view never computes: it sends its settings to the **Results Analysis**
+server on the Experiment Manager's PC (`pytweezer/servers/results_analysis.py`),
+which runs `analyses/default/service.analyse_file` where the files are and
+returns only the result; a simulating GUI runs that function in-process. The
+server picks up an edit to the calculation from its next request, but a change
+to a view reaches a GUI only when that GUI restarts; when the two disagree the
+view says so ("different versions") rather than failing. Try an edited
+analysis in a simulating GUI before it reaches PH-BEAST.
 
 A view reads only what the file recorded, so record what it needs:
 `cloud_fit` reads the cloud fit above; `cloud_temperature` fits those sizes against a scanned time argument (native:
 seconds; MOTMaster: 10 µs ticks) and needs `cloud_mass_amu`; the tweezer
-histograms, `trap_frequency`, `trap_lifetime` and `caf_tweezer_sites` are in tweezer-array. Analyses are disabled until the measurement
-finishes; an unknown name is listed disabled.
+histograms, `trap_frequency`, `trap_lifetime` and `caf_tweezer_sites` are in tweezer-array. Analyses work on a
+running measurement too, redone at most every 2 s as its points arrive; an
+unknown name is listed disabled.
 
 ## Saved parameters in an experiment
 
@@ -227,8 +240,8 @@ setting them is run-experiments). In an experiment:
 
 Each measurement is `{data_root}/YYYY/MM/DD/{rid:06d}_{Class}.h5`, with groups
 `/arguments`, `/scan`, `/points`, `/results`, `/recorded`, `/constants`,
-`/source` and, after a MOTMaster run, `/motmaster` (after a `run_pattern()` shot, `/pattern`). Read it with `Dataset` or `fetch_measurement`, never by path from
-another PC. **Read [manager.md](manager.md) before working on** the file
+`/source` and, after a MOTMaster run, `/motmaster` (after a `run_pattern()` shot, `/pattern`). Read it with
+`Dataset` (see run-experiments), never by path from another PC. **Read [manager.md](manager.md) before working on** the file
 layout, `data_root`, the copier, the results archive, the database rows, or
 the manager itself: its published state, pipelines, device reservations,
 terminate/abort, worker adoption and simulation.

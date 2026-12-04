@@ -16,7 +16,9 @@ same image as the one recorded, placed where the image is drawn.
 Results-tab views, in :mod:`pytweezer.GUI.default_analyses.cloud`.
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 from scipy.constants import atomic_mass, k
@@ -25,6 +27,7 @@ from pytweezer.analysis.cloud_fit import (
     ERROR_FIELDS,
     FIELDS,
     CloudFit,
+    contour_ellipses,
     fit_cloud,
 )
 from pytweezer.experiment.storage import Measurement
@@ -364,3 +367,67 @@ def cloud_temperature(
         "centres": centres,
         "gravity": gravity,
     }
+
+
+def axis_scale(measurement: Measurement, axis: str) -> tuple[float, str]:
+    """``(scale, unit)`` that put ``axis`` in its display unit."""
+    schema = measurement.argument_schema.get(axis, {})
+    return schema.get("scale") or 1.0, schema.get("unit", "")
+
+
+@dataclass(frozen=True)
+class CloudFitDrawing:
+    """What the cloud-fit view draws for one camera, axis and point."""
+
+    sizes: dict[str, tuple[np.ndarray, np.ndarray, np.ndarray]]
+    size_unit: str
+    point_x: float
+    image: np.ndarray | None
+    outlines: list[np.ndarray]
+
+
+def cloud_fit_drawing(
+    measurement: Measurement,
+    camera: str,
+    axis: str,
+    row: int,
+    point_result: Callable[[str, int], Any],
+) -> CloudFitDrawing:
+    """The sizes against ``axis`` in its display unit, and point ``row``'s image and fit.
+
+    Args:
+        measurement: Loaded with :func:`needed_results`.
+        camera: As :func:`cloud_cameras` gives.
+        axis: A scanned argument, or ``"index"``.
+        row: Row of the point in ``measurement.points``.
+        point_result: Reads one point's value of a result not loaded, here
+            the large mean image.
+    """
+    scale, _ = axis_scale(measurement, axis)
+    sizes = {
+        field: (x / scale, mean, error)
+        for field, (x, mean, error) in cloud_sizes(measurement, camera, axis).items()
+    }
+    image_name = f"{camera}_mean_image"
+    mean_image = (
+        point_result(image_name, row)
+        if image_name in measurement.result_shapes
+        else None
+    )
+    image, fit = point_image(measurement, camera, row, mean_image)
+    return CloudFitDrawing(
+        sizes=sizes,
+        size_unit=measurement.units.get(f"{camera}_sigma_x", ""),
+        point_x=float(measurement.points[axis][row]) / scale,
+        image=image,
+        outlines=contour_ellipses(fit) if image is not None and fit.success else [],
+    )
+
+
+@dataclass(frozen=True)
+class TemperatureDrawing:
+    """What the cloud-temperature view shows for one camera and time argument."""
+
+    result: dict
+    argument: str
+    seconds_per_unit: float
