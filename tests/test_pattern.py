@@ -13,6 +13,7 @@ from pytweezer.pattern.channels import (
     PatternError,
     sequencer_channels,
 )
+from pytweezer.pattern.dds_compile import dds_steps
 from pytweezer.pattern.ni_compile import card_buffers
 
 HARDWARE = parse_hardware_file(
@@ -259,3 +260,64 @@ def test_start_offset_shortens_and_shifts_buffers():
     assert cards["PXI1Slot4"].data.shape == (970,)
     assert cards["PXI1Slot4"].data[19] == 0 and cards["PXI1Slot4"].data[20] != 0
     assert cards["PXI1Slot2"].data[0, 20] == 1.0
+
+
+DDS_CHANNELS = ChannelMap(
+    [Channel(f"DDS{n}", "CaF DDS", "dds", "", n - 1, None) for n in range(1, 5)]
+)
+
+
+def _dds_steps(build, time_zero=0):
+    p = PatternBuilder(DDS_CHANNELS)
+    p.pattern_length = 5000
+    p.time_zero = time_zero
+    build(p)
+    return dds_steps(p.split()["CaF DDS"], clock_hz=100_000)
+
+
+def test_steps_merge_channels_at_one_tick():
+    def build(p):
+        p.add_dds_value("DDS1", 0, 100.0, 0.5)
+        p.add_dds_value("DDS3", 0, 80.0, 0.25)
+
+    (step,) = _dds_steps(build)
+    assert step.time_s == 0.0
+    assert [state.freq for state in step.channels] == [100e6, 0.0, 80e6, 0.0]
+    assert [state.amp for state in step.channels] == [0.5, 0.0, 0.25, 0.0]
+
+
+def test_ramping_channel_carries_on_across_other_step():
+    def build(p):
+        p.add_dds_value("DDS1", 0, 100.0, 0.5, freq_slope=0.001)
+        p.add_dds_value("DDS2", 1000, 90.0, 0.5)
+
+    first, second = _dds_steps(build)
+    assert first.channels[0].freq_slope == pytest.approx(1e6 * 1e5 * 0.001)
+    assert second.time_s == pytest.approx(0.01)
+    assert second.channels[0].freq == pytest.approx(101e6)
+    assert second.channels[0].freq_slope == first.channels[0].freq_slope
+    assert second.channels[1].freq == 90e6
+
+
+def test_time_zero_offsets_steps():
+    (step,) = _dds_steps(lambda p: p.add_dds_value("DDS1", 0, 100.0, 0.5), 4000)
+    assert step.time_s == pytest.approx(0.04)
+
+
+def test_dds_alias_outside_dds1_to_dds4_is_refused():
+    share = {
+        "time_zero": 0,
+        "events": [
+            {
+                "kind": "dds",
+                "alias": "DDS5",
+                "t": 0,
+                "freq": 1.0,
+                "amp": 0.1,
+                "freq_slope": 0.0,
+                "amp_slope": 0.0,
+            }
+        ],
+    }
+    with pytest.raises(PatternError, match="DDS5"):
+        dds_steps(share, 100_000)
