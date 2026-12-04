@@ -176,6 +176,47 @@ def site_positions(measurement: Measurement, x_um, y_um) -> np.ndarray:
     )
 
 
+def shots_selected(measurement: Measurement, group: int | None) -> np.ndarray:
+    """Which points are in :func:`point_groups` group ``group``; every point for ``None``."""
+    if group is None:
+        return np.ones(len(measurement.points["index"]), dtype=bool)
+    return point_groups(measurement)[group][1]
+
+
+def selected_array(measurement: Measurement, mask: np.ndarray) -> tuple:
+    """The :func:`point_arrays` entry shared by the points ``mask`` selects.
+
+    Raises:
+        ValueError: If they were taken with differently placed arrays.
+    """
+    used = {
+        array
+        for array, selected in zip(point_arrays(measurement), mask, strict=True)
+        if selected
+    }
+    if len(used) > 1:
+        raise ValueError(
+            "these shots were taken with differently placed SLM arrays; "
+            "pick one scan value in Shots from"
+        )
+    return used.pop()
+
+
+def site_frames(
+    measurement: Measurement, image: str, mask: np.ndarray
+) -> tuple[np.ndarray, bool]:
+    """Frames ``image`` of the points ``mask`` selects, less their background frames if recorded.
+
+    Returns:
+        The ``(shots, H, W)`` frames, and whether the background was subtracted.
+    """
+    frames = np.asarray(measurement.results[image][mask], float)
+    background = IMAGES[image][1]
+    if background not in measurement.results:
+        return frames, False
+    return frames - np.asarray(measurement.results[background][mask], float), True
+
+
 def caf_tweezer_sites(measurement: Measurement, settings: SiteSettings) -> SiteAnalysis:
     """Score the selected shots at the sites of the SLM array they were taken with.
 
@@ -183,29 +224,12 @@ def caf_tweezer_sites(measurement: Measurement, settings: SiteSettings) -> SiteA
         ValueError: If the selection has no shots or spans arrays with different
             trap positions, or a site's background ring leaves the frame.
     """
-    n_points = len(measurement.points["index"])
-    if settings.group is None:
-        mask = np.ones(n_points, dtype=bool)
-    else:
-        mask = point_groups(measurement)[settings.group][1]
+    mask = shots_selected(measurement, settings.group)
     if not mask.any():
         raise ValueError("no shots in this selection")
-    used = {
-        array for array, selected in zip(point_arrays(measurement), mask) if selected
-    }
-    if len(used) > 1:
-        raise ValueError(
-            "these shots were taken with differently placed SLM arrays; "
-            "pick one scan value in Shots from"
-        )
-    x_um, y_um, (blaze_x, blaze_y) = used.pop()
-
+    x_um, y_um, (blaze_x, blaze_y) = selected_array(measurement, mask)
     image = settings.image or images(measurement)[0]
-    background = IMAGES[image][1]
-    frames = np.asarray(measurement.results[image][mask], float)
-    subtracted = background in measurement.results
-    if subtracted:
-        frames = frames - np.asarray(measurement.results[background][mask], float)
+    frames, subtracted = site_frames(measurement, image, mask)
     sites, site_traps = merge_overlapping(
         site_positions(measurement, x_um, y_um), settings.aperture
     )

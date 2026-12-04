@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from pytweezer.analyses.default import (
+    caf_tweezer_histogram,
     caf_tweezer_sites,
     cloud,
     survival,
@@ -66,7 +67,12 @@ def _caf_tweezer_sites(measurement, settings, point_result):
     return caf_tweezer_sites.caf_tweezer_sites(measurement, settings), settings
 
 
+def _caf_histogram(measurement, settings, point_result):
+    return caf_tweezer_histogram.caf_tweezer_histogram(measurement, settings)
+
+
 _HISTOGRAM = Computation(tweezer_histogram.needed_results, _histogram)
+_CAF_HISTOGRAM = Computation(caf_tweezer_sites.needed_results, _caf_histogram)
 
 COMPUTATIONS: dict[str, Computation] = {
     # The unit is in the settings, so both histograms compute alike.
@@ -76,6 +82,8 @@ COMPUTATIONS: dict[str, Computation] = {
     "cloud_temperature": Computation(cloud.needed_results, _cloud_temperature),
     "trap_frequency": Computation(survival.needed_results, _trap_frequency),
     "trap_lifetime": Computation(survival.needed_results, _trap_lifetime),
+    "caf_tweezer_histogram": _CAF_HISTOGRAM,
+    "caf_tweezer_photon_histogram": _CAF_HISTOGRAM,
     "caf_tweezer_sites": Computation(
         caf_tweezer_sites.needed_results, _caf_tweezer_sites
     ),
@@ -86,6 +94,7 @@ WIRE_TYPES: dict[str, type] = {
     cls.__name__: cls
     for cls in (
         tweezer_histogram.HistogramSettings,
+        caf_tweezer_histogram.CafHistogramSettings,
         caf_tweezer_sites.SiteSettings,
         caf_tweezer_sites.SiteAnalysis,
         cloud.CloudFitDrawing,
