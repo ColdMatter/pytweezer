@@ -238,6 +238,11 @@ class ImageView(QtWidgets.QWidget):
         self.plot.addItem(roi)
         self._rois.append(roi)
 
+    def remove_roi(self, roi: pg.ROI) -> None:
+        """Take ``roi``, added with :meth:`add_roi`, off the plot."""
+        self.plot.removeItem(roi)
+        self._rois.remove(roi)
+
     def rois(self) -> list[pg.ROI]:
         """The ROIs added with :meth:`add_roi`."""
         return list(self._rois)

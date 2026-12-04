@@ -7,7 +7,12 @@ from pytweezer.analysis.cloud_fit import fit_cloud
 from pytweezer.analysis.roi import pixel_bounds
 from pytweezer.GUI import applet, image_applet, zmq_roi
 from pytweezer.GUI.image_applet import camera_roi, overlay_paths
-from pytweezer.GUI.viewers import data_sidebar, image_monitor, image_plot_monitor
+from pytweezer.GUI.viewers import (
+    data_sidebar,
+    image_monitor,
+    image_plot_monitor,
+    roi_monitor,
+)
 
 HEAD = {"roi_x0": 100, "roi_y0": 40, "binning": 2}
 
@@ -414,3 +419,96 @@ def test_a_frame_of_another_shape_is_shown_raw_and_says_so(background_monitor):
 
     np.testing.assert_array_equal(shown(background_monitor), np.full((6, 6), 7.0))
     assert "raw frame" in background_monitor.status.toPlainText()
+
+
+def roi_monitor_with(monkeypatch, n_rois):
+    """An ROI Monitor that opens with ``n_rois`` ROIs, with no hubs behind it."""
+    fake_hubs(monkeypatch)
+
+    class SeededProps(FakeProps):
+        def __init__(self, name=""):
+            super().__init__(name)
+            self.values["n_rois"] = n_rois
+
+    monkeypatch.setattr(applet, "Properties", SeededProps)
+    return roi_monitor.RoiMonitor("Test ROIs")
+
+
+def on_plot(monitor, kind):
+    return [item for item in monitor.view.plot.items if isinstance(item, kind)]
+
+
+def labels_on_plot(monitor):
+    return [label.textItem.toPlainText() for label in on_plot(monitor, pg.TextItem)]
+
+
+def test_the_roi_monitor_draws_n_rois_numbered_from_one(qapp, monkeypatch):
+    monitor = roi_monitor_with(monkeypatch, 3)
+
+    assert len(monitor.view.rois()) == 3
+    assert labels_on_plot(monitor) == ["1", "2", "3"]
+    assert monitor._roilist == ["1", "2", "3"]
+
+
+def test_set_roi_count_removes_the_highest_numbers_and_brings_them_back(
+    qapp, monkeypatch
+):
+    monitor = roi_monitor_with(monkeypatch, 3)
+    monitor.view.rois()[1].setPos((40, 50))
+
+    monitor.set_roi_count(1)
+    assert len(on_plot(monitor, pg.ROI)) == 1
+    assert labels_on_plot(monitor) == ["1"]
+    assert monitor._roilist == ["1"]
+
+    monitor.set_roi_count(2)
+    assert monitor._roilist == ["1", "2"]
+    assert labels_on_plot(monitor) == ["1", "2"]
+    assert tuple(monitor.view.rois()[1].pos()) == (40, 50)
+
+
+def test_a_new_roi_does_not_sit_on_roi_one(qapp, monkeypatch):
+    monitor = roi_monitor_with(monkeypatch, 1)
+
+    monitor.set_roi_count(2)
+
+    first, second = monitor.view.rois()
+    assert tuple(second.pos()) != tuple(first.pos())
+
+
+def test_match_sizes_copies_roi_ones_size_and_keeps_positions(qapp, monkeypatch):
+    monitor = roi_monitor_with(monkeypatch, 2)
+    first, second = monitor.view.rois()
+    first.setSize((12, 7))
+    second.setPos((40, 40))
+    second.setSize((3, 3))
+
+    monitor.match_sizes()
+
+    assert tuple(second.size()) == (12, 7)
+    assert tuple(second.pos()) == (40, 40)
+
+
+def test_set_roi_count_never_goes_below_one(qapp, monkeypatch):
+    monitor = roi_monitor_with(monkeypatch, 2)
+
+    monitor.set_roi_count(0)
+
+    assert len(monitor.view.rois()) == 1
+
+
+def test_rois_opened_for_the_first_time_do_not_sit_on_each_other(qapp, monkeypatch):
+    monitor = roi_monitor_with(monkeypatch, 3)
+
+    positions = {tuple(roi.pos()) for roi in monitor.view.rois()}
+
+    assert len(positions) == 3
+
+
+def test_a_label_follows_its_roi(qapp, monkeypatch):
+    monitor = roi_monitor_with(monkeypatch, 1)
+
+    monitor.view.rois()[0].setPos((20, 30))
+
+    position = monitor.labels["1"].pos()
+    assert (position.x(), position.y()) == (20, 30)
