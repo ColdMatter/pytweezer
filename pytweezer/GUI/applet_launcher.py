@@ -514,8 +514,7 @@ class AppletLauncher(BWidget):
             if process.poll() is None:
                 continue
             self._processes.pop(name, None)
-            self._set_active(name, False)
-            self._set_status(name, "stopped")
+            self._set_status(name, "unknown", label="Exited")
 
         for name in self._applets:
             if name in self._processes:

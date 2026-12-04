@@ -141,13 +141,14 @@ def test_user_stop_clears_the_active_set():
     assert launcher._active == saved_active() == set()
 
 
-def test_applet_that_exits_on_its_own_is_forgotten():
+def test_applet_that_exits_on_its_own_is_restored_next_session():
     launcher = running_launcher()
     launcher._processes["Image Monitor"] = FakeProcess(exited=True)
 
     launcher.refresh_status()
 
-    assert launcher._active == saved_active() == set()
+    assert "Image Monitor" not in launcher._processes
+    assert launcher._active == saved_active() == {"Image Monitor"}
 
 
 def test_shared_applet_list_carries_no_running_state():
