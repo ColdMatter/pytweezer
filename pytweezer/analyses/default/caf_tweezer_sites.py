@@ -1,9 +1,12 @@
 """Light at the tweezer sites of a ``MergeCaFTweezer`` file: ``caf_tweezer_sites``.
 
-The sites are the SLM array the file recorded (``slm_arrays``, with each
-point's ``slm_array``) placed on the HamCam by the run's ``site_*`` arguments
-and the ROI origin and binning the camera set (``hamcam_roi_origin``,
-``hamcam_binning``; files without the binning were unbinned). Traps whose
+The sites are each point's SLM array, the rectangle its ``rows``,
+``columns``, ``spacing`` and ``angle`` describe, placed on the HamCam by the
+run's ``site_*`` arguments and the ROI origin and binning the camera set
+(``hamcam_roi_origin``, ``hamcam_binning``; files without the binning were
+unbinned). Only the simulated trap plane drawn beside them needs the arrays the
+rig recorded (``slm_arrays``, indexed by each point's ``slm_array``), and the
+run records those as it finishes, so a running file has none. Traps whose
 apertures would overlap are one site, at their mean position, since their light
 can't be told apart. Each shot's HamCam frame (one of :data:`IMAGES`; a
 ``MergeCaFTweezerThreeShot`` file has two), less its background frame when the
@@ -20,6 +23,7 @@ import numpy as np
 from pytweezer.analyses.default.tweezer_histogram import point_groups
 from pytweezer.analysis.site_photometry import merge_overlapping, score_sites
 from pytweezer.analysis.trap_sites import array_roi_pixels
+from pytweezer.experiment.layouts import rectangle
 from pytweezer.experiment.storage import Measurement
 
 #: HamCam frames a file may hold: name -> (label, the background frame beside it).
@@ -30,6 +34,8 @@ IMAGES = {
 }
 ARRAY_INDEX = "slm_array"
 ARRAYS = "slm_arrays"
+#: The arguments of ``SlmArray`` that place its traps in the focal plane.
+ARRAY_ARGUMENTS = ("rows", "columns", "spacing", "angle", "blaze_x", "blaze_y")
 ROI_ORIGIN = "hamcam_roi_origin"
 BINNING = "hamcam_binning"
 CALIBRATION = ("site_centre_x", "site_centre_y", "site_scale", "site_angle")
@@ -74,8 +80,10 @@ class SiteAnalysis:
         combined: Per shot, the sites' scores summed, unit variance if independent.
         combined_chance: Mean ``combined`` over the shots for random sets of empty positions.
         offset: Per shot, the frame's median, counts.
-        trap_plane: Simulated intensity in the trap plane, row index along y.
-        trap_plane_extent: ``(x_min, x_max, y_min, y_max)`` of ``trap_plane``, µm.
+        trap_plane: Simulated intensity in the trap plane, row index along y;
+            ``None`` while the file has no ``slm_arrays``.
+        trap_plane_extent: ``(x_min, x_max, y_min, y_max)`` of ``trap_plane``,
+            µm; ``None`` with it.
         traps_um: ``(sites, 2)`` trap positions ``(x, y)`` in the focal plane, µm.
     """
 
@@ -92,8 +100,8 @@ class SiteAnalysis:
     combined: np.ndarray
     combined_chance: np.ndarray
     offset: np.ndarray
-    trap_plane: np.ndarray
-    trap_plane_extent: tuple[float, float, float, float]
+    trap_plane: np.ndarray | None
+    trap_plane_extent: tuple[float, float, float, float] | None
     traps_um: np.ndarray
 
 
@@ -106,11 +114,8 @@ def missing(measurement: Measurement) -> str | None:
     """What the file lacks for :func:`caf_tweezer_sites`, or ``None`` if nothing."""
     if not images(measurement):
         return "This file recorded no HamCam images."
-    if (
-        ARRAY_INDEX not in measurement.result_shapes
-        or ARRAYS not in measurement.constants
-    ):
-        return "This file predates recording the SLM arrays."
+    if any(measurement.arguments.get(name) is None for name in ARRAY_ARGUMENTS):
+        return "This file has no SLM array arguments."
     if ROI_ORIGIN not in measurement.constants:
         return "This file predates recording the HamCam ROI origin."
     if any(measurement.arguments.get(name) is None for name in CALIBRATION):
@@ -132,12 +137,36 @@ def site_label(traps: tuple[int, ...]) -> str:
     return "+".join(str(trap) for trap in traps)
 
 
-def site_positions(measurement: Measurement, array: dict) -> np.ndarray:
-    """``(sites, 2)`` ``(y, x)`` pixels of ``array``'s traps in the file's HamCam frames."""
+def point_arrays(measurement: Measurement) -> list[tuple]:
+    """Each point's array: ``(x_um, y_um, blaze_um)``, positions µm from the blaze spot.
+
+    An argument's value is its scan column if it was scanned, else the run's.
+    """
+    n_points = len(measurement.points["index"])
+    columns = [
+        measurement.points[name]
+        if name in measurement.points
+        else [measurement.arguments[name]] * n_points
+        for name in ARRAY_ARGUMENTS
+    ]
+    keys = list(zip(*columns, strict=True))
+    arrays = {}
+    for rows, cols, spacing, angle, blaze_x, blaze_y in dict.fromkeys(keys):
+        traps = rectangle(int(rows), int(cols), spacing * 1e6, math.degrees(angle))
+        arrays[rows, cols, spacing, angle, blaze_x, blaze_y] = (
+            tuple(trap.x_um for trap in traps),
+            tuple(trap.y_um for trap in traps),
+            (blaze_x * 1e6, blaze_y * 1e6),
+        )
+    return [arrays[key] for key in keys]
+
+
+def site_positions(measurement: Measurement, x_um, y_um) -> np.ndarray:
+    """``(sites, 2)`` ``(y, x)`` pixels of traps at ``x_um``/``y_um`` in the file's HamCam frames."""
     arguments = measurement.arguments
     return array_roi_pixels(
-        array["x_um"],
-        array["y_um"],
+        x_um,
+        y_um,
         arguments["site_scale"] * 1e-6,
         math.degrees(arguments["site_angle"]),
         arguments["site_centre_x"],
@@ -161,22 +190,15 @@ def caf_tweezer_sites(measurement: Measurement, settings: SiteSettings) -> SiteA
         mask = point_groups(measurement)[settings.group][1]
     if not mask.any():
         raise ValueError("no shots in this selection")
-    arrays = measurement.constants[ARRAYS]["arrays"]
-    used = sorted({int(i) for i in measurement.results[ARRAY_INDEX][mask]})
-    positions = {
-        (
-            tuple(arrays[i]["x_um"]),
-            tuple(arrays[i]["y_um"]),
-            tuple(arrays[i]["blaze_um"]),
-        )
-        for i in used
+    used = {
+        array for array, selected in zip(point_arrays(measurement), mask) if selected
     }
-    if len(positions) > 1:
+    if len(used) > 1:
         raise ValueError(
             "these shots were taken with differently placed SLM arrays; "
             "pick one scan value in Shots from"
         )
-    array = arrays[used[0]]
+    x_um, y_um, (blaze_x, blaze_y) = used.pop()
 
     image = settings.image or images(measurement)[0]
     background = IMAGES[image][1]
@@ -185,16 +207,12 @@ def caf_tweezer_sites(measurement: Measurement, settings: SiteSettings) -> SiteA
     if subtracted:
         frames = frames - np.asarray(measurement.results[background][mask], float)
     sites, site_traps = merge_overlapping(
-        site_positions(measurement, array), settings.aperture
+        site_positions(measurement, x_um, y_um), settings.aperture
     )
     scores = score_sites(
         frames, sites, settings.aperture, settings.ring_inner, settings.ring_outer
     )
-
-    blaze_x, blaze_y = array["blaze_um"]
-    grid_x = np.asarray(array["grid_x_um"]) + blaze_x
-    grid_y = np.asarray(array["grid_y_um"]) + blaze_y
-    half_x, half_y = (grid_x[1] - grid_x[0]) / 2, (grid_y[1] - grid_y[0]) / 2
+    trap_plane, trap_plane_extent = simulated_trap_plane(measurement, mask)
     mean_image = frames.mean(axis=0)
     return SiteAnalysis(
         image=image,
@@ -210,14 +228,33 @@ def caf_tweezer_sites(measurement: Measurement, settings: SiteSettings) -> SiteA
         combined=scores.combined(),
         combined_chance=scores.combined_chance(),
         offset=np.median(frames.reshape(len(frames), -1), axis=1),
-        trap_plane=np.asarray(array["simulated_trap_plane"], float),
-        trap_plane_extent=(
-            grid_x[0] - half_x,
-            grid_x[-1] + half_x,
-            grid_y[0] - half_y,
-            grid_y[-1] + half_y,
-        ),
+        trap_plane=trap_plane,
+        trap_plane_extent=trap_plane_extent,
         traps_um=np.column_stack(
-            [np.asarray(array["x_um"]) + blaze_x, np.asarray(array["y_um"]) + blaze_y]
+            [np.asarray(x_um) + blaze_x, np.asarray(y_um) + blaze_y]
         ),
     )
+
+
+def simulated_trap_plane(
+    measurement: Measurement, mask: np.ndarray
+) -> tuple[np.ndarray | None, tuple[float, float, float, float] | None]:
+    """The recorded simulation of the first selected point's array and its extent, µm.
+
+    ``(None, None)`` if the file has no ``slm_arrays``, as while it runs.
+    """
+    if ARRAYS not in measurement.constants or ARRAY_INDEX not in measurement.results:
+        return None, None
+    index = int(measurement.results[ARRAY_INDEX][mask][0])
+    array = measurement.constants[ARRAYS]["arrays"][index]
+    blaze_x, blaze_y = array["blaze_um"]
+    grid_x = np.asarray(array["grid_x_um"]) + blaze_x
+    grid_y = np.asarray(array["grid_y_um"]) + blaze_y
+    half_x, half_y = (grid_x[1] - grid_x[0]) / 2, (grid_y[1] - grid_y[0]) / 2
+    extent = (
+        grid_x[0] - half_x,
+        grid_x[-1] + half_x,
+        grid_y[0] - half_y,
+        grid_y[-1] + half_y,
+    )
+    return np.asarray(array["simulated_trap_plane"], float), extent

@@ -47,8 +47,7 @@ class MergeCaFTweezer(SlmArray, MotMasterExperiment):
     from the Rb ``trap_*`` calibration because the CaF imaging differs. The
     run does not use them; the ``caf_tweezer_sites`` analysis places the sites
     with them, the ROI origin and binning the camera set (``hamcam_roi_origin``,
-    ``(x0, y0)``, and ``hamcam_binning``) and the arrays on the SLM
-    (``slm_arrays``).
+    ``(x0, y0)``, and ``hamcam_binning``) and each point's array arguments.
     """
 
     analyses = ("caf_tweezer_sites",)

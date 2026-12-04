@@ -65,7 +65,7 @@ The sites are predicted from four inputs, all recorded in the file:
 
 | Input | Recorded as | Source |
 |---|---|---|
-| Trap positions in the focal plane, µm from the blaze spot | constant `slm_arrays` (+ per-point index `slm_array`) | the rig's hologram, written by `SlmArray.update_slm_array` |
+| Trap positions in the focal plane, µm from the blaze spot | arguments `rows`, `columns`, `spacing`, `angle` (scan columns if scanned), through `layouts.rectangle` | the rectangle the rig puts on the SLM; constant `slm_arrays` (written in `finish`, so absent while running) holds the same positions and only adds the simulated trap plane |
 | µm → sensor pixels: scale, rotation, x mirrored | arguments `site_scale`, `site_angle` | saved `caf_hamcam_px_per_m` (2.139e6), `caf_hamcam_angle` (−3.0°) |
 | Sensor pixel of the blaze spot (array centre) | arguments `site_centre_x`, `site_centre_y` | saved `caf_hamcam_centre_x/_y` |
 | ROI origin the camera actually set | constant `hamcam_roi_origin`, `(x0, y0)` | `set_up_hamcam` return value |
