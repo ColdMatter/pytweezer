@@ -69,10 +69,10 @@ class MergeCaFTweezer(SlmArray, MotMasterExperiment):
         tooltip="EM-gain sensitivity of the HamCam, set once before the first point",
         scannable=False,
     )
-    hamcam_roi_x0 = hamcam_roi_argument(110, size=False)
-    hamcam_roi_width = hamcam_roi_argument(256, size=True)
-    hamcam_roi_y0 = hamcam_roi_argument(220, size=False)
-    hamcam_roi_height = hamcam_roi_argument(256, size=True)
+    hamcam_roi_x0 = hamcam_roi_argument(164, size=False)
+    hamcam_roi_width = hamcam_roi_argument(75, size=True)
+    hamcam_roi_y0 = hamcam_roi_argument(264, size=False)
+    hamcam_roi_height = hamcam_roi_argument(75, size=True)
     hamcam_binning = Choice(
         ["1", "2", "4"],
         group="Camera",
