@@ -2,6 +2,7 @@ import numpy as np
 import pytest
 
 from pytweezer.analysis.trap_sites import (
+    array_roi_pixels,
     default_geometry,
     fit_trap_sites,
     geometry_to_pixels,
@@ -105,3 +106,16 @@ def test_same_geometry_allows_only_a_small_move_of_the_same_sites():
     assert same_geometry(saved, x_um + 0.05, y_um)
     assert not same_geometry(saved, x_um + 0.2, y_um)
     assert not same_geometry(saved, x_um[:3], y_um[:3])
+
+
+def test_the_blaze_spot_lands_at_the_centre_less_the_roi_origin():
+    pixels = array_roi_pixels([0.0], [0.0], 2.139, -3.0, 194.7, 304.6, (160, 256))
+    assert pixels[0] == pytest.approx([304.6 - 256, 194.7 - 160])
+
+
+def test_array_roi_pixels_places_and_bins_as_geometry_to_pixels_then_to_roi():
+    pixels = array_roi_pixels(
+        [6.0], [2.0], 2.0, 10.0, 200.0, 300.0, (160, 256), binning=2
+    )
+    sensor = geometry_to_pixels(np.array([[6.0, 2.0]]), 2.0, 10.0, 200.0, 300.0)
+    assert pixels == pytest.approx(to_roi(sensor, 256, 160, 2))

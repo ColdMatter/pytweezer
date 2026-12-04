@@ -19,7 +19,7 @@ import numpy as np
 
 from pytweezer.analyses.default.tweezer_histogram import point_groups
 from pytweezer.analysis.site_photometry import merge_overlapping, score_sites
-from pytweezer.analysis.trap_sites import geometry_to_pixels, to_roi
+from pytweezer.analysis.trap_sites import array_roi_pixels
 from pytweezer.experiment.storage import Measurement
 
 #: HamCam frames a file may hold: name -> (label, the background frame beside it).
@@ -135,16 +135,16 @@ def site_label(traps: tuple[int, ...]) -> str:
 def site_positions(measurement: Measurement, array: dict) -> np.ndarray:
     """``(sites, 2)`` ``(y, x)`` pixels of ``array``'s traps in the file's HamCam frames."""
     arguments = measurement.arguments
-    geometry = np.column_stack([array["x_um"], array["y_um"]])
-    sensor = geometry_to_pixels(
-        geometry,
+    return array_roi_pixels(
+        array["x_um"],
+        array["y_um"],
         arguments["site_scale"] * 1e-6,
         math.degrees(arguments["site_angle"]),
         arguments["site_centre_x"],
         arguments["site_centre_y"],
+        tuple(np.asarray(measurement.constants[ROI_ORIGIN], float)),
+        int(measurement.constants.get(BINNING, 1)),
     )
-    x0, y0 = np.asarray(measurement.constants[ROI_ORIGIN], float)
-    return to_roi(sensor, y0, x0, int(measurement.constants.get(BINNING, 1)))
 
 
 def caf_tweezer_sites(measurement: Measurement, settings: SiteSettings) -> SiteAnalysis:

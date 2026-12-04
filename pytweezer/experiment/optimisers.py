@@ -73,6 +73,9 @@ class Dimension:
     outside ``limits`` (the ``(low, high)`` the hardware takes). Its best value
     is proposed for the saved parameter ``save_as``. With ``whole`` it is
     only ever asked at whole numbers, for a script parameter that is an integer.
+    ``run`` is the default of the dimension's ``<setting>_run`` argument; a
+    dimension switched off is neither searched, passed to ``measure()``, nor
+    proposed.
     """
 
     setting: str
@@ -83,6 +86,7 @@ class Dimension:
     span: float | None = None
     limits: tuple[float, float] | None = None
     whole: bool = False
+    run: bool = True
 
 
 def shortfall(value: float, threshold: float) -> float:
@@ -491,8 +495,12 @@ class StagedScan(Optimiser):
 class BayesianOptimisation(Optimiser):
     """Searches every :class:`Dimension` at once with a Gaussian-process model.
 
-    Each dimension adds the arguments ``<setting>_low`` and ``<setting>_high``,
-    or ``<setting>_span`` if it declares a span. The run makes ``n_calls`` evaluations, the first ``n_initial`` of them at
+    Each dimension adds the arguments ``<setting>_run`` and ``<setting>_low``
+    and ``<setting>_high``, or ``<setting>_span`` if it declares a span. Only
+    the dimensions whose ``<setting>_run`` is set are searched; a switched-off
+    one is not passed to ``measure()``, so the experiment keeps its own value
+    for it. A run with none enabled, or with one of :attr:`required_settings`
+    switched off, is refused. The run makes ``n_calls`` evaluations, the first ``n_initial`` of them at
     random settings. Each point asks a ``skopt.Optimizer`` (expected
     improvement) for settings, calls ``measure()`` and tells it the objective.
     The exploration parameter ``xi`` falls geometrically from ``xi_start`` to
@@ -510,6 +518,8 @@ class BayesianOptimisation(Optimiser):
 
     kind = "bayesian"
     dimensions: ClassVar[list[Dimension]]
+    #: Settings :meth:`objective_of` reads, which may not be switched off.
+    required_settings: ClassVar[frozenset[str]] = frozenset()
     n_calls = Integer(30, min=1, group=SEARCH)
     n_initial = Integer(5, min=1, group=SEARCH)
     seed = Integer(0, group=SEARCH)
@@ -565,6 +575,11 @@ class BayesianOptimisation(Optimiser):
     def generated_arguments(cls) -> dict[str, Argument]:
         arguments: dict[str, Argument] = {}
         for dimension in cls.declarations():
+            arguments[f"{dimension.setting}_run"] = Bool(
+                dimension.run,
+                group=SEARCH,
+                tooltip="search this setting; off, the experiment keeps its own value",
+            )
             if dimension.span is not None:
                 arguments[f"{dimension.setting}_span"] = Number(
                     dimension.span,
@@ -581,18 +596,23 @@ class BayesianOptimisation(Optimiser):
                 )
         return arguments
 
+    def enabled_dimensions(self) -> list[Dimension]:
+        """The dimensions whose ``<setting>_run`` is set, in declaration order."""
+        return [d for d in self.dimensions if getattr(self, f"{d.setting}_run")]
+
     def search_bounds(self) -> dict[str, tuple[float, float]]:
-        """``(low, high)`` of each setting for this run, by setting, within its ``limits``.
+        """``(low, high)`` of each enabled setting for this run, by setting, within its ``limits``.
 
         Raises:
             ValueError: If a span is not positive, or a setting's range lies
                 outside its ``limits``.
             KeyError: If a spanned setting's saved parameter does not exist.
         """
-        spanned = [d for d in self.dimensions if d.span is not None]
+        searched = self.enabled_dimensions()
+        spanned = [d for d in searched if d.span is not None]
         saved = get_saved_parameters() if spanned else {}
         bounds = {}
-        for dimension in self.dimensions:
+        for dimension in searched:
             if dimension.span is None:
                 low = getattr(self, f"{dimension.setting}_low")
                 high = getattr(self, f"{dimension.setting}_high")
@@ -626,10 +646,18 @@ class BayesianOptimisation(Optimiser):
     def prepare(self) -> None:
         self._evaluations: list[tuple[list[float], float]] = []
         self._told: list[float] = []
+        self._searched = self.enabled_dimensions()
+        if not self._searched:
+            names = ", ".join(f"{d.setting}_run" for d in self.dimensions)
+            raise ValueError(f"no dimension is enabled; set at least one of {names}")
+        searched = {d.setting for d in self._searched}
+        if missing := sorted(self.required_settings - searched):
+            names = ", ".join(f"{setting}_run" for setting in missing)
+            raise ValueError(f"{type(self).__name__}'s objective needs {names} set")
         self.bounds = bounds = self.search_bounds()
         self.record("search_bounds", {s: list(b) for s, b in bounds.items()})
         self._optimizer = skopt.Optimizer(
-            dimensions=[self._space(dimension) for dimension in self.dimensions],
+            dimensions=[self._space(dimension) for dimension in self._searched],
             base_estimator="GP",
             acq_func="EI",
             n_initial_points=self.n_initial,
@@ -659,16 +687,16 @@ class BayesianOptimisation(Optimiser):
         values = [
             int(value) if dimension.whole else float(value)
             for dimension, value in zip(
-                self.dimensions, self._optimizer.ask(), strict=True
+                self._searched, self._optimizer.ask(), strict=True
             )
         ]
         settings = {
             dimension.setting: value
-            for dimension, value in zip(self.dimensions, values, strict=True)
+            for dimension, value in zip(self._searched, values, strict=True)
         }
         results = self.measure(**settings)
         objective = float(self.objective_of(results, settings))
-        for dimension, value in zip(self.dimensions, values, strict=True):
+        for dimension, value in zip(self._searched, values, strict=True):
             self.record(dimension.setting, value)
         self.record("objective", objective)
         self.record("xi", xi)
@@ -717,7 +745,7 @@ class BayesianOptimisation(Optimiser):
             if self._evaluations:
                 settings, objectives = zip(*self._evaluations, strict=True)
                 best_values = self.best(list(settings), list(objectives))
-                for dimension, value in zip(self.dimensions, best_values, strict=True):
+                for dimension, value in zip(self._searched, best_values, strict=True):
                     self.record(f"proposed.{dimension.save_as}", value)
                 best_objective = next(
                     (o for v, o in self._evaluations if v == best_values), None

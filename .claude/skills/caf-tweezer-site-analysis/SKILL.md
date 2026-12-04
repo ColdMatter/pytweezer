@@ -50,7 +50,13 @@ such as trigger timing or what a script parameter does.
 3. Scanned Fresnel lens: `scripts/fresnel_focus.py OUT_DIR RID` (below).
 4. Older files (rid ≤ 1006): see "Files from before 26 Nov 2026".
 
-The Results tab shows the same analysis ("Light at the tweezer sites"). Use
+The Results tab shows the same analysis ("Light at the tweezer sites").
+`OptimiseCaFTweezerImaging` (`optimisers/optimise_caf_tweezer_imaging.py`)
+uses the same site placement and photometry as its objective: the mean over
+`shots` of the signal summed over the sites in `imaging_image − background`.
+It tunes the saved Λ imaging light (`tLambdaImaging1Amp`/`2Amp`,
+`tLambdaImagingGlobalOffset`, `tLambdaImagingRelativeOffset`), which every
+`MergeCaFTweezerHamCamBackground`/`ThreeShot` run sends. Use
 matplotlib figures for reports and the lab book, not GUI screenshots.
 
 ## Where the sites are

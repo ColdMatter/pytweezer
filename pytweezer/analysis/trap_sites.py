@@ -189,6 +189,34 @@ def to_roi(sites: np.ndarray, roi_y0: int, roi_x0: int, binning: int = 1) -> np.
     return offset / binning
 
 
+def array_roi_pixels(
+    x_um,
+    y_um,
+    px_per_um: float,
+    angle_deg: float,
+    centre_x: float,
+    centre_y: float,
+    roi_origin_xy: tuple[float, float],
+    binning: int = 1,
+) -> np.ndarray:
+    """``(traps, 2)`` ``(y, x)`` pixels of focal-plane traps in a camera frame read from an ROI.
+
+    Args:
+        x_um: Trap x positions in the focal plane, µm from the blaze spot.
+        y_um: Trap y positions, likewise.
+        px_per_um: Sensor pixels per focal-plane µm.
+        angle_deg: Rotation of the focal plane on the sensor.
+        centre_x: Sensor x pixel of the blaze spot.
+        centre_y: Sensor y pixel of the blaze spot.
+        roi_origin_xy: ``(x0, y0)`` the camera read its ROI from.
+        binning: Sensor pixels binned along each side of a frame pixel.
+    """
+    geometry = np.column_stack([np.ravel(x_um), np.ravel(y_um)])
+    sensor = geometry_to_pixels(geometry, px_per_um, angle_deg, centre_x, centre_y)
+    x0, y0 = roi_origin_xy
+    return to_roi(sensor, y0, x0, binning)
+
+
 def same_geometry(saved: np.ndarray, x_um, y_um, tol_um: float = 0.1) -> bool:
     """Whether ``(x_um, y_um)`` are the sites of ``saved``, in order, each within ``tol_um``."""
     current = np.column_stack([np.ravel(x_um), np.ravel(y_um)])
