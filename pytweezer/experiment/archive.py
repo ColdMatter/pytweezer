@@ -313,6 +313,8 @@ def _measurement_to_wire(measurement: Measurement) -> dict:
     # file without them.
     if measurement.motmaster_runs:
         wire["motmaster_runs"] = measurement.motmaster_runs
+    if measurement.pattern_runs:
+        wire["pattern_runs"] = measurement.pattern_runs
     return _to_wire(wire)
 
 
