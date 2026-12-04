@@ -318,6 +318,18 @@ class PatternBuilder:
                 f"{call} is for {_KIND_NAMES[kind]} channels, but {alias!r} is {_KIND_NAMES[channel.kind]}"
             )
 
+    @staticmethod
+    def _check_range(channel, call: str, t: int, volts):
+        if channel.ao_range is None:
+            return
+        low, high = channel.ao_range
+        for value in volts:
+            if not low - _RANGE_TOLERANCE <= value <= high + _RANGE_TOLERANCE:
+                raise PatternError(
+                    f"{channel.alias!r}: {call} at tick {t} gives {value} V, "
+                    f"outside the channel's range {low} to {high} V"
+                )
+
     def _checked(self, alias: str, calls: list[tuple[dict, str]]) -> list[dict]:
         channel = self._channels[alias]
         first_tick = -self.time_zero
@@ -363,13 +375,21 @@ class PatternBuilder:
                 high = event["high"]
             elif event["kind"] == "value":
                 held = event["volts"]
+                self._check_range(channel, call, t, [held])
             elif event["kind"] in RAMP_KINDS:
                 event["start_value"] = held
-                held = float(ramp_values(event, held)[-1])
+                values = ramp_values(event, held)
+                if event["kind"] == LINEAR_RAMP:
+                    self._check_range(channel, call, t, [held, event["final"]])
+                    held = event["final"]
+                else:
+                    self._check_range(channel, call, t, [held, *values])
+                    held = float(values[-1])
             events.append(event)
         return events
 
 
+_RANGE_TOLERANCE = 1e-9
 _KIND_NAMES = {"do": "digital", "ao": "analogue", "dds": "DDS"}
 _EVENT_CHANNEL_KIND = {
     "edge": "do",

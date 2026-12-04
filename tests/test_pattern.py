@@ -143,3 +143,13 @@ def test_polynomial_ramp_matches_motmaster():
         x = step / 1250
         expected = -0.30 * sum(w * x ** (n + 1) for n, w in enumerate(weights)) / norm
         assert values[step] == pytest.approx(expected)
+
+
+def test_value_outside_channel_range_is_refused():
+    p = _builder()
+    p.add_analog_value("tMOTcc", 10, 10.0)
+    p.add_analog_value("tMOTcc", 20, -10.0)
+    p.events()
+    p.add_linear_ramp("tMOTcc", 30, 5, 10.5)
+    with pytest.raises(PatternError, match=r"tMOTcc.*30.*10\.5.*-10\.0 to 10\.0"):
+        p.events()
