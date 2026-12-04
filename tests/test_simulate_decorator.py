@@ -9,6 +9,7 @@ from pytweezer.drivers.imagemX2 import ImagEMX2Camera, SimulatedImagEMX2Camera
 from pytweezer.drivers.ni_cards import NICards, SimulatedNICards
 from pytweezer.drivers.orca_fusion import ORCAFusionCamera, SimulatedORCAFusionCamera
 from pytweezer.drivers.orca_r2 import ORCAR2Camera, SimulatedORCAR2Camera
+from pytweezer.drivers.sequencer import Sequencer, SimulatedSequencer
 from pytweezer.drivers.slm import SLM, SimulatedSLM
 from pytweezer.servers.simulated_device import public_methods, simulate
 
@@ -91,6 +92,7 @@ def test_simulate_defaults_and_exclude():
         (ORCAFusionCamera, SimulatedORCAFusionCamera),
         (SLM, SimulatedSLM),
         (NICards, SimulatedNICards),
+        (Sequencer, SimulatedSequencer),
     ],
 )
 def test_simulated_backend_covers_real_interface(real, simulated):

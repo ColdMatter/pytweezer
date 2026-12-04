@@ -46,6 +46,11 @@ def test_channels_from_hardware_file():
     assert {channel.device for channel in channels.values()} == {"ni_cards"}
 
 
+def test_board_missing_from_hardware_file_is_refused():
+    with pytest.raises(PatternError, match="PXI1Slot9"):
+        sequencer_channels(HARDWARE, "ni_cards", ["PXI1Slot4", "PXI1Slot9"], [])
+
+
 def test_excluded_alias_is_unknown():
     channel_map = ChannelMap(_channels(excluded=["tRbD1Lock"]))
     with pytest.raises(PatternError, match="tRbD1Lock"):

@@ -15,10 +15,12 @@ The analogue values MOTMaster sets after every run are a dictionary initialiser
 under ``DAQMxAnalogSafeState.InfoKey``.
 """
 
+import os
 import re
 from dataclasses import dataclass, field
 from typing import Literal
 
+from pytweezer.configuration.paths import tweezerpath
 from pytweezer.logging_utils import get_logger
 
 logger = get_logger("pytweezer.drivers.ni_hardware_file")
@@ -276,3 +278,16 @@ def read_hardware_file(path: str) -> HardwareFile:
     """Parse the hardware file at ``path``; raises ``OSError`` if it cannot be read."""
     with open(path, encoding="utf-8", errors="replace") as file:
         return parse_hardware_file(file.read())
+
+
+def simulation_hardware_file(path: str) -> str:
+    """``path``, or the same file in a sibling EDMSuite checkout if ``path`` is not on this PC.
+
+    Simulated drivers are given the lab PC's path (``C:\\ControlPrograms\\...``);
+    this finds ``<repo>/../EDMSuite/DAQ/<name>`` instead when it exists.
+    """
+    if os.path.exists(path):
+        return path
+    name = re.split(r"[\\/]", path)[-1]
+    sibling = os.path.join(tweezerpath, "..", "EDMSuite", "DAQ", name)
+    return os.path.realpath(sibling) if os.path.exists(sibling) else path

@@ -372,6 +372,44 @@ CONFIG = {
             "motmaster": "Rb MotMaster",
             "teardown": "close",
         },
+        # MOTMaster's replacement on the Rb PC: runs patterns from PatternExperiments.
+        "Rb Sequencer": {
+            "run_at_startup": False,
+            "class": "pytweezer.drivers.sequencer:Sequencer",
+            "sim_class": "pytweezer.drivers.sequencer:SimulatedSequencer",
+            "host": MACHINES["IC-CZC221CCHS"]["address"],
+            "port": get_next_port(),
+            "simulate": SIMULATING,
+            "name": "Rb Sequencer",
+            "hardware_file": r"C:\ControlPrograms\EDMSuite\DAQ\RbTweezerHardware.cs",
+            "clock_hz": 100_000,
+            # As RbTweezerHardware.cs: the AO card starts with the digital master.
+            "cards": [
+                {
+                    "board": "PXI1Slot5",
+                    "kind": "do",
+                    "master": True,
+                    "clock": None,
+                    "export_clock": None,
+                    "start_trigger": None,
+                },
+                {
+                    "board": "PXI1Slot4",
+                    "kind": "ao",
+                    "master": False,
+                    "clock": None,
+                    "export_clock": None,
+                    "start_trigger": "/PXI1Slot5/do/StartTrigger",
+                },
+            ],
+            "trigger_lines": ["aoTrigger"],
+            "device_triggers": {},
+            "external_start": "/PXI1Slot5/PFI5",
+            "external_start_delay": 0,
+            "excluded": ["tRbD1Lock"],
+            "safe_state": False,
+            "teardown": "abort",
+        },
     },
     # Background database loggers. Like devices, each entry names its Logger
     # subclass as "class" (a "module.path:ClassName" string); every entry runs

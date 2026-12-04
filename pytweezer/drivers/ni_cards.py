@@ -28,7 +28,6 @@ Config entry shape (``CONFIG["Devices"][name]``)::
 """
 
 import math
-import os
 import random
 import re
 import time
@@ -36,7 +35,6 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Protocol
 
-from pytweezer.configuration.paths import tweezerpath
 from pytweezer.drivers.ni_cards_sources import (
     LastRun,
     ManagerQueue,
@@ -45,7 +43,11 @@ from pytweezer.drivers.ni_cards_sources import (
     RemotingMotMasterStatus,
     SimulatedMotMasterStatus,
 )
-from pytweezer.drivers.ni_hardware_file import HardwareFile, read_hardware_file
+from pytweezer.drivers.ni_hardware_file import (
+    HardwareFile,
+    read_hardware_file,
+    simulation_hardware_file,
+)
 from pytweezer.logging_utils import get_logger
 from pytweezer.servers.simulated_device import simulate
 
@@ -719,11 +721,7 @@ class SimulatedNICards(NICards):
         protected: list[str],
         motmaster: str | None = None,
     ):
-        if not os.path.exists(hardware_file):
-            name = re.split(r"[\\/]", hardware_file)[-1]
-            sibling = os.path.join(tweezerpath, "..", "EDMSuite", "DAQ", name)
-            if os.path.exists(sibling):
-                hardware_file = os.path.realpath(sibling)
+        hardware_file = simulation_hardware_file(hardware_file)
         try:
             aliased = [a.physical for a in read_hardware_file(hardware_file).aliases]
         except OSError:

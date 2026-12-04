@@ -51,8 +51,17 @@ def sequencer_channels(
         device: CONFIG name of the device that drives these boards.
         boards: NI device names of the cards, e.g. ``"PXI1Slot4"``.
         excluded: Aliases that patterns may not use.
+
+    Raises:
+        PatternError: If a board is not declared in the hardware file.
     """
     devices = set(boards)
+    declared = {board.device for board in hardware.boards.values()}
+    if unknown := sorted(devices - declared):
+        raise PatternError(
+            f"Board(s) {', '.join(unknown)} not in the hardware file, which "
+            f"declares {', '.join(sorted(declared)) or 'none'}"
+        )
     board_names = {
         board.name for board in hardware.boards.values() if board.device in devices
     }
