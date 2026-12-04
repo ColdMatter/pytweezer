@@ -12,12 +12,17 @@ from pytweezer.experiment import Bool, Device, PatternExperiment, Scan, run_loca
 from pytweezer.experiment.storage import read_pattern_sequence
 from pytweezer.experiments.caf_mot_sequenced import CaFMOTSequenced
 from pytweezer.experiments.load_tweezers_sequenced import LoadTweezersSequenced
+from pytweezer.experiments.merge_caf_tweezer_sequenced import (
+    MergeCaFTweezerSequenced,
+    hyperbolic_ramp_duration,
+)
 from pytweezer.experiments.rb_tweezer_sequence import RbTweezerSequence
 from pytweezer.pattern.builder import PatternBuilder
 from pytweezer.pattern.channels import Channel, ChannelMap, sequencer_channels
 from pytweezer.pattern.compare import compare_buffers, motmaster_buffers
 from pytweezer.pattern.dds_compile import dds_steps
 from pytweezer.pattern.ni_compile import card_buffers
+from pytweezer.servers.device_server import build_spec
 
 
 def _channels(device, kind, aliases):
@@ -523,15 +528,15 @@ def caf_channels():
     )
 
 
-def caf_saved_values():
-    """Each saved-backed argument of CaFMOTSequenced at its value in ``globalParameters.json``."""
+def caf_saved_values(experiment=CaFMOTSequenced):
+    """Each argument of ``experiment`` bound to a CaF global parameter, at its value in ``globalParameters.json``."""
     saved = copier.read_global_parameters(
         DATA / "globalParameters.json", copier.CAF_GLOBAL_PARAMETERS
     )
     return {
         name: saved[argument.saved][0]
-        for name, argument in CaFMOTSequenced.arguments().items()
-        if argument.saved
+        for name, argument in experiment.arguments().items()
+        if argument.saved in saved
     }
 
 
@@ -616,3 +621,132 @@ def test_caf_mot_sequenced_compiles_on_the_caf_channels():
     assert [channel.amp for channel in step.channels] == pytest.approx(
         [0.25, 0.6, 0.35, 0.1]
     )
+
+
+class Linked(PatternExperiment):
+    caf = Device("CaF Sequencer")
+    rb = Device("Rb Sequencer")
+
+    def run_point(self):
+        self.run_pattern()
+
+    def pattern(self, p):
+        p.pattern_length = 5000
+        p.time_zero = 4000
+        p.pulse("tofTrigger", 100, 10)
+        p.pulse("tHamCamTrig", 100, 10)
+
+
+class ArmedAs:
+    """A simulated sequencer that remembers whether it was armed as a secondary."""
+
+    def __init__(self, sequencer):
+        self.sequencer = sequencer
+        self.secondary = None
+
+    def __getattr__(self, name):
+        return getattr(self.sequencer, name)
+
+    def arm(self, share, secondary=False):
+        self.secondary = secondary
+        self.sequencer.arm(share, secondary)
+
+    def close_rpc(self):
+        pass
+
+
+def simulated_sequencer(name, hardware_file, **overrides):
+    conf = {
+        **CONFIG["Devices"][name],
+        "simulate": True,
+        "hardware_file": str(DATA / hardware_file),
+        **overrides,
+    }
+    return ArmedAs(build_spec(name, conf=conf).target)
+
+
+def line(buffers, sequencer, alias):
+    """``alias``'s level at every tick of the buffers ``sequencer`` compiled."""
+    channel = ChannelMap.from_list(sequencer.describe()["channels"])[alias]
+    (buffer,) = [b for b in buffers if b.board == channel.board and b.kind == "do"]
+    return (buffer.data >> channel.index) & 1
+
+
+def test_linked_pattern_split_and_shifted(monkeypatch):
+    delay = 7
+    caf = simulated_sequencer("CaF Sequencer", "MoleculeMOTHardware.cs")
+    rb = simulated_sequencer(
+        "Rb Sequencer", "RbTweezerHardware.cs", external_start_delay=delay
+    )
+    devices = {"CaF Sequencer": caf, "Rb Sequencer": rb}
+    monkeypatch.setattr(
+        "pytweezer.experiment.experiment._get_device",
+        lambda name, timeout: devices[name],
+    )
+
+    measurement = run_local(Linked)
+
+    assert measurement.status == "completed", measurement.attrs["error"]
+    assert (caf.secondary, rb.secondary) == (False, True)
+    rb_trigger = line(caf.last_buffers, caf, "rbTrigger")
+    caf_line = line(caf.last_buffers, caf, "tofTrigger")
+    rb_line = line(rb.last_buffers, rb, "tHamCamTrig")
+    assert rb_trigger[0] == 1
+    assert len(rb_line) == 5000 - delay
+    assert caf_line.argmax() == 4100
+    assert rb_line.argmax() == 4100 - delay
+
+
+def merge_pattern():
+    """The pattern ``MergeCaFTweezerSequenced`` builds at the CaF global parameters' values."""
+    p = PatternBuilder(ChannelMap([*caf_channels(), *rb_channels()]))
+    MergeCaFTweezerSequenced(caf_saved_values(MergeCaFTweezerSequenced)).pattern(p)
+    return p
+
+
+def test_merge_caf_tweezer_sequenced_compiles_on_both_pcs():
+    shares = merge_pattern().split()
+    tcl_block_start = 4000
+    caf_buffers = card_buffers(
+        shares["CaF Sequencer"],
+        caf_channels(),
+        [*CONFIG["Devices"]["CaF Sequencer"]["trigger_lines"], "rbTrigger"],
+    )
+    rb_buffers = card_buffers(
+        shares["Rb Sequencer"],
+        rb_channels(),
+        CONFIG["Devices"]["Rb Sequencer"]["trigger_lines"],
+        CONFIG["Devices"]["Rb Sequencer"]["external_start_delay"],
+    )
+    steps = dds_steps(shares["CaF DDS"], clock_hz=100_000)
+
+    assert {(buffer.board, buffer.kind) for buffer in caf_buffers} == {
+        ("PXI1Slot4", "do"),
+        ("Dev1", "do"),
+        ("PXI1Slot2", "ao"),
+        ("PXI1Slot7", "ao"),
+    }
+    assert {(buffer.board, buffer.kind) for buffer in rb_buffers} == {
+        ("PXI1Slot5", "do"),
+        ("PXI1Slot4", "ao"),
+    }
+    assert {len(buffer.data.T) for buffer in [*caf_buffers, *rb_buffers]} == {395000}
+    assert len(steps) == 11
+    # As under linked MOTMaster, the Rb analogue card starts with the shot and
+    # holds 0 V until its first event, at the Q-switch.
+    (rb_ao,) = [buffer for buffer in rb_buffers if buffer.kind == "ao"]
+    for volts in rb_ao.data:
+        assert not volts[:tcl_block_start].any()
+    t_shim_x = rb_channels()["tShimXcc"].index
+    assert rb_ao.data[rb_ao.channels.index(t_shim_x), tcl_block_start] == 10.0
+    # The CaF cards hold what MOTMaster's held before the Q-switch.
+    x_shim = caf_channels()["xShimCoilCurrent"]
+    (caf_ao,) = [b for b in caf_buffers if b.board == x_shim.board]
+    assert caf_ao.data[caf_ao.channels.index(x_shim.index), 0] == -3.2
+
+
+def test_hyperbolic_blue_mot_ramp_duration():
+    # MERGE.CaFTweezer.cs's values: B0 = 0.1, a = 0.002, to BlueMOTField 1.42.
+    assert hyperbolic_ramp_duration(0.1, 1.42, 0.002, 395000) == 4649
+    with pytest.raises(ValueError, match="same sign"):
+        hyperbolic_ramp_duration(0.1, 1.42, -0.002, 395000)

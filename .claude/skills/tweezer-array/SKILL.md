@@ -43,7 +43,10 @@ add-optimiser.
    one that runs `MERGE.CaFTweezer` linked on the CaF MOTMaster and
    records one HamCam and one CaFMOT Cam frame per shot;
    `MergeCaFTweezerHamCamBackground` runs MERGE.CaFTweezerHamCamBackground and
-   also records a HamCam background frame. The HamCam set-up is
+   also records a HamCam background frame. `MergeCaFTweezerSequenced`
+   (`experiments/merge_caf_tweezer_sequenced.py`) runs the same shot as one
+   pattern on both PCs; the cameras, SLM and `site_*` half both share is the
+   `CaFTweezerImaging` mixin. The HamCam set-up is
    the function `set_up_hamcam` in `tweezer_camera.py`.
    `update_slm_array` records each point's `slm_array` (an index), and
    `record_slm_arrays()` (in `finish`) the constant `slm_arrays`: per array

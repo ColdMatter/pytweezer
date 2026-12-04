@@ -14,14 +14,15 @@ from pytweezer.experiments.slm_tweezer_array import SlmArray
 from pytweezer.experiments.tweezer_camera import hamcam_roi_argument, set_up_hamcam
 
 
-class MergeCaFTweezer(SlmArray, MotMasterExperiment):
-    """Put the tweezer array on the SLM, run MERGE.CaFTweezer linked, and image each shot.
+class CaFTweezerImaging:
+    """The SLM array and the two cameras of the CaF-into-tweezers experiments.
 
-    The script runs on the CaF MOTMaster in linked mode, driving RbTweezer too,
-    at its own parameter values; scan any of them by name. Its ``tHamCamTrig``
-    and ``tMOTCamTrig`` pulses each take one frame, recorded per point as
-    ``hamcam_image`` and ``cafmot_image`` with their sums ``hamcam_counts`` and
-    ``cafmot_counts``.
+    A mixin, first among the bases of an experiment that is also an
+    :class:`~pytweezer.experiments.slm_tweezer_array.SlmArray`. ``prepare``
+    reads the SLM settings and sets up the HamCam and the CaFMOT Cam on their
+    external triggers; ``finish`` records the arrays written and leaves both
+    cameras live. Each point records ``hamcam_image`` and ``cafmot_image`` with
+    their sums ``hamcam_counts`` and ``cafmot_counts`` (see :meth:`record_frame`).
 
     The mask is written before the first point and again whenever an SLM
     argument changes, so the array and the Fresnel lens can be scanned; each
@@ -40,8 +41,6 @@ class MergeCaFTweezer(SlmArray, MotMasterExperiment):
     """
 
     analyses = ("caf_tweezer_sites",)
-
-    caf = MotMaster("CaF MotMaster", script="MERGE.CaFTweezer", linked=True)
 
     hamcam: ImagEMX2Camera = Device("Rb HamCam")
     cafmot_cam: ORCAFusionCamera = Device("CaFMOT Cam")
@@ -120,14 +119,6 @@ class MergeCaFTweezer(SlmArray, MotMasterExperiment):
             self.record("hamcam_readout_speed", int(readout_speed))
         self.set_up_cafmot_cam()
 
-    def run_point(self) -> None:
-        self.update_slm_array(self.slm_settle_time)
-        hamcam_mark = self.hamcam.start_shot({"rid": self.rid})
-        cafmot_mark = self.cafmot_cam.start_shot({"rid": self.rid})
-        self.run_motmaster_sequence()
-        self.record_frame("hamcam", self.hamcam.wait_frames(hamcam_mark, 1))
-        self.record_frame("cafmot", self.cafmot_cam.wait_frames(cafmot_mark, 1))
-
     def finish(self) -> None:
         try:
             self.record_slm_arrays()
@@ -156,6 +147,26 @@ class MergeCaFTweezer(SlmArray, MotMasterExperiment):
         image = np.asarray(frames)[0]
         self.record(f"{camera}_image", image)
         self.record(f"{camera}_counts", float(image.sum(dtype=float)), unit="counts")
+
+
+class MergeCaFTweezer(CaFTweezerImaging, SlmArray, MotMasterExperiment):
+    """Put the tweezer array on the SLM, run MERGE.CaFTweezer linked, and image each shot.
+
+    The script runs on the CaF MOTMaster in linked mode, driving RbTweezer too,
+    at its own parameter values; scan any of them by name. Its ``tHamCamTrig``
+    and ``tMOTCamTrig`` pulses each take one frame, recorded as
+    :class:`CaFTweezerImaging` says.
+    """
+
+    caf = MotMaster("CaF MotMaster", script="MERGE.CaFTweezer", linked=True)
+
+    def run_point(self) -> None:
+        self.update_slm_array(self.slm_settle_time)
+        hamcam_mark = self.hamcam.start_shot({"rid": self.rid})
+        cafmot_mark = self.cafmot_cam.start_shot({"rid": self.rid})
+        self.run_motmaster_sequence()
+        self.record_frame("hamcam", self.hamcam.wait_frames(hamcam_mark, 1))
+        self.record_frame("cafmot", self.cafmot_cam.wait_frames(cafmot_mark, 1))
 
 
 class MergeCaFTweezerHamCamBackground(MergeCaFTweezer):
