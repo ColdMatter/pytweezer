@@ -39,9 +39,12 @@ class RoiMonitor(ImageApplet):
     _n_rois = PropertyAttribute("n_rois", 1)
 
     def init_gui(self):
-        self._roilist = roi_names(max(1, int(self._n_rois)))
+        # Kept here, not read back from Properties: a read can still give the
+        # server's old names for a while after they are set.
+        self.names = roi_names(max(1, int(self._n_rois)))
+        self._roilist = self.names
         super().init_gui()
-        self.roi_by_name = dict(zip(self._roilist, self.view.rois(), strict=True))
+        self.roi_by_name = dict(zip(self.names, self.view.rois(), strict=True))
         self.labels: dict[str, pg.TextItem] = {}
         previous = None
         for name, roi in self.roi_by_name.items():
@@ -55,15 +58,19 @@ class RoiMonitor(ImageApplet):
     def set_roi_count(self, n: int) -> None:
         """Show ROIs ``1``…``n`` (at least one), adding or removing the highest numbers."""
         names = roi_names(max(1, int(n)))
-        shown = list(self._roilist)
+        shown = self.names
         for name in shown[len(names) :]:
             self.view.remove_roi(self.roi_by_name[name])
             self.view.plot.removeItem(self.labels[name])
         for name in names[len(shown) :]:
             self.view.add_roi(self._roi(name))
             self.view.plot.addItem(self.labels[name])
+        self.names = names
         self._n_rois = len(names)
         self._roilist = names
+
+    def roi_regions(self) -> list[str]:
+        return self.names
 
     def match_sizes(self) -> None:
         """Give every ROI the size of ROI 1, keeping each one's position."""
@@ -76,7 +83,7 @@ class RoiMonitor(ImageApplet):
         dialog.setWindowTitle("Number of ROIs")
         count = QSpinBox()
         count.setRange(1, 99)
-        count.setValue(len(self._roilist))
+        count.setValue(len(self.names))
         count.valueChanged.connect(self.set_roi_count)
         layout = QVBoxLayout(dialog)
         layout.addWidget(count)

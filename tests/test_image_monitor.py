@@ -512,3 +512,31 @@ def test_a_label_follows_its_roi(qapp, monkeypatch):
 
     position = monitor.labels["1"].pos()
     assert (position.x(), position.y()) == (20, 30)
+
+
+def test_roi_monitor_numbers_its_rois_while_the_server_still_holds_old_names(
+    qapp, monkeypatch
+):
+    fake_hubs(monkeypatch)
+
+    class LaggingProps(FakeProps):
+        """The server has not yet taken this window's ROI names: reads still give the old ones."""
+
+        def __init__(self, name=""):
+            super().__init__(name)
+            self.values["n_rois"] = 3
+            self.values["ROIs"] = ["slice"]
+
+        def set(self, key, value):
+            if key != "ROIs":
+                super().set(key, value)
+
+    monkeypatch.setattr(applet, "Properties", LaggingProps)
+    monitor = roi_monitor.RoiMonitor("Test ROIs")
+
+    assert labels_on_plot(monitor) == ["1", "2", "3"]
+    assert [roi.name.rsplit("/", 1)[1] for roi in monitor.view.rois()] == [
+        "1",
+        "2",
+        "3",
+    ]

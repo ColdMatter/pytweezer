@@ -247,7 +247,7 @@ class ImageApplet(Applet):
         # axis would keep the width of those labels once real frames arrive.
         self.view.show_image(imgdata, levels=(1, 2))
 
-        for region in self._roilist:
+        for region in self.roi_regions():
             roi = CameraROI(
                 f"{self.props_path}/ROI/{region}", self.view, invertible=True
             )
@@ -278,6 +278,10 @@ class ImageApplet(Applet):
         self.view.add_menu_action(
             "Data sidebar subscriptions", self.sidebar.edit_subscriptions
         )
+
+    def roi_regions(self) -> list[str]:
+        """Names of the ROIs :meth:`init_gui` draws: the ``ROIs`` property."""
+        return list(self._roilist)
 
     def set_autoscale(self, enabled):
         """Scale the colours to each frame, or hold the last manual levels."""
