@@ -53,6 +53,7 @@ logger = get_logger("pytweezer.drivers.sequencer")
 
 DEFAULT_AO_RANGE = (-10.0, 10.0)
 WRITE_TIMEOUT_S = 10.0
+DONE_POLL_S = 0.002
 
 
 @contextmanager
@@ -214,34 +215,47 @@ class Sequencer:
         """Start the master card, and with it the shot."""
         if not self._tasks:
             raise RuntimeError("Not armed")
+        if self._started_at is not None:
+            raise RuntimeError(
+                "The master is already started (fired, or armed as a secondary "
+                "waiting on external_start)"
+            )
         with _timed(self._timings, "start"):
             self._start_master()
 
-    def wait_done(self, timeout_s: float) -> None:
-        """Wait for every card to finish, release the tasks and set the safe state."""
+    def wait_done(self, timeout_s: float) -> bool:
+        """Wait up to ``timeout_s`` for every card to finish.
+
+        Returns:
+            True once the shot has finished: the tasks are released and the safe
+            state set. False if it is still running; nothing is released, and
+            the caller asks again (or calls ``abort``).
+
+        Raises:
+            Any error a task reports, after releasing every task.
+        """
         if not self._tasks:
             raise RuntimeError("Not armed")
         deadline = time.monotonic() + timeout_s
         try:
-            for _, task in reversed(self._tasks):
-                task.wait_until_done(timeout=max(deadline - time.monotonic(), 0.0))
+            while not all(task.is_task_done() for _, task in self._tasks):
+                if time.monotonic() >= deadline:
+                    return False
+                time.sleep(DONE_POLL_S)
             if self._started_at is not None:
                 self._timings["run"] = time.perf_counter() - self._started_at
-        finally:
-            self._end_shot()
-        logger.info(
-            "Shot timings (s): %s",
-            ", ".join(
-                f"{stage} {seconds:.4f}" for stage, seconds in self._timings.items()
-            ),
-        )
+        except BaseException:
+            self._end_shot("failed")
+            raise
+        self._end_shot("done")
+        return True
 
     def abort(self) -> None:
         """Stop and release every task, then set the safe state; never raises."""
         if not self._tasks:
             return
         try:
-            self._end_shot()
+            self._end_shot("aborted")
         except Exception:
             logger.exception("Could not set the safe state after aborting")
 
@@ -306,7 +320,14 @@ class Sequencer:
         master_task.start()
         self._started_at = time.perf_counter()
 
-    def _end_shot(self) -> None:
+    def _end_shot(self, outcome: str) -> None:
+        logger.info(
+            "Shot %s; timings (s): %s",
+            outcome,
+            ", ".join(
+                f"{stage} {seconds:.4f}" for stage, seconds in self._timings.items()
+            ),
+        )
         tasks, self._tasks, self._started_at = self._tasks, [], None
         for buffer, task in tasks:
             for release in (task.stop, task.close):
@@ -405,8 +426,8 @@ class _IdleTask:
     def start(self) -> None:
         pass
 
-    def wait_until_done(self, timeout: float) -> None:
-        pass
+    def is_task_done(self) -> bool:
+        return True
 
     def stop(self) -> None:
         pass
@@ -418,6 +439,8 @@ class _IdleTask:
 @simulate(Sequencer)
 class SimulatedSequencer(Sequencer):
     """``Sequencer`` without cards: it compiles and caches, and every shot ends at once.
+
+    ``wait_done`` returns True on its first call.
 
     The compiled buffers of the last shot are in ``last_buffers``. A lab-PC
     path to the hardware file that does not exist here falls back to the same

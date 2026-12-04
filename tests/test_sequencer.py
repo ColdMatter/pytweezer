@@ -57,8 +57,8 @@ class FakeTask:
     def start(self):
         self.daqmx.calls.append(("start", self.channels[0]))
 
-    def wait_until_done(self, timeout=10.0):
-        pass
+    def is_task_done(self):
+        return self.daqmx.done
 
     def stop(self):
         pass
@@ -104,6 +104,7 @@ class FakeDaqmx:
         self.tasks: list[FakeTask] = []
         self.calls: list[tuple] = []
         self.fail_writes = False
+        self.done = True
 
     def writes_to(self, board):
         return [
@@ -165,7 +166,7 @@ def make_share(sequencer, build):
 def shot(sequencer, share):
     sequencer.arm(share)
     sequencer.fire()
-    sequencer.wait_done(1.0)
+    assert sequencer.wait_done(1.0)
 
 
 @pytest.fixture
@@ -210,6 +211,20 @@ def test_abort_after_failed_write_releases_tasks(daqmx, hardware_file):
     sequencer.abort()
     assert daqmx.tasks and daqmx.open_tasks() == []
     assert not sequencer.running()
+
+
+def test_wait_done_releases_nothing_until_the_shot_is_over(daqmx, hardware_file):
+    sequencer = rb_sequencer(hardware_file)
+    sequencer.arm(
+        make_share(sequencer, lambda p: p.add_analog_value("tMOTcc", 10, 1.0))
+    )
+    sequencer.fire()
+    daqmx.done = False
+    assert sequencer.wait_done(0.01) is False
+    assert sequencer.running() and len(daqmx.open_tasks()) == 2
+    daqmx.done = True
+    assert sequencer.wait_done(0.01) is True
+    assert not sequencer.running() and daqmx.open_tasks() == []
 
 
 def test_identical_share_compiles_once(daqmx, hardware_file, counted_compiles):
