@@ -1,3 +1,5 @@
+import dataclasses
+
 import numpy as np
 import pytest
 
@@ -34,7 +36,7 @@ def known_photon_conversion(monkeypatch):
     monkeypatch.setattr(an, "ExpParameterManager", FakeParameters)
 
 
-def running_file(tmp_path, amplitude=50.0, spacings=(20e-6,)):
+def running_file(tmp_path, amplitude=50.0, spacings=(20e-6,), noise_sd=1.0):
     """``SHOTS`` points run of ``2 * SHOTS``; site 0 lit in even shots, site 1 in all."""
     values = [spacings[i % len(spacings)] for i in range(2 * SHOTS)]
     scan = Scan(axes=[ListAxis(argument="spacing", values=values)])
@@ -46,7 +48,7 @@ def running_file(tmp_path, amplitude=50.0, spacings=(20e-6,)):
     noise = np.random.default_rng(0)
     for point in points[:SHOTS]:
         lit = CALIBRATED if point.index % 2 == 0 else CALIBRATED[1:]
-        frame = noise.normal(size=rows.shape)
+        frame = noise.normal(scale=noise_sd, size=rows.shape)
         for y, x in lit:
             y, x = y + SPOT_OFFSET[0], x + SPOT_OFFSET[1]
             frame += amplitude * np.exp(-((rows - y) ** 2 + (columns - x) ** 2) / 8)
@@ -81,6 +83,21 @@ def test_a_frame_too_faint_to_fit_is_scored_at_the_calibrated_sites(tmp_path):
     assert head["offset"] is None
     assert scored_sites(head) == CALIBRATED
     assert values.shape == (SHOTS, 2)
+
+
+@pytest.mark.parametrize("points", [2, SHOTS])
+def test_frames_of_noise_alone_show_no_loading(tmp_path, points):
+    measurement = running_file(tmp_path, amplitude=0.0, noise_sd=15.0)
+    measurement = dataclasses.replace(
+        measurement,
+        points={name: column[:points] for name, column in measurement.points.items()},
+        results={name: column[:points] for name, column in measurement.results.items()},
+    )
+
+    head, values = caf_tweezer_histogram(measurement, CafHistogramSettings())
+
+    assert values.shape == (points, 2)
+    assert head["loading"] < 0.05
 
 
 def test_photons_are_the_counts_times_the_conversion_factor(tmp_path):

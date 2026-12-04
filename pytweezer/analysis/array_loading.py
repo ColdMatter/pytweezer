@@ -71,19 +71,25 @@ def photons_at_sites(
 
 
 def loading_statistics(
-    photons: np.ndarray, sites: dict[int, tuple[int, int]], fallback_threshold: float
+    photons: np.ndarray,
+    sites: dict[int, tuple[int, int]],
+    fallback_threshold: float,
+    fit: bool = True,
 ) -> dict:
     """Threshold, fidelity and per-site loading of ``photons`` (``(shots, sites)``).
 
     The threshold is where the two-Gaussian fit to all the photon counts
-    crosses; if the fit fails, ``fallback_threshold`` is used and
-    ``background``/``signal`` are ``None``.
+    crosses; if the fit fails, or ``fit`` is false, ``fallback_threshold`` is
+    used and ``background``/``signal`` are ``None``.
     """
     counts = photons.ravel()
-    background = signal = None
-    try:
-        threshold, background, signal = an.detect_loading_threshold(counts)
-    except (ValueError, TypeError, StopIteration, RuntimeError):
+    background = signal = fitted = None
+    if fit:
+        try:
+            fitted = an.detect_loading_threshold(counts)
+        except (ValueError, TypeError, StopIteration, RuntimeError):
+            pass
+    if fitted is None:
         threshold = fallback_threshold
         try:
             empty, full = counts[counts < threshold], counts[counts >= threshold]
@@ -95,6 +101,7 @@ def loading_statistics(
         except (ValueError, ZeroDivisionError, FloatingPointError):
             fidelity = np.nan
     else:
+        threshold, background, signal = fitted
         (mu_bg, var_bg, weight_bg), (mu_sig, var_sig, weight_sig) = background, signal
         false_positive = 1.0 - norm.cdf(threshold, mu_bg, np.sqrt(var_bg))
         false_negative = norm.cdf(threshold, mu_sig, np.sqrt(var_sig))

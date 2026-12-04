@@ -12,6 +12,13 @@ array is moved by the one offset
 mean of every frame taken with it, not only the shots selected, so the sites
 stay put as the selection changes. In photons the values are scaled by the
 HamCam's conversion factor without its offset, which the ring has removed.
+
+The empty positions of the same frames show what an empty site gives, so the
+two-Gaussian threshold fit is kept only if its empty peak matches them and its
+threshold sits clear of them: on frames of noise alone the fit happily splits
+one peak in two. Otherwise, and
+with fewer than :data:`MIN_FIT_VALUES` values, the threshold is ``BRIGHT_Z``
+noise widths above the empty positions.
 """
 
 from dataclasses import dataclass
@@ -19,6 +26,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from pytweezer.analyses.default.caf_tweezer_sites import (
+    BRIGHT_Z,
     images,
     point_arrays,
     selected_array,
@@ -37,6 +45,14 @@ from pytweezer.experiment.storage import Measurement
 
 #: The HamCam's quantum efficiency, as ``convert_counts_to_photons`` takes it.
 QUANTUM_EFFICIENCY = 0.7
+#: Fewest shot-site values the threshold is fitted to.
+MIN_FIT_VALUES = 20
+#: Largest distance, in the empty positions' noise widths, between the fitted
+#: empty peak's centre and theirs; its width may differ from theirs by this factor.
+EMPTY_PEAK_TOLERANCE = 1.0
+EMPTY_WIDTH_FACTOR = 2.0
+#: Fewest noise widths above the empty positions' mean a fitted threshold may sit.
+MIN_THRESHOLD_Z = 1.0
 
 
 @dataclass(frozen=True)
@@ -52,8 +68,6 @@ class CafHistogramSettings:
         ring_inner: Inner radius of the background ring.
         ring_outer: Outer radius of the background ring.
         search_radius: Furthest the offset fit moves the array along each axis.
-        fallback_threshold: Occupancy threshold in photons when the threshold
-            fit fails.
     """
 
     image: str | None = None
@@ -63,7 +77,6 @@ class CafHistogramSettings:
     ring_inner: float = 8.0
     ring_outer: float = 12.0
     search_radius: int = 6
-    fallback_threshold: float = 100.0
 
 
 def caf_tweezer_histogram(
@@ -102,23 +115,41 @@ def caf_tweezer_histogram(
     if offset is not None:
         sites = sites + offset
     frames, _ = site_frames(measurement, image, mask)
-    values = score_sites(
+    scores = score_sites(
         frames, sites, settings.aperture, settings.ring_inner, settings.ring_outer
-    ).counts
-
-    photons_per_count = (
-        hamcam_conversion(measurement.constants.get("hamcam_readout_speed"))[0]
-        / QUANTUM_EFFICIENCY
     )
-    fallback = settings.fallback_threshold
+    values, empty = scores.counts, scores.empty_counts
     if settings.unit == "photons":
-        values = values * photons_per_count
-    else:
-        fallback = fallback / photons_per_count
+        photons_per_count = (
+            hamcam_conversion(measurement.constants.get("hamcam_readout_speed"))[0]
+            / QUANTUM_EFFICIENCY
+        )
+        values, empty = values * photons_per_count, empty * photons_per_count
     pixels = {i: (int(y), int(x)) for i, (y, x) in enumerate(np.rint(sites))}
     head |= {
         "shots": len(values),
         "sites": len(pixels),
         "offset": None if offset is None else [int(offset[0]), int(offset[1])],
     }
-    return head | loading_statistics(values, pixels, fallback), values
+    return head | threshold_statistics(values, empty, pixels), values
+
+
+def threshold_statistics(
+    values: np.ndarray, empty: np.ndarray, sites: dict[int, tuple[int, int]]
+) -> dict:
+    """``loading_statistics`` of ``values``, its fit kept only if its empty peak matches ``empty``."""
+    empty_mean, empty_sd = float(empty.mean()), float(empty.std())
+    noise_threshold = empty_mean + BRIGHT_Z * empty_sd
+    if values.size >= MIN_FIT_VALUES:
+        fitted = loading_statistics(values, sites, noise_threshold)
+        peak = fitted["background"]
+        if peak is not None:
+            centre, variance, _ = peak
+            width_ratio = np.sqrt(variance) / empty_sd
+            if (
+                abs(centre - empty_mean) < EMPTY_PEAK_TOLERANCE * empty_sd
+                and 1 / EMPTY_WIDTH_FACTOR < width_ratio < EMPTY_WIDTH_FACTOR
+                and fitted["threshold"] > empty_mean + MIN_THRESHOLD_Z * empty_sd
+            ):
+                return fitted
+    return loading_statistics(values, sites, noise_threshold, fit=False)

@@ -143,6 +143,10 @@ class CafTweezerHistogramView(ComputedAnalysisView):
             self.placement.setText(
                 "Mean frame too faint to fit: sites at the calibration"
             )
+        elif head["offset"] == [0, 0]:
+            self.placement.setText(
+                "Sites at the calibration, which fits the mean frame best"
+            )
         else:
             dy, dx = head["offset"]
             self.placement.setText(

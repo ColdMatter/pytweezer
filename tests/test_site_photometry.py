@@ -54,3 +54,10 @@ def test_offsets_that_push_a_ring_off_the_frame_are_skipped():
     noise = np.random.default_rng(3).normal(size=(80, 100))
     frame = spots((80, 100), near_edge + [1, 0]) + noise
     assert fit_array_offset(frame, near_edge, 4, 8, 12, 6) == (1, 0)
+
+
+@pytest.mark.parametrize("seed", range(1, 5))
+def test_noise_does_not_move_faint_sites_off_their_spots(seed):
+    noise = np.random.default_rng(seed).normal(size=(80, 100))
+    frame = spots((80, 100), SITES, amplitude=1.5) + noise
+    assert fit_array_offset(frame, SITES, 4, 8, 12, 6) == (0, 0)
