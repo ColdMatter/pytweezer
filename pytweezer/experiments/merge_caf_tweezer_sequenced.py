@@ -164,7 +164,7 @@ class MergeCaFTweezerSequenced(CaFTweezerImaging, SlmArray, CaFSequence):
     t_mag_trap_field = Number(1.0, unit="V", group="Tweezer chamber")
     t_magtrap_duration = Integer(1, unit="ticks", group="Tweezer chamber")
     t_coil_off_duration = Integer(1, unit="ticks", group="Tweezer chamber")
-    blue_mot_ramp_duration = Integer(
+    t_blue_mot_ramp_duration = Integer(
         saved="blue_mot_ramp_duration", min=1, unit="ticks", group="Tweezer chamber"
     )
     t_blue_mot_field = Number(0.7, unit="V", group="Tweezer chamber")
@@ -173,7 +173,7 @@ class MergeCaFTweezerSequenced(CaFTweezerImaging, SlmArray, CaFSequence):
     t_free_fall_duration = Integer(3500, unit="ticks", group="Tweezer chamber")
     t_image_exposure = Integer(4000, unit="ticks", group="Tweezer chamber")
     t_mot_coil_switch_off = Number(
-        saved="mot_coil_switch_off", unit="V", group="Tweezer chamber"
+        saved="t_mot_coil_switch_off", unit="V", group="Tweezer chamber"
     )
     t_blue_mot_shim_x = Number(10.0, unit="V", group="Tweezer chamber")
     t_blue_mot_shim_y = Number(0.0, unit="V", group="Tweezer chamber")
@@ -217,7 +217,7 @@ class MergeCaFTweezerSequenced(CaFTweezerImaging, SlmArray, CaFSequence):
         t_magtrap_start = t_handover_1_start + self.handover_duration
         t_coils_off = t_magtrap_start + self.t_magtrap_duration
         t_blue_mot_ramp_start = t_coils_off + self.t_coil_off_duration
-        t_blue_mot_ramp_end = t_blue_mot_ramp_start + self.blue_mot_ramp_duration
+        t_blue_mot_ramp_end = t_blue_mot_ramp_start + self.t_blue_mot_ramp_duration
         t_lambda_loading_start = t_blue_mot_ramp_end + self.t_blue_mot_duration
         t_free_fall_start = t_lambda_loading_start + self.t_lambda_loading_duration
         t_tweezer_image = t_free_fall_start + self.t_free_fall_duration
@@ -396,7 +396,7 @@ class MergeCaFTweezerSequenced(CaFTweezerImaging, SlmArray, CaFSequence):
         p.add_linear_ramp(
             "tMOTcc",
             t_blue_mot_ramp_start,
-            self.blue_mot_ramp_duration,
+            self.t_blue_mot_ramp_duration,
             self.t_blue_mot_field,
         )
         p.add_analog_value("tMOTcc", t_lambda_loading_start, 0.0)

@@ -44,17 +44,17 @@ class RbTweezerSequence(PatternExperiment):
     compression_coil_current = Number(0.0, unit="V", group="MOT coils")
     mot_coil_switch_off = Number(5.5, unit="V", group="MOT coils")
 
-    mot_shim_x = Number(saved="mot_shim_x", unit="V", group="Shim coils")
-    mot_shim_y = Number(saved="mot_shim_y", unit="V", group="Shim coils")
-    mot_shim_z = Number(saved="mot_shim_z", unit="V", group="Shim coils")
-    molasses_shim_x = Number(saved="molasses_shim_x", unit="V", group="Shim coils")
-    molasses_shim_y = Number(saved="molasses_shim_y", unit="V", group="Shim coils")
-    molasses_shim_z = Number(saved="molasses_shim_z", unit="V", group="Shim coils")
+    mot_shim_x = Number(saved="rb_mot_shim_x", unit="V", group="Shim coils")
+    mot_shim_y = Number(saved="rb_mot_shim_y", unit="V", group="Shim coils")
+    mot_shim_z = Number(saved="rb_mot_shim_z", unit="V", group="Shim coils")
+    molasses_shim_x = Number(saved="rb_molasses_shim_x", unit="V", group="Shim coils")
+    molasses_shim_y = Number(saved="rb_molasses_shim_y", unit="V", group="Shim coils")
+    molasses_shim_z = Number(saved="rb_molasses_shim_z", unit="V", group="Shim coils")
 
-    mot_load_cool_vco = Number(saved="mot_load_cool_vco", unit="V", group="MOT")
-    mot_load_rep_vco = Number(saved="mot_load_rep_vco", unit="V", group="MOT")
-    mot_load_cool_vva = Number(saved="mot_load_cool_vva", unit="V", group="MOT")
-    mot_load_rep_vva = Number(saved="mot_load_rep_vva", unit="V", group="MOT")
+    mot_load_cool_vco = Number(saved="rb_mot_load_cool_vco", unit="V", group="MOT")
+    mot_load_rep_vco = Number(saved="rb_mot_load_rep_vco", unit="V", group="MOT")
+    mot_load_cool_vva = Number(saved="rb_mot_load_cool_vva", unit="V", group="MOT")
+    mot_load_rep_vva = Number(saved="rb_mot_load_rep_vva", unit="V", group="MOT")
 
     compression_cool_vco = Number(4.0, unit="V", group="Compression")
     compression_rep_vco = Number(3.0, unit="V", group="Compression")
@@ -62,29 +62,37 @@ class RbTweezerSequence(PatternExperiment):
     compression_rep_vva = Number(1.0, unit="V", group="Compression")
 
     molasses_cool_vco_1 = Number(
-        saved="molasses_cool_vco_1", unit="V", group="Molasses"
+        saved="rb_molasses_cool_vco_1", unit="V", group="Molasses"
     )
-    molasses_rep_vco_1 = Number(saved="molasses_rep_vco_1", unit="V", group="Molasses")
+    molasses_rep_vco_1 = Number(
+        saved="rb_molasses_rep_vco_1", unit="V", group="Molasses"
+    )
     molasses_cool_vva_1 = Number(
-        saved="molasses_cool_vva_1", unit="V", group="Molasses"
+        saved="rb_molasses_cool_vva_1", unit="V", group="Molasses"
     )
-    molasses_rep_vva_1 = Number(saved="molasses_rep_vva_1", unit="V", group="Molasses")
+    molasses_rep_vva_1 = Number(
+        saved="rb_molasses_rep_vva_1", unit="V", group="Molasses"
+    )
     molasses_cool_vco_2 = Number(
-        saved="molasses_cool_vco_2", unit="V", group="Molasses"
+        saved="rb_molasses_cool_vco_2", unit="V", group="Molasses"
     )
-    molasses_rep_vco_2 = Number(saved="molasses_rep_vco_2", unit="V", group="Molasses")
+    molasses_rep_vco_2 = Number(
+        saved="rb_molasses_rep_vco_2", unit="V", group="Molasses"
+    )
     molasses_cool_vva_2 = Number(
-        saved="molasses_cool_vva_2", unit="V", group="Molasses"
+        saved="rb_molasses_cool_vva_2", unit="V", group="Molasses"
     )
-    molasses_rep_vva_2 = Number(saved="molasses_rep_vva_2", unit="V", group="Molasses")
+    molasses_rep_vva_2 = Number(
+        saved="rb_molasses_rep_vva_2", unit="V", group="Molasses"
+    )
 
-    image_cool_vco_1 = Number(saved="image_cool_vco", unit="V", group="Imaging")
+    image_cool_vco_1 = Number(saved="rb_image_cool_vco", unit="V", group="Imaging")
     image_rep_vco_1 = Number(3.0, unit="V", group="Imaging")
-    image_cool_vva_1 = Number(saved="image_cool_vva", unit="V", group="Imaging")
+    image_cool_vva_1 = Number(saved="rb_image_cool_vva", unit="V", group="Imaging")
     image_rep_vva_1 = Number(1.0, unit="V", group="Imaging")
-    image_cool_vco_2 = Number(saved="image_cool_vco", unit="V", group="Imaging")
+    image_cool_vco_2 = Number(saved="rb_image_cool_vco", unit="V", group="Imaging")
     image_rep_vco_2 = Number(3.0, unit="V", group="Imaging")
-    image_cool_vva_2 = Number(saved="image_cool_vva", unit="V", group="Imaging")
+    image_cool_vva_2 = Number(saved="rb_image_cool_vva", unit="V", group="Imaging")
     image_rep_vva_2 = Number(1.0, unit="V", group="Imaging")
 
     tweezer_set_vco = Number(9.0, unit="V", group="Tweezer")

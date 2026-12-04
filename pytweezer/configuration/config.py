@@ -483,9 +483,8 @@ CONFIG = {
             "port": get_next_port(),
             "simulate": SIMULATING,
             "device_path": "/dev/spcm0",
-            # SpectrumDDSDriver's defaults. The MOT pattern asks for 0.6 on DDS2
-            # and 0.35 on DDS3: raising these is the experimenter's call.
-            "max_amplitudes": [0.25, 0.25, 0.25, 0.25],
+            # Each at the MOT's highest: it asks for 0.25, 0.6, 0.35 and 0.1.
+            "max_amplitudes": [0.6, 0.6, 0.6, 0.6],
             "output_level_mv": 500,
             "trigger_level_mv": 1500,
             "teardown": "abort",

@@ -15,27 +15,29 @@ from typing import Any
 from pytweezer.experiment.client import ExperimentManagerClient, set_saved_parameters
 
 #: The Rb tweezer sequence's saved parameters, by MOTMaster name and their new name.
+#: A MOTMaster name's leading ``t`` marks the tweezer chamber: keys Rb experiments
+#: use take ``rb_`` in its place, and CaF or linked experiments' take ``t_``.
 RB_SAVED_PARAMETERS = {
-    "tMOTLoadRepVCO": "mot_load_rep_vco",
-    "tMOTLoadCoolVCO": "mot_load_cool_vco",
-    "tMOTLoadRepVVA": "mot_load_rep_vva",
-    "tMOTLoadCoolVVA": "mot_load_cool_vva",
-    "tMolCoolVCO1": "molasses_cool_vco_1",
-    "tMolRepVCO1": "molasses_rep_vco_1",
-    "tMolCoolVVA1": "molasses_cool_vva_1",
-    "tMolRepVVA1": "molasses_rep_vva_1",
-    "tMolCoolVCO2": "molasses_cool_vco_2",
-    "tMolRepVCO2": "molasses_rep_vco_2",
-    "tMolCoolVVA2": "molasses_cool_vva_2",
-    "tMolRepVVA2": "molasses_rep_vva_2",
-    "tMOTShimXccValue": "mot_shim_x",
-    "tMOTShimYccValue": "mot_shim_y",
-    "tMOTShimZccValue": "mot_shim_z",
-    "tMolassesShimXccValue": "molasses_shim_x",
-    "tMolassesShimYccValue": "molasses_shim_y",
-    "tMolassesShimZccValue": "molasses_shim_z",
-    "tImgCoolVCO": "image_cool_vco",
-    "tImgCoolVVA": "image_cool_vva",
+    "tMOTLoadRepVCO": "rb_mot_load_rep_vco",
+    "tMOTLoadCoolVCO": "rb_mot_load_cool_vco",
+    "tMOTLoadRepVVA": "rb_mot_load_rep_vva",
+    "tMOTLoadCoolVVA": "rb_mot_load_cool_vva",
+    "tMolCoolVCO1": "rb_molasses_cool_vco_1",
+    "tMolRepVCO1": "rb_molasses_rep_vco_1",
+    "tMolCoolVVA1": "rb_molasses_cool_vva_1",
+    "tMolRepVVA1": "rb_molasses_rep_vva_1",
+    "tMolCoolVCO2": "rb_molasses_cool_vco_2",
+    "tMolRepVCO2": "rb_molasses_rep_vco_2",
+    "tMolCoolVVA2": "rb_molasses_cool_vva_2",
+    "tMolRepVVA2": "rb_molasses_rep_vva_2",
+    "tMOTShimXccValue": "rb_mot_shim_x",
+    "tMOTShimYccValue": "rb_mot_shim_y",
+    "tMOTShimZccValue": "rb_mot_shim_z",
+    "tMolassesShimXccValue": "rb_molasses_shim_x",
+    "tMolassesShimYccValue": "rb_molasses_shim_y",
+    "tMolassesShimZccValue": "rb_molasses_shim_z",
+    "tImgCoolVCO": "rb_image_cool_vco",
+    "tImgCoolVVA": "rb_image_cool_vva",
 }
 
 #: CaF MOTMaster's global parameters, by name in ``globalParameters.json`` and their key.
@@ -127,7 +129,7 @@ CAF_GLOBAL_PARAMETERS = {
     "zShimLoadCurrent": "z_shim_load_current",
     # The Rb MOT coils' switch-off, which linked scripts set: the Rb sequence's
     # mot_coil_switch_off.
-    "tMOTccSwitch": "mot_coil_switch_off",
+    "tMOTccSwitch": "t_mot_coil_switch_off",
     "BMOTAmpDDS1": "bmot_amp_dds_1",
     "BMOTAmpDDS2": "bmot_amp_dds_2",
     "BMOTAmpDDS3": "bmot_amp_dds_3",

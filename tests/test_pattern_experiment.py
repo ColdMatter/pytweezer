@@ -441,6 +441,11 @@ def test_matches_script_tests_seed_every_pattern_argument(
     assert set(script_parameters) == set(sequence.arguments()) - not_in_pattern
 
 
+def test_rb_sequence_binds_the_keys_the_copier_writes():
+    saved_keys = {a.saved for a in RbTweezerSequence.arguments().values() if a.saved}
+    assert saved_keys == set(copier.RB_SAVED_PARAMETERS.values())
+
+
 def rb_channels():
     """The Rb Sequencer's channels, from the hardware file in ``tests/data``."""
     entry = CONFIG["Devices"]["Rb Sequencer"]
@@ -528,16 +533,21 @@ def caf_channels():
     )
 
 
-def caf_saved_values(experiment=CaFMOTSequenced):
-    """Each argument of ``experiment`` bound to a CaF global parameter, at its value in ``globalParameters.json``."""
+def caf_saved_values(experiment=CaFMOTSequenced, other_keys=()):
+    """Each argument of ``experiment`` bound to a CaF global parameter, at its value in ``globalParameters.json``.
+
+    Every saved key it binds is a CaF global parameter or one of ``other_keys``.
+    """
     saved = copier.read_global_parameters(
         DATA / "globalParameters.json", copier.CAF_GLOBAL_PARAMETERS
     )
-    return {
-        name: saved[argument.saved][0]
+    keys = {
+        name: argument.saved
         for name, argument in experiment.arguments().items()
-        if argument.saved in saved
+        if argument.saved
     }
+    assert set(keys.values()) - set(saved) == set(other_keys)
+    return {name: saved[key][0] for name, key in keys.items() if key not in other_keys}
 
 
 def caf_pattern(arguments):
@@ -697,10 +707,26 @@ def test_linked_pattern_split_and_shifted(monkeypatch):
     assert rb_line.argmax() == 4100 - delay
 
 
+#: The saved keys ``MergeCaFTweezerSequenced`` binds that are not CaF global parameters.
+MERGE_SLM_AND_SITE_KEYS = {
+    "slm_blaze_x",
+    "slm_blaze_y",
+    "slm_fresnel_focal_length",
+    "slm_pupil_dump_x",
+    "slm_pupil_dump_y",
+    "slm_pupil_radius",
+    "caf_hamcam_angle",
+    "caf_hamcam_centre_x",
+    "caf_hamcam_centre_y",
+    "caf_hamcam_px_per_m",
+}
+
+
 def merge_pattern():
     """The pattern ``MergeCaFTweezerSequenced`` builds at the CaF global parameters' values."""
     p = PatternBuilder(ChannelMap([*caf_channels(), *rb_channels()]))
-    MergeCaFTweezerSequenced(caf_saved_values(MergeCaFTweezerSequenced)).pattern(p)
+    values = caf_saved_values(MergeCaFTweezerSequenced, MERGE_SLM_AND_SITE_KEYS)
+    MergeCaFTweezerSequenced(values).pattern(p)
     return p
 
 

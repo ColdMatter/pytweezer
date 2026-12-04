@@ -222,7 +222,7 @@ def test_first_step_after_trigger_holds_outputs_until_it(spcm, dds):
 def test_amplitude_above_clamp_never_reaches_card(spcm, dds):
     p = PatternBuilder(ChannelMap.from_list(dds.describe()["channels"]))
     p.pattern_length = 5000
-    p.add_dds_value("DDS2", 0, 100.0, 0.6)
+    p.add_dds_value("DDS2", 0, 100.0, 0.7)
     start = len(spcm.writes)
 
     with pytest.raises(PatternError, match="DDS2.*safety clamp"):
