@@ -13,6 +13,7 @@ from pytweezer.pattern.channels import (
     PatternError,
     sequencer_channels,
 )
+from pytweezer.pattern.compare import compare_buffers, motmaster_buffers
 from pytweezer.pattern.dds_compile import dds_steps
 from pytweezer.pattern.ni_compile import card_buffers
 
@@ -326,3 +327,65 @@ def test_dds_alias_outside_dds1_to_dds4_is_refused():
     }
     with pytest.raises(PatternError, match="DDS5"):
         dds_steps(share, 100_000)
+
+
+TCL_BLOCK_START = 100
+
+
+def _record(analogue_volts=(1.0, 1.5, 2.0)):
+    """MOTMaster's record of a shot whose analogue cards start at the trigger, tick 100."""
+    return {
+        "digital": {
+            "/PXI1Slot4": {
+                "length": 1000,
+                "edges": {
+                    "14": [[10, 1], [20, 0]],
+                    "2": [[15, 1]],
+                    "0": [[TCL_BLOCK_START, 1], [TCL_BLOCK_START + 10, 0]],
+                },
+            }
+        },
+        "analog": {
+            "/PXI1Slot2": {
+                "length": 900,
+                "channels": {
+                    "tMOTccAmp": {
+                        "ticks": [0, 10, 11],
+                        "values": list(analogue_volts),
+                        "volts": list(analogue_volts),
+                    }
+                },
+            }
+        },
+    }
+
+
+def _equivalent_pattern():
+    p = PatternBuilder(COMPILE_CHANNELS)
+    p.pattern_length = 1000
+    p.time_zero = TCL_BLOCK_START
+    p.pulse("tMOTcc", 10 - TCL_BLOCK_START, 10)
+    p.add_edge("tHamCamTrig", 15 - TCL_BLOCK_START, True)
+    p.add_analog_value("tMOTccAmp", 0, 1.0)
+    p.add_linear_ramp("tMOTccAmp", 10, 2, 2.0)
+    return card_buffers(p.split()["seq"], COMPILE_CHANNELS, ["aoTrigger"])
+
+
+def test_identical_patterns_compare_clean():
+    ours = _equivalent_pattern()
+    theirs = motmaster_buffers(_record(), COMPILE_CHANNELS, TCL_BLOCK_START)
+
+    assert compare_buffers(ours, theirs, COMPILE_CHANNELS, ignore=["aoTrigger"]) == []
+
+    triggers = compare_buffers(ours, theirs, COMPILE_CHANNELS)
+    assert len(triggers) == 1 and "aoTrigger" in triggers[0] and "tick 0" in triggers[0]
+
+    changed = motmaster_buffers(_record((1.0, 1.5, 2.5)), COMPILE_CHANNELS, 100)
+    (line,) = compare_buffers(ours, changed, COMPILE_CHANNELS, ignore=["aoTrigger"])
+    assert "tMOTccAmp" in line and "tick 111" in line and "2.5" in line
+
+    unshifted = motmaster_buffers(_record(), COMPILE_CHANNELS)
+    assert any(
+        "tMOTccAmp" in line
+        for line in compare_buffers(ours, unshifted, COMPILE_CHANNELS, ["aoTrigger"])
+    )
