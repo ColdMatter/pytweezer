@@ -51,7 +51,7 @@ Two things are easily confused and only one of them is in scope:
   pytweezer's Experiment Manager" as an anti-goal.
 - Building or flashing gateware, and DRTIO satellites.
 - Kernel-side scan loops (one compile per task, points fetched over RPC). Left
-  for later; see issue "On-core-device scans" and Compile cost below.
+  for later; see #104 and Compile cost below.
 - The NAC3 compiler (ARTIQ-10). Kernels are written so the move is small
   (see Kernels), but this design targets whichever ARTIQ the gateware is
   built for, and the first version targets one compiler only.
@@ -348,7 +348,7 @@ values over RPC, as ndscan does; that is its own design.
    trigger latency and the delay from a MOTMaster tick to a kernel output.
 3. **Sequencer path**, once PR #98 has merged: the Kasli as a pattern
    device, in both directions.
-4. **On-core scans**, only if `artiq_compile_s` shows they are needed.
+4. **On-core scans** (#104), only if `artiq_compile_s` shows they are needed.
 
 ## Verification on the rig
 
