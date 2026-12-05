@@ -1,6 +1,6 @@
 ---
 name: tweezer-array
-description: The Rb tweezer-array experiments and optimisers — SlmTweezerArray (an array on the SLM through the Rb Rearrangement Rig), LoadTweezers and its subclasses (loading, imaging survival, HamCam frames), the trap_* saved parameters and TrapSites scoring, FindTrapSites, and the TweezerOptimisation family (OptimiseTweezerImaging, OptimiseMolassesShims/Light, OptimiseMOTLight and their MinTime variants). Use whenever the user works on tweezer loading, trap sites, site occupancy, loading/survival/fidelity scores or thresholds, the SLM array or rearrangement rig from an experiment, tweezer histograms, the live tweezer loading analyses, or any optimiser that scores tweezer shots — even if they only say "optimise the molasses for loading" or "the sites are in the wrong place". For general experiment mechanics use add-experiment; for the optimiser mixins and the Optimisers tab use add-optimiser.
+description: The Rb tweezer-array experiments and optimisers — SlmTweezerArray (an array on the SLM through the Rb Rearrangement Rig), LoadTweezers and its subclasses and LoadTweezersSequenced (loading, imaging survival, HamCam frames), the trap_* saved parameters and TrapSites scoring, FindTrapSites, and the TweezerOptimisation family (OptimiseTweezerImaging, OptimiseMolassesShims/Light, OptimiseMOTLight and their MinTime variants). Use whenever the user works on tweezer loading, trap sites, site occupancy, loading/survival/fidelity scores or thresholds, the SLM array or rearrangement rig from an experiment, tweezer histograms, the live tweezer loading analyses, or any optimiser that scores tweezer shots — even if they only say "optimise the molasses for loading" or "the sites are in the wrong place". For general experiment mechanics use add-experiment; for the optimiser mixins and the Optimisers tab use add-optimiser.
 ---
 
 # Rb tweezer array
@@ -43,8 +43,11 @@ add-optimiser.
    one that runs `MERGE.CaFTweezer` linked on the CaF MOTMaster and
    records one HamCam and one CaFMOT Cam frame per shot;
    `MergeCaFTweezerHamCamBackground` runs CaFTweezer and
-   also records a HamCam background frame. The HamCam set-up is
-   the function `set_up_hamcam` in `load_tweezers.py`.
+   also records a HamCam background frame. `MergeCaFTweezerSequenced`
+   (`experiments/merge_caf_tweezer_sequenced.py`) runs the same shot as one
+   pattern on both PCs; the cameras, SLM and `site_*` half both share is the
+   `CaFTweezerImaging` mixin. The HamCam set-up is
+   the function `set_up_hamcam` in `rb_tweezer_imaging.py`.
    `update_slm_array` records each point's `slm_array` (an index), and
    `record_slm_arrays()` (in `finish`) the constant `slm_arrays`: per array
    written, trap positions, weights, blaze and the simulated trap plane
@@ -64,12 +67,13 @@ add-optimiser.
 
 ## Trap sites
 
-`TRAP_SITE_KEYS` (`experiments/load_tweezers.py`): `trap_sites` (full-sensor
+`TRAP_SITE_KEYS` (`experiments/rb_tweezer_imaging.py`): `trap_sites` (full-sensor
 pixels, `(y, x)`), `trap_threshold` (photons), `trap_window_size`,
 `trap_feature_size` (top-hat size), `trap_geometry` (the array in µm it was
 fitted to).
 
-`LoadTweezers.prepare()` calls `read_trap_sites()`, which calls
+`LoadTweezers.prepare()` calls `read_trap_sites()` (a method of the `RbTweezerImaging`
+mixin, which `LoadTweezersSequenced` shares), which calls
 `get_trap_site_positions(saved)` → `(TrapSites | None, reason)`. It moves the
 sites into the ROI by the origin `set_roi` actually returned
 (`self.roi_origin`), refuses sites whose summing window leaves the ROI, and
@@ -87,7 +91,15 @@ batch → `BatchLoading` with `loading`, `fidelity`, `threshold`, `photons`) and
 
 `LoadTweezers` (`MotMasterExperiment`, `hamcam = Device("Rb HamCam")`,
 `rig = Device("Rb Rearrangement Rig")`) takes one shot of two HamCam frames per
-point.
+point. Its HamCam and trap-site half is the `RbTweezerImaging` mixin
+(`experiments/rb_tweezer_imaging.py`: `set_up_hamcam`, `read_trap_sites`,
+`get_trap_site_positions`, `record_data`), shared with
+`LoadTweezersSequenced` (`load_tweezers_sequenced.py`), which runs the same
+shot as a pattern on the `Rb Sequencer` (`RbTweezerSequence`, see
+write-patterns) and records the same things. The pattern's arguments are
+bound to the `rb_*` saved keys, copies of the MOTMaster ones (`rb_mot_shim_x`
+for `tMOTShimXccValue`); the optimisers below and `FindTrapSites` still run
+`LoadTweezers` and the old keys.
 
 - The sequence runs at saved parameters bound by `saved=` on its `MotMaster`
   (`LoadTweezers.rb.saved`; script parameter → saved key, see add-experiment);

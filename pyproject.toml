@@ -39,6 +39,7 @@ dependencies = [
     "sipyco",
     "pytest>=9.1.1,<10",
     "nidaqmx>=1.5.0,<2",
+    "spcm>=1.13.3,<2; sys_platform == 'win32'",
     "scikit-learn>=1.9.0,<2",
     "scikit-optimize>=0.10.2,<0.11",
     "pyserial>=3.5,<4",

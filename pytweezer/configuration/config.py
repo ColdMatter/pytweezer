@@ -364,7 +364,70 @@ CONFIG = {
             # MOTMaster's safe-state channels (DAQMxAnalogSafeState).
             "protected": ["MOTCoilsCurrent", "transferCoils", "TweezerCoils"],
             "motmaster": "CaF MotMaster",
+            "sequencer": "CaF Sequencer",
             "teardown": "close",
+        },
+        # MOTMaster's replacement on the CaF PC, wired as MoleculeMOTHardware.cs.
+        # The master is the 6535 in PXI1Slot4; the 6534 (Dev1) follows its exported clock.
+        "CaF Sequencer": {
+            "run_at_startup": False,
+            "class": "pytweezer.drivers.sequencer:Sequencer",
+            "sim_class": "pytweezer.drivers.sequencer:SimulatedSequencer",
+            "host": MACHINES["ph-bonesaw"]["address"],
+            "port": get_next_port(),
+            "simulate": SIMULATING,
+            "hardware_file": r"C:\ControlPrograms\EDMSuite\DAQ\MoleculeMOTHardware.cs",
+            "clock_hz": 100_000,
+            "cards": [
+                {
+                    "board": "PXI1Slot4",
+                    "kind": "do",
+                    "master": True,
+                    "clock": None,
+                    "export_clock": "/PXI1Slot4/PFI4",
+                    "start_trigger": None,
+                },
+                {
+                    "board": "Dev1",
+                    "kind": "do",
+                    "master": False,
+                    "clock": "/Dev1/PFI2",
+                    "export_clock": None,
+                    "start_trigger": "/Dev1/PFI6",
+                },
+                # DDS_Analog_Trg reaches PXI1Slot2's PFI4.
+                {
+                    "board": "PXI1Slot2",
+                    "kind": "ao",
+                    "master": False,
+                    "clock": None,
+                    "export_clock": "/PXI1Slot2/PFI6",
+                    "start_trigger": "/PXI1Slot2/PFI4",
+                },
+                # As MOTMaster, including the exported clock; PXI1Slot7 is not yet run on the rig.
+                {
+                    "board": "PXI1Slot7",
+                    "kind": "ao",
+                    "master": False,
+                    "clock": None,
+                    "export_clock": "/PXI1Slot7/PFI3",
+                    "start_trigger": "/PXI1Slot7/PFI4",
+                },
+            ],
+            "trigger_lines": [
+                "slavePatternCardTrigger",
+                "aoPatternTrigger",
+                "DDS_Analog_Trg",
+            ],
+            "device_triggers": {
+                "Rb Sequencer": "rbTrigger",
+                "CaF DDS": "DDS_Analog_Trg",
+            },
+            "external_start": None,
+            "external_start_delay": 0,
+            "excluded": [],
+            "safe_state": True,
+            "teardown": "abort",
         },
         "Rb NI Cards": {
             "run_at_startup": False,
@@ -378,7 +441,72 @@ CONFIG = {
             # Coil currents.
             "protected": ["tMOTcc", "tMagneticTrapcc"],
             "motmaster": "Rb MotMaster",
+            "sequencer": "Rb Sequencer",
             "teardown": "close",
+        },
+        # MOTMaster's replacement on the Rb PC: runs patterns from PatternExperiments.
+        "Rb Sequencer": {
+            "run_at_startup": False,
+            "class": "pytweezer.drivers.sequencer:Sequencer",
+            "sim_class": "pytweezer.drivers.sequencer:SimulatedSequencer",
+            "host": MACHINES["IC-CZC221CCHS"]["address"],
+            "port": get_next_port(),
+            "simulate": SIMULATING,
+            "hardware_file": r"C:\ControlPrograms\EDMSuite\DAQ\RbTweezerHardware.cs",
+            "clock_hz": 100_000,
+            # As RbTweezerHardware.cs: the AO card starts with the digital master.
+            "cards": [
+                {
+                    "board": "PXI1Slot5",
+                    "kind": "do",
+                    "master": True,
+                    "clock": None,
+                    "export_clock": None,
+                    "start_trigger": None,
+                },
+                {
+                    "board": "PXI1Slot4",
+                    "kind": "ao",
+                    "master": False,
+                    "clock": None,
+                    "export_clock": None,
+                    "start_trigger": "/PXI1Slot5/do/StartTrigger",
+                },
+            ],
+            "trigger_lines": ["aoTrigger"],
+            "device_triggers": {},
+            "external_start": "/PXI1Slot5/PFI5",
+            "external_start_delay": 0,
+            "excluded": ["tRbD1Lock"],
+            "safe_state": False,
+            "teardown": "abort",
+        },
+        # The Spectrum DDS card on the CaF PC, armed by PatternExperiments. Only
+        # one process can hold the card: not while SpectrumDDSController runs.
+        "CaF DDS": {
+            "run_at_startup": False,
+            "class": "pytweezer.drivers.spectrum_dds:SpectrumDDSDevice",
+            "sim_class": "pytweezer.drivers.spectrum_dds:SimulatedSpectrumDDSDevice",
+            "host": MACHINES["ph-bonesaw"]["address"],
+            "port": get_next_port(),
+            "simulate": SIMULATING,
+            "device_path": "/dev/spcm0",
+            # Each at the MOT's highest: it asks for 0.25, 0.6, 0.35 and 0.1.
+            "max_amplitudes": [0.6, 0.6, 0.6, 0.6],
+            "output_level_mv": 500,
+            "trigger_level_mv": 1500,
+            "teardown": "abort",
+        },
+        # The lasers' set points, for experiments that run without MOTMaster: the
+        # lock named in CaF MotMaster's config file, over the same remoting URL.
+        "CaF Wavemeter Lock": {
+            "run_at_startup": False,
+            "class": "pytweezer.drivers.wavemeter_lock:WavemeterLock",
+            "sim_class": "pytweezer.drivers.wavemeter_lock:SimulatedWavemeterLock",
+            "host": MACHINES["ph-bonesaw"]["address"],
+            "port": get_next_port(),
+            "simulate": SIMULATING,
+            "config_file": "caf_mm_config.json",
         },
     },
     # Background database loggers. Like devices, each entry names its Logger

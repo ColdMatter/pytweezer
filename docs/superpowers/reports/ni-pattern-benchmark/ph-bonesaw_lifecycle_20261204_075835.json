@@ -1,0 +1,104 @@
+{
+  "host": "ph-bonesaw",
+  "when": "2026-12-04 07:58:37",
+  "args": {
+    "stage": "lifecycle",
+    "hardware_file": "C:\\ControlPrograms\\EDMSuite\\DAQ\\MoleculeMOTHardware.cs",
+    "sizes": [
+      60000
+    ],
+    "write_only_sizes": [],
+    "repeats": 2,
+    "start": true,
+    "yes": true,
+    "analogue_trigger": "aoPatternTrigger",
+    "out": "C:\\Users\\cafmot\\ni_pattern_benchmark\\ph-bonesaw_lifecycle_20261204_075835.json"
+  },
+  "channels": {
+    "ao": {
+      "PXI1Slot2": [
+        "BXAOM1att (PXI1Slot2/ao1) 10 V"
+      ]
+    },
+    "do": {
+      "PXI1Slot4": [
+        "slavePatternCardTrigger (PXI1Slot4/port0/line0) low with a pulse at tick 0",
+        "DDS_Analog_Trg (PXI1Slot4/port0/line2) low"
+      ],
+      "Dev1": [
+        "aoPatternTrigger (Dev1/port1/line0) low with a pulse at tick 0"
+      ]
+    },
+    "whole ports, other lines low": [
+      "Dev1/port0:1"
+    ]
+  },
+  "lifecycle": [
+    {
+      "ticks": 60000,
+      "raw_int16": false,
+      "started": true,
+      "ao_channels": 1,
+      "create_configure_s": 0.641686600050889,
+      "commit_s": 0.017664599930867553,
+      "write_s": 0.02265369996894151,
+      "ao_onboard_buffer": {
+        "PXI1Slot2": 65535
+      },
+      "start_s": 0.012118099955841899,
+      "not_finished": [
+        "PXI1Slot2: -200560: Wait Until Done did not indicate that the task was done within the specified timeout."
+      ],
+      "run_s": 2.6931541999801993,
+      "run_overhead_s": 2.0931541999801992,
+      "stop_s": 0.06325549993198365,
+      "close_s": 0.18461720005143434
+    },
+    {
+      "ticks": 60000,
+      "raw_int16": false,
+      "started": true,
+      "ao_channels": 1,
+      "create_configure_s": 0.004546000040136278,
+      "commit_s": 0.010051699937321246,
+      "write_s": 0.00794910010881722,
+      "ao_onboard_buffer": {
+        "PXI1Slot2": 65535
+      },
+      "start_s": 0.013603200088255107,
+      "not_finished": [
+        "PXI1Slot2: -200560: Wait Until Done did not indicate that the task was done within the specified timeout."
+      ],
+      "run_s": 2.641201199963689,
+      "run_overhead_s": 2.0412011999636888,
+      "stop_s": 0.0051454000640660524,
+      "close_s": 0.004657799960114062
+    },
+    {
+      "ticks": 60000,
+      "raw_int16": true,
+      "started": false,
+      "ao_channels": 1,
+      "create_configure_s": 0.004811599967069924,
+      "commit_s": 0.006904600071720779,
+      "write_s": 0.01053109997883439,
+      "ao_onboard_buffer": {
+        "PXI1Slot2": 65535
+      },
+      "close_s": 0.003065000055357814
+    },
+    {
+      "ticks": 60000,
+      "raw_int16": true,
+      "started": false,
+      "ao_channels": 1,
+      "create_configure_s": 0.004780399962328374,
+      "commit_s": 0.006422200007364154,
+      "write_s": 0.01625330001115799,
+      "ao_onboard_buffer": {
+        "PXI1Slot2": 65535
+      },
+      "close_s": 0.002265100018121302
+    }
+  ]
+}

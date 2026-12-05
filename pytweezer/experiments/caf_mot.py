@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+from typing import Any
 
 import numpy as np
 
@@ -15,20 +16,23 @@ from pytweezer.servers.device_client import get_device_config
 
 logger = get_logger(__name__)
 
-#: The wavemeter-lock lasers :meth:`CaFMOT.measure` can set.
+#: The wavemeter-lock lasers :meth:`CaFMOTMeasurement.measure` can set.
 LASERS = ("v0", "BX", "v1", "v2", "v3", "TCool")
 
 
-class CaFMOT(MotMasterExperiment):
-    """The CaF MOT on the CaFMOT Cam (ORCA-Fusion), as the camera sees it: no background subtraction.
+class CaFMOTMeasurement:
+    """Images the CaF MOT on the CaFMOT Cam (ORCA-Fusion) at chosen wavemeter-lock set points.
+
+    For an experiment that declares ``cafmot_cam``, ``wavemeter`` (the lock)
+    and ``iterations``, and takes its frames in :meth:`take_shot`. The camera
+    sees the MOT as it is: no background subtraction.
 
     ``prepare`` notes every laser's set point, recorded as the constant
     ``start_set_points`` (``{laser: THz}``), and puts the camera on its
-    external trigger. Each shot runs the script's ``iterations`` and reads one
-    frame per iteration. ``counts`` is the mean
-    over the shot's frames of each frame's sum, ``counts_error`` its standard
-    error (NaN for a single frame). Each :meth:`measure` also records the
-    Gaussian fit of the cloud in the mean frame as ``cafmot_*``, so
+    external trigger. Each shot reads one frame per iteration. ``counts`` is
+    the mean over the shot's frames of each frame's sum, ``counts_error`` its
+    standard error (NaN for a single frame). Each :meth:`measure` also records
+    the Gaussian fit of the cloud in the mean frame as ``cafmot_*``, so
     optimisers built on it record it too. ``finish`` ramps every laser
     :meth:`set_lasers` moved back to its starting set point, whatever
     happened; a laser it never moved is left alone.
@@ -36,16 +40,6 @@ class CaFMOT(MotMasterExperiment):
 
     analyses = ("cloud_fit", "cloud_temperature")
 
-    caf = MotMaster("CaF MotMaster", script="0. MOT")
-    cafmot_cam: ORCAFusionCamera = Device("CaFMOT Cam")
-
-    iterations = Integer(
-        1,
-        min=1,
-        group="MOTMaster",
-        scannable=False,
-        tooltip="Script iterations per shot, with one CaFMOT Cam frame read for each",
-    )
     save_mean_image = Bool(
         True,
         group="Camera",
@@ -64,9 +58,8 @@ class CaFMOT(MotMasterExperiment):
 
     def prepare(self) -> None:
         super().prepare()
-        self.caf.set_iterations(self.iterations)
         self._moved_lasers: set[str] = set()
-        self.start_set_points = self.caf.laser_set_points_wml()
+        self.start_set_points = self.wavemeter.laser_set_points_wml()
         self.record("start_set_points", self.start_set_points)
         self.record("cloud_mass_amu", SPECIES_MASS_AMU["CaF"], unit="u")
         self.cafmot_cam.stop_live()
@@ -106,11 +99,9 @@ class CaFMOT(MotMasterExperiment):
         self.record_cloud_fit(frames)
         return frame_counts(frames, self.background)
 
-    def take_shot(self, **overrides: float) -> np.ndarray:
-        """Run the script once with ``overrides`` and return its ``(iterations, H, W)`` frames."""
-        mark = self.cafmot_cam.start_shot({"rid": self.rid})
-        self.run_motmaster_sequence(**overrides)
-        return np.asarray(self.cafmot_cam.wait_frames(mark, self.iterations))
+    def take_shot(self, **overrides: Any) -> np.ndarray:
+        """One shot's ``(iterations, H, W)`` frames, with ``overrides`` for that shot."""
+        raise NotImplementedError
 
     def set_lasers(self, **set_points: float | None) -> None:
         """Ramp each laser given a set point (THz) to it, then wait ``settle_s``.
@@ -123,7 +114,7 @@ class CaFMOT(MotMasterExperiment):
             if set_point is None:
                 continue
             self._moved_lasers.add(laser)
-            self.caf.ramp_laser_set_point_wml(laser, float(set_point))
+            self.wavemeter.ramp_laser_set_point_wml(laser, float(set_point))
             moved = True
         if moved:
             time.sleep(self.settle_s)
@@ -146,7 +137,7 @@ class CaFMOT(MotMasterExperiment):
         errors: dict[str, Exception] = {}
         for laser, set_point in start_set_points.items():
             try:
-                self.caf.ramp_laser_set_point_wml(laser, set_point)
+                self.wavemeter.ramp_laser_set_point_wml(laser, set_point)
             except Exception as error:
                 logger.exception("Could not ramp %s back to %s THz", laser, set_point)
                 errors[laser] = error
@@ -174,3 +165,36 @@ class CaFMOT(MotMasterExperiment):
             self.record(f"cafmot_{field}", value, unit=unit)
         if self.save_mean_image:
             self.record("cafmot_mean_image", mean_image, unit="counts")
+
+
+class CaFMOT(CaFMOTMeasurement, MotMasterExperiment):
+    """The CaF MOT run by MOTMaster's ``0. MOT``, measured as :class:`CaFMOTMeasurement` says.
+
+    Each shot runs the script's ``iterations``; the wavemeter lock is reached
+    through MOTMaster.
+    """
+
+    caf = MotMaster("CaF MotMaster", script="0. MOT")
+    cafmot_cam: ORCAFusionCamera = Device("CaFMOT Cam")
+
+    iterations = Integer(
+        1,
+        min=1,
+        group="MOTMaster",
+        scannable=False,
+        tooltip="Script iterations per shot, with one CaFMOT Cam frame read for each",
+    )
+
+    @property
+    def wavemeter(self):
+        return self.caf
+
+    def prepare(self) -> None:
+        super().prepare()
+        self.caf.set_iterations(self.iterations)
+
+    def take_shot(self, **overrides: float) -> np.ndarray:
+        """Run the script once with ``overrides`` and return its ``(iterations, H, W)`` frames."""
+        mark = self.cafmot_cam.start_shot({"rid": self.rid})
+        self.run_motmaster_sequence(**overrides)
+        return np.asarray(self.cafmot_cam.wait_frames(mark, self.iterations))

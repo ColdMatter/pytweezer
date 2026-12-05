@@ -54,7 +54,7 @@ Dataset.find_runs("2026/12/03", class_name="HamCam", status="done")
 `class_name` matches as a substring, `status` exactly (`"running"` while a
 run is going). Then `Dataset(run["rid"], results=[...])` for the ones you want.
 
-## MOTMaster sequences
+## MOTMaster sequences and pattern shots
 
 ```python
 seq = ds.motmaster_sequence(point, run=0)  # events, parameters, script text
@@ -62,6 +62,11 @@ sequence_differences(seq, Dataset(1338).motmaster_sequence(0))  # where two runs
 ```
 
 `point=-1` picks runs outside any point (from `prepare()`).
+
+A `PatternExperiment`'s shots are in `/pattern` instead:
+`ds.pattern_sequence(point, run=0)` is the shot's record (the pattern's
+events, overrides, master and secondaries, each device's `describe()`), and
+`ds.pattern_runs` lists every shot.
 
 ## Notes
 
