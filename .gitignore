@@ -60,10 +60,11 @@ docs/api/
 # measurement files written by the Experiment Manager (default data root)
 /data/
 
-# generated figures; GUI icons stay trackable
+# generated figures; GUI icons and design-spec mockups stay trackable
 *.png
 *.pdf
 !pytweezer/GUI/icons/*.png
+!docs/superpowers/specs/*/*.png
 pytweezer.egg-info/
 
 # per-PC Properties tree saved by the Properties server; seeded from properties.default.json
