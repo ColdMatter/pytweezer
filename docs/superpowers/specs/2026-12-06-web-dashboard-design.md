@@ -11,9 +11,10 @@ phone, with any number of applets arranged on named dashboards.
 
 ## Goals
 
-- **Dashboards**: named, saved pages of applets (e.g. "Rb loading", "CaF
-  overnight"). Anyone can add, configure, move and resize panels; everyone
-  sees the same dashboard.
+- **Dashboards**: named, saved tabs of applets (e.g. "Rb loading", "CaF
+  overnight") laid out like the desktop GUI's docks. Anyone can add,
+  configure, split, tab together and resize applets; everyone sees the same
+  dashboard.
 - **Any number of applets of a fixed set of types**, each pointed at whatever
   streams it is set to: Image Monitor and Live Plot to start, more types
   ported one at a time (see Open questions).
@@ -34,7 +35,8 @@ phone, with any number of applets arranged on named dashboards.
   viewer on the web.
 - Starting/stopping devices, servers and loggers, NI Cards, Properties, the
   Analysis Manager: operator work on the lab PCs, which keep the desktop GUI.
-- Editing saved parameters from the web (see Open questions).
+- Editing saved parameters from the web, until there is a decision on access
+  levels.
 - A second access level.
 
 ## Anti-goals
@@ -73,8 +75,8 @@ phone, with any number of applets arranged on named dashboards.
 
 - Stored in `configuration/web_dashboards.json` on PH-BEAST (gitignored, like
   `web_live_plot.json`, which it replaces):
-  `{"version": n, "dashboards": {name: {"panels": [{"id", "type",
-  "settings", "column", "row", "width", "height"}]}}}`.
+  `{"version": n, "dashboards": {name: {"panels": {id: {"type",
+  "settings"}}, "layout": <tree, see Layout>}}}`.
 - Panel settings are validated by the type's pydantic model. Saving checks
   `version`: a save from a page that read an older version is refused (409)
   and the page reloads the dashboard, so two people editing never silently
@@ -108,15 +110,25 @@ phone, with any number of applets arranged on named dashboards.
   Logic the desktop viewer also needs moves to the framework, as
   `ResultHistory` did.
 
-### Layout
+### Layout: tabs with split panes, like the desktop docks
 
-- A 12-column CSS grid. On screens ≥ 900 px wide: panels move by dragging
-  their title bar and resize from a corner handle, snapping to the grid; an
-  "Edit" toggle shows the handles so a dashboard can't be rearranged by a
-  stray drag. Below 900 px panels stack full-width in reading order (top to
-  bottom, left to right) and can't be moved.
-- The sidebar gets a "Dashboards" section listing them by name, replacing the
-  "Image Monitor" and "Live Plot" entries.
+- **Each dashboard is a tab.** The Dashboards page has a tab bar of
+  dashboards; the sidebar's "Image Monitor" and "Live Plot" entries become
+  one "Dashboards" entry.
+- **Inside a dashboard, regions split side by side or stacked**, with
+  draggable dividers, and a region can hold several applets as tabs, as
+  desktop docks tabify. The layout is a tree saved with the dashboard: a
+  split node is `{"split": "row" | "column", "sizes": [...], "children":
+  [...]}`, a region is `{"tabs": [panel ids], "active": id}`.
+- **Rearranging** happens in an "Edit" mode, so a stray drag can't change a
+  shared dashboard: drag an applet's tab onto a region's edge to split it,
+  onto another region's tab bar to tab it there; drag dividers to resize.
+  Divider positions are saved as fractions, so a dashboard fits any screen.
+- **Only visible applets stream**: an applet in a background tab closes its
+  websocket (its server-side instance keeps running).
+- **Below 900 px wide** regions stack full height in tree order; tabs within a
+  region stay tabs; no editing.
+- Hand-written in plain JS, like the rest of the page (no build step).
 
 ### Desktop layouts for the existing pages
 
@@ -146,14 +158,17 @@ only.
 - Dashboards are named and shared, saved on the server.
 - Qt applets stay; web types are ported on demand.
 - One access level, as today.
+- Layout: tabs with split panes, like the desktop docks (not a grid, one
+  applet per tab, or separate browser windows).
+- Saved parameters view-only on the web for now.
 
 ## Claude's calls (correct if wrong)
 
-- Saved-parameter page read-only.
 - Image levels saved with the panel; a viewer's own drag is unsaved.
 - Dashboard edits guarded by a version number rather than per-panel locking.
 - Image frame rate stays at most 2 frames/s, on desktop too.
-- Mobile keeps every dashboard, stacked; no separate phone dashboards.
+- Phones show the same dashboards, regions stacked; no separate phone
+  dashboards.
 
 ## Open questions
 
@@ -164,12 +179,11 @@ only.
   drives its camera, so on the web it would be view-only or left out. Also
   worth considering: small Queue (running task progress) and Status (what's
   down) panels, which reuse existing feeds.
-- Editing saved parameters from the web: wanted later, or desktop-only?
 
 ## Build order
 
 1. `DeviceStatusClient` out of `servers/device_status.py`.
-2. Dashboards: file, API, layout, sidebar; Image Monitor and Live Plot as
+2. Dashboards: file, API, tabbed split layout; Image Monitor and Live Plot as
    per-panel types; migration from `web_live_plot.json`.
 3. Desktop layouts for Queue, Results, Submit, Optimisers.
 4. Saved-parameters page.
