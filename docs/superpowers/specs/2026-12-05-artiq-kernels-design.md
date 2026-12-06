@@ -153,8 +153,8 @@ the NAC3 repository on 2026-12-06.
   lmdb, qasync and others) come with it; llvmlite stays unpinned by ARTIQ, so
   numba's pin decides it. This is not an install M-Labs support or test.
 - **`ld.lld`.** The legacy compiler links with an external `ld.lld` found on
-  `PATH`, so every PC whose workers or notebooks compile kernels needs one,
-  ideally of the same LLVM major version as llvmlite's. How it is provided
+  `PATH`, so one is needed wherever kernels compile, ideally of the same LLVM
+  major version as llvmlite's. How it is provided
   (an LLVM release, a package) is the builder's call; a clear error if it is
   missing is not.
 - **Imports.** Experiments import ARTIQ's language directly
@@ -220,7 +220,9 @@ class RydbergAfterLoad(LoadTweezers):
 One `CONFIG["Devices"]` entry, `"Kasli"`, holding the device database's path,
 the core device address (also in the device database) and the trigger input's
 device-database name. It is what a task reserves and what reservations show.
-It has no server process: the worker talks to the Kasli itself. How a device
+It has no server process and no `host`: the worker talks to the Kasli itself
+over the network, so it does not matter which PC the Kasli is connected to.
+How a device
 entry without a process appears in the Devices tab and Device Status is left
 to the builder.
 
@@ -311,7 +313,8 @@ points), using the compiler's precompile support. Each point records
 ## Phases
 
 0. **Prove the compiler in pytweezer's environment.** ARTIQ-9 added to the
-   venv on a lab PC with `ld.lld`, with the user's go-ahead: a pulse kernel
+   venv on the PC the Kasli is connected to, with `ld.lld` and the user's
+   go-ahead: a pulse kernel
    compiled there runs correctly on the Kasli, on Windows. If it does not,
    stop and revisit decision 6.
 1. **Standalone kernels**: `ArtiqDevice`, the Kasli CONFIG entry, the
@@ -335,14 +338,12 @@ the host connection ends a waiting kernel.
 
 ## Open questions
 
-1. Which PCs talk to the Kasli? Every PC whose workers or notebooks use it
-   needs a network route to it and an `ld.lld` (PH-BEAST at least).
-2. Which ARTIQ version will the gateware be built for? ARTIQ-9 is stable now;
+1. Which ARTIQ version will the gateware be built for? ARTIQ-9 is stable now;
    ARTIQ-10 is beta.
-3. Which EEMs are coming for the Rydberg and microwave work (DDS for the AOMs
+2. Which EEMs are coming for the Rydberg and microwave work (DDS for the AOMs
    and microwave source, TTL, Sampler)?
-4. Which NI line will trigger the Kasli, and on which Kasli TTL input?
-5. Does the core device end a running kernel when its host connection closes?
-6. Which of ARTIQ's helper processes should pytweezer run (moninj proxy,
+3. Which NI line will trigger the Kasli, and on which Kasli TTL input?
+4. Does the core device end a running kernel when its host connection closes?
+5. Which of ARTIQ's helper processes should pytweezer run (moninj proxy,
    analyzer proxy), and is live monitoring a pytweezer panel or ARTIQ's own
    tools?
