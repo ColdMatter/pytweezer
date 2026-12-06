@@ -69,6 +69,38 @@ phone, with any number of applets arranged on named dashboards.
   `SERVER_NAME`). Moving `DeviceStatusClient` under `GUI/` restores the
   "no Qt imports" rule (shared with the slim-install spec).
 
+## Mockups
+
+Static mockups with made-up data, drawn with the web app's own stylesheet.
+Only Image Monitor and Live Plot appear, since which types follow is open.
+
+A dashboard on a desktop: dashboards as tabs; inside, regions split like the
+desktop docks, each holding applets as tabs.
+
+![Dashboard on a desktop](2026-12-06-web-dashboard-mockups/dashboard.png)
+
+Edit mode, mid-drag: a Live Plot tab dropped on the image region's right edge
+makes a new split.
+
+![Edit mode, dragging a tab to split a region](2026-12-06-web-dashboard-mockups/edit.png)
+
+The same dashboard on a phone, regions stacked.
+
+![Dashboard on a phone](2026-12-06-web-dashboard-mockups/dashboard-phone.png)
+
+Creating a dashboard: name it and start empty or from a copy; it opens empty
+in Edit mode; "+ Add applet" picks the type, then its settings.
+
+![New dashboard dialog](2026-12-06-web-dashboard-mockups/new.png)
+
+![An empty new dashboard in Edit mode](2026-12-06-web-dashboard-mockups/empty.png)
+
+![Adding a Live Plot](2026-12-06-web-dashboard-mockups/add.png)
+
+The read-only Saved parameters page.
+
+![Saved parameters](2026-12-06-web-dashboard-mockups/saved.png)
+
 ## Design
 
 ### Dashboards
