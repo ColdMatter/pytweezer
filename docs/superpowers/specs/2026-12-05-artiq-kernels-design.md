@@ -1,8 +1,8 @@
 # ARTIQ kernels in pytweezer experiments — design
 
 Date: 2026-12-05, revised 2026-12-06. Status: design. The decisions below were
-made in conversation; where kernels compile is still open and is settled by
-phase 0. Not yet planned.
+made in conversation; phase 0 proves the compiler in pytweezer's environment
+before anything else is built. Not yet planned.
 
 ## Intent
 
@@ -42,8 +42,7 @@ Two things are easily confused and only one is in scope:
    subclass `EnvExperiment`/`HasEnvironment`.
 3. **The kernel compiles in the same process as the experiment** (the task's
    worker), because ARTIQ compiles a kernel by inspecting the live object it
-   belongs to. Which Python that worker runs under is open (see Where kernels
-   compile).
+   belongs to.
 4. **The NI pattern triggers the Kasli.** The Kasli never starts the shot in
    this version. Reasons:
    - The Kasli is still the brain *within its window*: once triggered, the
@@ -66,6 +65,11 @@ Two things are easily confused and only one is in scope:
    (`run_pattern(fire=...)`). Nothing here blocks that.
 5. **`with self.armed(kernel):` coordinates a shot.** The sequence-running
    calls (`run_motmaster_sequence`, `run_pattern`) know nothing of ARTIQ.
+6. **Everything stays inside pytweezer.** ARTIQ is a dependency of pytweezer,
+   imported like any other package, in the same environment. pytweezer starts
+   any ARTIQ processes that are needed and handles all communication with the
+   Kasli. There is no second Python environment and no ARTIQ-side process
+   that runs kernels.
 
 ## Goals
 
@@ -140,41 +144,41 @@ the NAC3 repository on 2026-12-06.
   tick. Any channel whose timing matters relative to the Rydberg or microwave
   pulses (e.g. tweezer gating during excitation) belongs on the Kasli.
 
-## Where kernels compile (open; settled by phase 0)
+## ARTIQ inside pytweezer
 
-The experiment code is the same either way.
-
-- **A. ARTIQ in pytweezer's venv.** ARTIQ-9 from its git tag via uv, without
-  the dependencies only its GUI and master need, plus `ld.lld` on every PC
-  that runs tasks or notebooks using the Kasli. No new processes. CI can
-  compile every kernel without hardware (ARTIQ has a dummy kernel
-  connection). For ARTIQ-10, NAC3 must be built for python.org Python on
-  Windows, which M-Labs don't support and nobody has tried here.
-- **B. Workers for Kasli tasks run under ARTIQ's own Python.** The Experiment
-  Manager starts a fresh worker per task already; for a task reserving the
-  Kasli it would start it with ARTIQ's MSYS2/Nix interpreter. Supported ARTIQ
-  installs for 9 and 10. That environment must also hold the worker's own
-  dependencies (at least numpy, scipy, h5py, pydantic, pyzmq, sipyco;
-  unchecked which exist as MSYS2 packages), and an experiment importing
-  anything missing there cannot use the Kasli. The GUI and the manager's
-  catalogue still import experiment modules in pytweezer's Python, so
-  experiments import the kernel language through a pytweezer module that
-  re-exports ARTIQ's names where ARTIQ is installed and stand-ins elsewhere
-  (`from pytweezer.experiment.artiq import kernel, delay, parallel`). The
-  names must stay exactly `kernel` etc.: ARTIQ's import cache needs the
-  decorators in the module's global namespace.
-
-Phase 0 decides: if a kernel compiled in pytweezer's venv runs correctly on
-the Kasli, A for ARTIQ-9; then A continues into ARTIQ-10 only if NAC3 builds
-for python.org Python on Windows, otherwise B at that move.
+- **Installation.** ARTIQ is a dependency in `pyproject.toml`, from M-Labs'
+  git at the tag or commit matching the Kasli's gateware/firmware, pinned in
+  `uv.lock`. Moving ARTIQ version means reflashing the Kasli and bumping the
+  pin together. ARTIQ's own requirements (pythonparser, levenshtein, pygit2,
+  lmdb, qasync and others) come with it; llvmlite stays unpinned by ARTIQ, so
+  numba's pin decides it. This is not an install M-Labs support or test.
+- **`ld.lld`.** The legacy compiler links with an external `ld.lld` found on
+  `PATH`, so every PC whose workers or notebooks compile kernels needs one,
+  ideally of the same LLVM major version as llvmlite's. How it is provided
+  (an LLVM release, a package) is the builder's call; a clear error if it is
+  missing is not.
+- **Imports.** Experiments import ARTIQ's language directly
+  (`from artiq.experiment import kernel, delay, parallel`), as in ARTIQ's own
+  examples; the decorators must be in the module's global namespace for
+  ARTIQ's import cache. The GUI and the manager's catalogue import experiment
+  modules as now, since ARTIQ is installed wherever pytweezer is.
+- **ARTIQ-10 is the known risk.** NAC3 is a compiled extension M-Labs ship
+  only through Nix and MSYS2. Before the lab moves to ARTIQ-10, `nac3artiq`
+  must be built for pytweezer's Python (Windows, and Linux for CI). If that
+  proves impossible, the lab stays on ARTIQ-9's compiler, supported until
+  ARTIQ-11 is released, while the alternative (running Kasli tasks' workers
+  under ARTIQ's own Python) is reconsidered. Kernels themselves must be ported
+  to NAC3's stricter types at that move whichever way it goes.
 
 ## Design
 
 ### What an experiment looks like
 
 ```python
+from artiq.experiment import delay, kernel, parallel
+
 from pytweezer.experiment import Number
-from pytweezer.experiment.artiq import ArtiqDevice, delay, kernel, parallel
+from pytweezer.experiment.artiq import ArtiqDevice
 
 
 class RydbergAfterLoad(LoadTweezers):
@@ -219,6 +223,15 @@ device-database name. It is what a task reserves and what reservations show.
 It has no server process: the worker talks to the Kasli itself. How a device
 entry without a process appears in the Devices tab and Device Status is left
 to the builder.
+
+### ARTIQ's helper processes
+
+ARTIQ's standalone services, such as `aqctl_moninj_proxy` (live monitoring
+and injection) and the core analyzer proxy, run under pytweezer's own Python
+since ARTIQ is installed there. Any the lab needs become `CONFIG["Servers"]`
+entries, started and stopped by pytweezer like every other managed process,
+through a thin script that reads its CONFIG entry and calls ARTIQ's entry
+point. None is needed to run kernels; which ones to add is open.
 
 ### `armed`
 
@@ -290,17 +303,17 @@ points), using the compiler's precompile support. Each point records
 
 - On a simulating PC there is no Kasli. Kernels run as plain Python with
   simulated devices and time, using ARTIQ's `artiq.sim` (present in ARTIQ-9
-  and on master) where ARTIQ is installed, and the stand-ins otherwise.
+  and on master).
 - CI: the `armed` ordering and failure handling, reservations, recording and
-  reading back. With option A, also compiling every kernel in
-  `pytweezer/experiments/` without hardware.
+  reading back, and compiling every kernel in `pytweezer/experiments/` without
+  hardware (ARTIQ has a dummy kernel connection; CI needs `ld.lld`).
 
 ## Phases
 
-0. **Decide where kernels compile.** On a lab PC, with the user's go-ahead:
-   compile and run a pulse kernel on the Kasli from pytweezer's venv (ARTIQ-9);
-   try building `nac3artiq` for pytweezer's Python 3.11 on Windows; check
-   which of the worker's dependencies MSYS2 packages.
+0. **Prove the compiler in pytweezer's environment.** ARTIQ-9 added to the
+   venv on a lab PC with `ld.lld`, with the user's go-ahead: a pulse kernel
+   compiled there runs correctly on the Kasli, on Windows. If it does not,
+   stop and revisit decision 6.
 1. **Standalone kernels**: `ArtiqDevice`, the Kasli CONFIG entry, the
    `DeviceManager` set-up, `record` from kernels, recording, simulation, and a
    new skill for writing kernels (to be agreed). On the rig: a TTL pulse on a
@@ -309,6 +322,8 @@ points), using the compiler's precompile support. Each point records
    the trigger latency and the delay from a MOTMaster tick to a kernel output.
 3. **Sequencer path**, once PR #98 has merged: `armed` around `run_pattern()`,
    with the compiler placing the Kasli's trigger.
+4. **Before ARTIQ-10**: build `nac3artiq` for pytweezer's Python and port the
+   kernels (see ARTIQ inside pytweezer).
 
 ## Verification on the rig
 
@@ -320,12 +335,14 @@ the host connection ends a waiting kernel.
 
 ## Open questions
 
-1. Which PC talks to the Kasli? With A or B, every PC whose workers or
-   notebooks use it needs a route to it (PH-BEAST at least).
+1. Which PCs talk to the Kasli? Every PC whose workers or notebooks use it
+   needs a network route to it and an `ld.lld` (PH-BEAST at least).
 2. Which ARTIQ version will the gateware be built for? ARTIQ-9 is stable now;
    ARTIQ-10 is beta.
 3. Which EEMs are coming for the Rydberg and microwave work (DDS for the AOMs
    and microwave source, TTL, Sampler)?
 4. Which NI line will trigger the Kasli, and on which Kasli TTL input?
 5. Does the core device end a running kernel when its host connection closes?
-6. A pytweezer moninj panel, or ARTIQ's own tools beside pytweezer?
+6. Which of ARTIQ's helper processes should pytweezer run (moninj proxy,
+   analyzer proxy), and is live monitoring a pytweezer panel or ARTIQ's own
+   tools?
