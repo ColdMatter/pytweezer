@@ -127,8 +127,32 @@ phone, with any number of applets arranged on named dashboards.
 - **Only visible applets stream**: an applet in a background tab closes its
   websocket (its server-side instance keeps running).
 - **Below 900 px wide** regions stack full height in tree order; tabs within a
-  region stay tabs; no editing.
+  region stay tabs.
+- **Editing on a phone** uses menus instead of drags, since a drag there
+  fights scrolling: in Edit mode each applet's tab has a ⋯ menu (Settings,
+  Move to…, Split above/below/left/right of its region, Remove) and each
+  region ▲/▼ to reorder it. They change the same layout tree as desktop drags,
+  so a dashboard edited on a phone is still right on a desktop.
 - Hand-written in plain JS, like the rest of the page (no build step).
+
+### Creating a dashboard and adding applets
+
+- **"+ New"** on the dashboard tab bar asks for a unique name and whether to
+  start empty or as a copy of an existing dashboard (applets, settings and
+  layout). The new dashboard opens in Edit mode; nothing is saved until Done,
+  and Cancel discards it.
+- An empty dashboard is one empty region with an "+ Add applet" button and a
+  line on how to split.
+- **"+ Add applet"** (on every region's tab bar in Edit mode) opens a dialog:
+  the type at the top, then that type's settings form, built from its
+  pydantic model: for a Live Plot its plots (data streams sent in the last
+  24 h, fields, experiment results), history and rotation; for an Image
+  Monitor its stream, colour map and levels. The applet lands as a new tab
+  in that region.
+- An applet's ⚙ opens the same form without the type picker.
+- In Edit mode each dashboard tab has a ⋯ menu: Rename, Delete (with a
+  confirmation naming the dashboard, since it is everyone's).
+- All of this works the same on a phone; dialogs go full screen there.
 
 ### Desktop layouts for the existing pages
 
@@ -161,6 +185,7 @@ only.
 - Layout: tabs with split panes, like the desktop docks (not a grid, one
   applet per tab, or separate browser windows).
 - Saved parameters view-only on the web for now.
+- Phones can edit dashboards, not only view them.
 
 ## Claude's calls (correct if wrong)
 
@@ -168,7 +193,8 @@ only.
 - Dashboard edits guarded by a version number rather than per-panel locking.
 - Image frame rate stays at most 2 frames/s, on desktop too.
 - Phones show the same dashboards, regions stacked; no separate phone
-  dashboards.
+  dashboards. Phone editing goes through menus rather than drags.
+- New dashboards start empty or as a copy; there are no templates.
 
 ## Open questions
 
