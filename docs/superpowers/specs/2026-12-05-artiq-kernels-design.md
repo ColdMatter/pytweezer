@@ -1,8 +1,10 @@
 # ARTIQ kernels in pytweezer experiments — design
 
-Date: 2026-12-05. Status: design, agreed in conversation that ARTIQ runs as a
-process pytweezer launches but which does not live inside pytweezer's
-environment; the open questions at the end are unanswered. Not yet planned.
+Date: 2026-12-05. Status: design. ARTIQ running as a process pytweezer
+launches, outside pytweezer's environment, was agreed in conversation, but the
+reasons first given for it were wrong and it is being reconsidered: see Why a
+separate process. The open questions at the end are unanswered. Not yet
+planned.
 
 ## Intent
 
@@ -51,7 +53,7 @@ Two things are easily confused and only one of them is in scope:
   pytweezer's Experiment Manager" as an anti-goal.
 - Building or flashing gateware, and DRTIO satellites.
 - Kernel-side scan loops (one compile per task, points fetched over RPC). Left
-  for later; see #104 and Compile cost below.
+  for later; see Compile cost below.
 - The NAC3 compiler (ARTIQ-10). Kernels are written so the move is small
   (see Kernels), but this design targets whichever ARTIQ the gateware is
   built for, and the first version targets one compiler only.
@@ -63,9 +65,6 @@ Two things are easily confused and only one of them is in scope:
 
 ## Anti-goals (would make this a failure even if it "works")
 
-- ARTIQ, its compiler or llvmlite in pytweezer's `pyproject.toml`/`uv.lock`.
-  (pytweezer pins numba, which pins its own llvmlite; ARTIQ's legacy compiler
-  brings another. They must never share a lockfile.)
 - A task that hangs because a trigger never arrived. Every wait has a bound.
 - A measurement file that doesn't say which kernel source and which
   gateware/firmware version produced it.
@@ -76,9 +75,25 @@ Two things are easily confused and only one of them is in scope:
 
 ## Constraints
 
-- **Installation.** M-Labs supports ARTIQ only through Nix (Linux) or MSYS2
-  (Windows); NAC3 additionally refuses python.org and Anaconda Python. The
-  ARTIQ host version must match the Kasli's gateware/firmware.
+- **What compiling a kernel needs (ARTIQ-9, read from its `release-9`
+  branch).** The legacy compiler is pure Python on an **unpinned, stock
+  llvmlite** (`setup.py` asks for `llvmlite`; the flake uses nixpkgs 26.11's),
+  plus an external `ld.lld` binary (the flake ships lld 20), targeting
+  `riscv32-unknown-linux` on the Kasli. ARTIQ is not on PyPI; M-Labs supports
+  installing it only through Nix (Linux) or MSYS2 (Windows). The host's ARTIQ
+  version must match the Kasli's gateware/firmware, which for a Python install
+  is simply a version pin.
+- **pytweezer's own llvmlite can target the Kasli.** numba 0.68.1 locks
+  llvmlite 0.50.0 (LLVM 22) in `uv.lock`; in pytweezer's venv on Linux,
+  `llvm.Target.from_triple("riscv32-unknown-linux")` and a target machine for
+  it build fine. So numba and ARTIQ-9 are not inherently incompatible.
+  *Unverified:* an actual kernel compile with that llvmlite (M-Labs test
+  ARTIQ-9 against nixpkgs' llvmlite and lld 20, not LLVM 22), and the Windows
+  llvmlite wheel.
+- **ARTIQ-10's compiler, NAC3, is different**: a compiled Rust extension
+  (`nac3artiq`), distributed through Nix and MSYS2 and documented as not
+  working with python.org or Anaconda Python. Using it from pytweezer's venv
+  would mean building it ourselves for that Python.
 - **The core device runs one kernel at a time**, for one host connection.
   One pytweezer device therefore owns the Kasli; reserving it gives a task
   exclusive use.
@@ -104,6 +119,31 @@ Two things are easily confused and only one of them is in scope:
   `pytweezer.servers` package, which pulls in numpy, pyzmq and sipyco as well
   as the standard library. ARTIQ's environment has numpy and sipyco; pyzmq
   must be added to it (a Nix or MSYS2 package).
+
+## Why a separate process, and the alternative
+
+Gateware is **not** a reason: it is built and flashed outside pytweezer either
+way, and only fixes which ARTIQ version the host runs. Nor is numba (see
+Constraints). The real choice is between:
+
+- **Compile in pytweezer's venv.** ARTIQ-9 installed from its git tag with
+  `uv`, leaving out the dependencies only its GUI and master need, plus
+  `ld.lld` on every PC that compiles. Kernels could then be `@kernel`
+  methods of the experiment class itself, reading its arguments directly, as
+  in ARTIQ. No runner process, no `interpreter` key, no separate kernel
+  package and no `ast`-based simulation. Costs: an install M-Labs don't
+  support or test, an `ld.lld` to provide, and a harder move to ARTIQ-10 if
+  NAC3 cannot be built for python.org Python.
+- **Compile in a separate ARTIQ process** (what the rest of this document
+  describes). Costs: a second environment to install and keep in step, kernels
+  in their own package reached by name, an RPC hop, and the simulated runner.
+  Gains: the install M-Labs support, and the same arrangement for ARTIQ-9 and
+  ARTIQ-10.
+
+Which ARTIQ version the gateware is built for (open question 2) largely
+decides this: for ARTIQ-9 the in-venv route is viable if a kernel compiled
+with pytweezer's llvmlite runs correctly on the Kasli; for ARTIQ-10 it depends
+on building NAC3 for python.org Python.
 
 ## Design
 
@@ -348,7 +388,7 @@ values over RPC, as ndscan does; that is its own design.
    trigger latency and the delay from a MOTMaster tick to a kernel output.
 3. **Sequencer path**, once PR #98 has merged: the Kasli as a pattern
    device, in both directions.
-4. **On-core scans** (#104), only if `artiq_compile_s` shows they are needed.
+4. **On-core scans**, only if `artiq_compile_s` shows they are needed.
 
 ## Verification on the rig
 
@@ -365,7 +405,8 @@ All between runs and with the user's go-ahead:
 
 1. Which PC runs ARTIQ, and on which OS (Nix on Linux, or MSYS2 on Windows)?
 2. Which ARTIQ version are the gateware and firmware built for: 9 (legacy
-   compiler) or 10 (NAC3)?
+   compiler) or 10 (NAC3)? With it: compile in pytweezer's venv or in a
+   separate ARTIQ process (see Why a separate process)?
 3. Which EEMs are coming, and what are they for? That decides whether the
    Kasli-as-master direction is needed early.
 4. Can the Kasli and the NI cards share a 10 MHz reference (PR #98's clocking
